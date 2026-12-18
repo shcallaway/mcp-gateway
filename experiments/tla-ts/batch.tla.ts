@@ -82,10 +82,16 @@ export function restart() {
   if (second === "claimed") second = "failed";
 }
 
-export const fullBatchCanBeSelected = () => batch !== "pending" || size <= approvalPageCap;
+export const fullBatchCanBeSelected = () =>
+  batch !== "pending" || size <= approvalPageCap;
 export const atMostOnce = () => callsFirst <= 1 && callsSecond <= 1;
-export const ordered = () => callsSecond === 0 || (first === "done" && callsFirst === 1);
-export const terminalHasNoUnfinishedItems = () => batch !== "terminal" || ((first === "done" || first === "failed") && (second === "done" || second === "failed" || second === "skipped"));
+export const ordered = () =>
+  callsSecond === 0 || (first === "done" && callsFirst === 1);
+export const terminalHasNoUnfinishedItems = () =>
+  batch !== "terminal" ||
+  ((first === "done" || first === "failed") &&
+    (second === "done" || second === "failed" || second === "skipped"));
 // Safety proxy for no stranding: once storage is back, work must have a runner
 // (or a scheduled retry, if the modeled recovery is enabled). No fairness claim.
-export const noOrphanAfterStorageRecovers = () => batch !== "running" || !storageAvailable || active;
+export const noOrphanAfterStorageRecovers = () =>
+  batch !== "running" || !storageAvailable || active;
