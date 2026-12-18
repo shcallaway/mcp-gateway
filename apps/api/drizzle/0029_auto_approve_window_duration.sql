@@ -1,0 +1,3 @@
+ALTER TABLE "auto_approve_windows" DROP CONSTRAINT "auto_approve_windows_max";--> statement-breakpoint
+ALTER TABLE "auto_approve_windows" ALTER COLUMN "expires_at" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "auto_approve_windows" ADD CONSTRAINT "auto_approve_windows_max" CHECK ("auto_approve_windows"."kind" in ('all', 'ai') and ("auto_approve_windows"."expires_at" is null or "auto_approve_windows"."expires_at" between "auto_approve_windows"."created_at" + interval '1 minute' and "auto_approve_windows"."created_at" + interval '24 hours'));

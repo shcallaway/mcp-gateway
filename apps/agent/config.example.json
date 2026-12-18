@@ -1,0 +1,19 @@
+{
+  "gateway_url": "https://api.mcp-gateway.example.com",
+  "token": "${MCP_GATEWAY_TOKEN}",
+  "agent_name": "my-macbook",
+  "servers": {
+    "1password": {
+      "name": "1Password",
+      "description": "1Password Environments only (env-var bundles): list/create environments and variables, mount .env files. No vault item or password access.",
+      "command": "1password-mcp"
+    },
+    "filesystem-example": {
+      "name": "Filesystem (example)",
+      "description": "Read-only access to ~/Notes — example of an npx-run stdio server; delete or replace",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/you/Notes"],
+      "env": { "EXAMPLE_API_KEY": "${EXAMPLE_API_KEY}" }
+    }
+  }
+}

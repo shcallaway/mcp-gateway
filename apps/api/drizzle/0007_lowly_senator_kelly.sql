@@ -1,0 +1,1 @@
+ALTER TABLE "upstreams" ADD COLUMN "use_tailnet" boolean DEFAULT false NOT NULL;

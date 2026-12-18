@@ -1,0 +1,1 @@
+ALTER TABLE "approval_requests" ADD COLUMN "auto_batch_id" text;

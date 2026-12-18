@@ -1,0 +1,73 @@
+import Ajv, { type ValidateFunction } from "ajv";
+import Ajv2019 from "ajv/dist/2019.js";
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+
+const options = {
+  strict: false,
+  allErrors: true,
+  addUsedSchema: false,
+  validateFormats: true,
+};
+const validators = [
+  new Ajv(options),
+  new Ajv2019(options),
+  new Ajv2020(options),
+] as const;
+for (const validator of validators) addFormats(validator);
+const cache = new Map<string, ValidateFunction | null>();
+
+/** No coercion, defaults, field stripping, remote refs, or execution of async schemas. */
+export function validateOperationInput(
+  schema: unknown,
+  input: unknown,
+): { error?: string; warning?: string } {
+  if (schema === undefined || schema === null)
+    return {
+      warning:
+        "No input schema is available; the upstream will validate this call.",
+    };
+  const key = JSON.stringify(schema);
+  if (key.length > 256_000)
+    return {
+      warning:
+        "Input schema exceeds the validation size limit; the upstream will validate this call.",
+    };
+  let validate = cache.get(key);
+  if (validate === undefined) {
+    try {
+      const dialect =
+        typeof schema === "object" && schema
+          ? String((schema as Record<string, unknown>).$schema ?? "")
+          : "";
+      const ajv = dialect.includes("2020-12")
+        ? validators[2]
+        : dialect.includes("2019-09")
+          ? validators[1]
+          : validators[0];
+      validate = ajv.compile(schema as object | boolean);
+      if ("$async" in validate && validate.$async) validate = null;
+    } catch {
+      validate = null;
+    }
+    const oldest = cache.keys().next().value;
+    if (cache.size >= 500 && oldest !== undefined) cache.delete(oldest);
+    cache.set(key, validate);
+  }
+  if (!validate)
+    return {
+      warning:
+        "Input schema is unsupported; the upstream will validate this call.",
+    };
+  if (validate(input ?? {})) return {};
+  // Do not echo argument values or schema-supplied messages into diagnostics.
+  const errors = (validate.errors ?? []).slice(0, 8).map((e) => {
+    const path = e.instancePath || "/";
+    if (e.keyword === "required")
+      return `${path}: missing required property ${JSON.stringify(e.params.missingProperty)}`;
+    if (e.keyword === "additionalProperties")
+      return `${path}: unknown property ${JSON.stringify(e.params.additionalProperty)}`;
+    return `${path}: fails ${e.keyword} validation`;
+  });
+  return { error: errors.join("; ").slice(0, 2000) };
+}

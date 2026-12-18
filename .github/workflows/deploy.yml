@@ -1,0 +1,176 @@
+name: Deploy mcp-gateway
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One deploy at a time; a new push waits for the current deploy to finish
+# rather than cancelling it mid-flight.
+concurrency:
+  group: deploy-mcp-gateway-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run --cwd apps/api guard
+      # Existing exception for a build-tool advisory, not a runtime dependency.
+      - run: bun audit --audit-level=high --ignore GHSA-fc5q-39xc-vjpf
+      - run: bun run --cwd apps/web build
+      - run: bun run --cwd apps/web gui-check --ratchet
+      - run: |
+          bash scripts/assemble-web-bundle.sh apps/web/dist .web-bundle
+          docker build -t mcp-gateway-web-ci .web-bundle
+          docker build -t mcp-gateway-ci .
+          bash scripts/assemble-vercel-web.sh apps/web/dist .vercel-web
+          bash scripts/audit-public-tree.sh apps/web/dist .web-bundle .vercel-web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: vars.PUBLISH_WEB_BUNDLE == 'true' && github.event.repository.private && github.event_name == 'push'
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vercel-web
+          path: .vercel-web/.vercel
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # The API is NOT deployed from here: the Railway service is connected to
+  # this repo (branch main) with "Wait for CI" enabled, so Railway builds
+  # from the Dockerfile itself once this workflow is green. Migrations run
+  # as the service's pre-deploy command (railway.toml).
+
+  # Upload a generic prebuilt dashboard. The Vercel functions read project
+  # environment variables at request time, not in GitHub Actions.
+  deploy-vercel:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.DEPLOY_VERCEL == 'true' || (github.event.repository.private && vars.VERCEL_PROJECT_ID != '' && vars.VERCEL_ORG_ID != ''))
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download web artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vercel-web
+          path: .vercel
+      - name: Deploy web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # Addressed by ID (Vercel project "mcp-gateway"), so no `vercel link` and
+          # renaming the project or team slug needs no change here.
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID || (github.event.repository.private && vars.VERCEL_ORG_ID) || '' }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID || (github.event.repository.private && vars.VERCEL_PROJECT_ID) || '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$VERCEL_TOKEN" || ! "$VERCEL_ORG_ID" =~ ^team_[A-Za-z0-9]+$ || ! "$VERCEL_PROJECT_ID" =~ ^prj_[A-Za-z0-9]+$ ]]; then
+            echo '::error::Vercel deployment credentials or project binding are missing or malformed'
+            exit 1
+          fi
+          # Provider output can include production aliases. Never emit or upload it from public CI.
+          if npx --yes vercel@62.2.0 deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN" >/dev/null 2>&1; then
+            echo 'Vercel production deployment succeeded'
+          else
+            echo '::error::Vercel production deployment failed; inspect the private Vercel project'
+            exit 1
+          fi
+
+  # Tailnet dashboard: the same web-dist build, plus the dependency-free
+  # static server and a Dockerfile (scripts/assemble-web-bundle.sh), committed
+  # to the `web-bundle` branch that the Railway service `web` deploys from
+  # (Wait for CI off; only a green main run publishes). Credential-free: the
+  # build already happened above, Railway never sees the registry token.
+  assemble-web-bundle:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private && vars.PUBLISH_WEB_BUNDLE == 'true'
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download web artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web-dist
+      - name: Assemble the bundle
+        run: bash scripts/assemble-web-bundle.sh web-dist web-bundle
+      - name: Upload web bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-bundle
+          path: web-bundle
+          if-no-files-found: error
+
+  publish-web-bundle:
+    needs: assemble-web-bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-railway-bundle-web-bundle
+      cancel-in-progress: false
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: deployment
+
+      - name: Download Railway bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-bundle
+          path: bundle
+
+      - name: Publish deployment commit
+        working-directory: deployment
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref }}
+          BRANCH: web-bundle
+        run: |
+          set -euo pipefail
+          # A newer push already moved the source branch; its own run will
+          # publish, so this older run must not overwrite it.
+          head="$(git ls-remote origin "$SOURCE_REF" | cut -f1)"
+          if [ -n "$head" ] && [ "$head" != "$SOURCE_SHA" ]; then
+            echo "$SOURCE_REF is now $head, not $SOURCE_SHA; skipping stale publish"
+            exit 0
+          fi
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git fetch -q --depth 1 origin "$BRANCH"
+            git checkout -q -B "$BRANCH" FETCH_HEAD
+          else
+            git checkout -q --orphan "$BRANCH"
+          fi
+          # -f: on a fresh orphan branch the index still holds the source
+          # checkout (no HEAD to compare), and plain `git rm` refuses it.
+          git rm -r -q -f --ignore-unmatch .
+          rsync -a --delete --exclude .git ../bundle/ ./
+          if find . -path ./.git -prune -o -name .npmrc -print | grep -q .; then
+            echo "::error::bundle contains an .npmrc; refusing to publish" >&2
+            exit 1
+          fi
+          echo "$SOURCE_SHA" > SOURCE_COMMIT
+          git add --all
+          if git diff --cached --quiet; then
+            echo "Bundle unchanged; nothing to publish"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m "Deploy ${SOURCE_SHA}"
+          git push -q origin "HEAD:refs/heads/$BRANCH"
+          echo "Published $(git rev-parse HEAD) to $BRANCH for $SOURCE_SHA"

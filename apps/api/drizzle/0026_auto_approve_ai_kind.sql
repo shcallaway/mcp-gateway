@@ -1,0 +1,3 @@
+ALTER TABLE "auto_approve_windows" DROP CONSTRAINT "auto_approve_windows_max_2h";--> statement-breakpoint
+ALTER TABLE "auto_approve_windows" ADD COLUMN "kind" text DEFAULT 'all' NOT NULL;--> statement-breakpoint
+ALTER TABLE "auto_approve_windows" ADD CONSTRAINT "auto_approve_windows_max" CHECK (("auto_approve_windows"."kind" = 'all' and "auto_approve_windows"."expires_at" <= "auto_approve_windows"."created_at" + interval '2 hours') or ("auto_approve_windows"."kind" = 'ai' and "auto_approve_windows"."expires_at" <= "auto_approve_windows"."created_at" + interval '24 hours'));

@@ -1,0 +1,19 @@
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS build
+WORKDIR /src
+COPY package.json bun.lock tsconfig.base.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/agent/package.json apps/agent/
+COPY apps/web apps/web
+COPY packages/shared packages/shared
+RUN bun install --frozen-lockfile --filter web --filter shared
+RUN bun run --cwd apps/web build
+
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
+WORKDIR /app
+ENV NODE_ENV=production PORT=8080
+COPY --from=build --chown=bun:bun /src/apps/web/dist ./dist
+COPY --from=build --chown=bun:bun /src/apps/web/server/static-server.ts ./server.ts
+COPY --from=build --chown=bun:bun /src/apps/web/server/runtime-config.ts ./runtime-config.ts
+USER bun
+EXPOSE 8080
+CMD ["bun", "server.ts"]

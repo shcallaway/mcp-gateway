@@ -1,0 +1,1 @@
+ALTER TABLE "upstreams" ADD COLUMN "tool_health" jsonb;

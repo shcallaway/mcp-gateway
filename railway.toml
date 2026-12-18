@@ -1,0 +1,9 @@
+[build]
+builder = "dockerfile"
+
+[deploy]
+preDeployCommand = "bun apps/api/src/db/migrate.ts"
+startCommand = "bun --preload ./apps/api/vendor/mcp-kit-telemetry.mjs apps/api/src/index.ts"
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+restartPolicyType = "always"

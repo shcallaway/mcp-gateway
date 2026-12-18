@@ -1,0 +1,1 @@
+ALTER TABLE "gateway_tokens" ADD COLUMN "scopes" text DEFAULT 'execute' NOT NULL;

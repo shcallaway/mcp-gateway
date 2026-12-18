@@ -1,0 +1,1 @@
+ALTER TABLE "upstreams" ADD COLUMN "oauth_loopback_port" integer;

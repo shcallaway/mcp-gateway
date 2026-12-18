@@ -1,0 +1,71 @@
+# Local development only; all host ports bind to loopback.
+x-api-env: &api-env
+  NODE_ENV: development
+  DATABASE_URL: postgres://mcpgateway:mcpgateway@db:5432/mcpgateway
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+  API_URL: http://localhost:3001
+  APP_URL: http://localhost:5173
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+  OIDC_PROVIDER_ID: ${OIDC_PROVIDER_ID:-oidc}
+  OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
+  OIDC_ACCESS: ${OIDC_ACCESS:-allowlist}
+  OIDC_LABEL: ${OIDC_LABEL:-Continue with SSO}
+  OIDC_TOKEN_AUTH_METHOD: ${OIDC_TOKEN_AUTH_METHOD:-basic}
+
+services:
+  db:
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    environment:
+      POSTGRES_USER: mcpgateway
+      POSTGRES_PASSWORD: mcpgateway
+      POSTGRES_DB: mcpgateway
+    ports:
+      - '127.0.0.1:5436:5432'
+    healthcheck:
+      test: [CMD, pg_isready, -U, mcpgateway, -d, mcpgateway]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - mcp-gateway-pgdata:/var/lib/postgresql/data
+  migrate:
+    image: mcp-gateway-api:local
+    build: .
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [bun, apps/api/src/db/migrate.ts]
+  api:
+    image: mcp-gateway-api:local
+    environment: *api-env
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - '127.0.0.1:3001:3001'
+    healthcheck:
+      test: [CMD, bun, -e, 'if (!(await fetch("http://127.0.0.1:3001/health")).ok) process.exit(1)']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    environment:
+      API_URL: http://localhost:3001
+      PORT: 5173
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  mcp-gateway-pgdata:

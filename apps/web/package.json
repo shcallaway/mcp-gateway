@@ -1,0 +1,31 @@
+{
+  "name": "web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "gui-check": "gui-check",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v2.4.0/shcallaway-gui-2.4.0.tgz",
+    "@tanstack/react-query": "^5.101.4",
+    "better-auth": "^1.7.14",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.5",
+    "shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^6.0.5",
+    "bun-types": "^1.3.14",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.2.4"
+  }
+}
