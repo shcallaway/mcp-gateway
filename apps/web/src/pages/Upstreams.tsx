@@ -326,7 +326,6 @@ export function Upstreams() {
       title="Connected servers"
       description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
       actions={<Button onClick={() => setEditing("new")}>Add server</Button>}
-      layout="default"
       status={status}
       error={
         loadError
@@ -398,7 +397,6 @@ export function Upstreams() {
             </EmptyStateDescription>
             <EmptyStateActions>
               <Button
-                size="sm"
                 variant="outline"
                 onClick={() => setAttentionOnly(false)}
               >
@@ -410,7 +408,7 @@ export function Upstreams() {
           <EmptyState>
             <EmptyStateTitle>No servers match "{query}"</EmptyStateTitle>
             <EmptyStateActions>
-              <Button size="sm" variant="outline" onClick={clearSearch}>
+              <Button variant="outline" onClick={clearSearch}>
                 Clear search
               </Button>
             </EmptyStateActions>
