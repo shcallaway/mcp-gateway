@@ -26,7 +26,7 @@ import {
   type EntityListStatus,
   Field,
   FilterBar,
-  FieldError,
+  ActionMessage,
   Inline,
   Input,
   Label,
@@ -396,10 +396,7 @@ export function Upstreams() {
               Nothing needs attention right now.
             </EmptyStateDescription>
             <EmptyStateActions>
-              <Button
-                variant="outline"
-                onClick={() => setAttentionOnly(false)}
-              >
+              <Button variant="outline" onClick={() => setAttentionOnly(false)}>
                 Show all servers
               </Button>
             </EmptyStateActions>
@@ -702,7 +699,7 @@ function FinishSignIn({
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <FieldError>{error}</FieldError>
+      <ActionMessage tone="error">{error}</ActionMessage>
       <Inline>
         <Button type="submit" size="sm" loading={busy} disabled={!value.trim()}>
           Finish sign-in
@@ -1191,7 +1188,7 @@ function ServerForm({
               </p>
             </>
           ) : null}
-          <FieldError>{error}</FieldError>
+          <ActionMessage tone="error">{error}</ActionMessage>
         </Stack>
       </form>
     </Dialog>

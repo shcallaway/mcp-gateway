@@ -66,7 +66,8 @@ function Shell() {
     );
 
   return (
-    <AppFrame frame="tool"
+    <AppFrame
+      frame="data"
       brand={
         <AppHeaderBrand asChild>
           <Link to="/">MCP Gateway</Link>

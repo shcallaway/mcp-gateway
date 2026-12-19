@@ -1,4 +1,4 @@
-import { AuthScreen, Button, FieldError } from "@shcallaway/gui";
+import { AuthScreen, Button, ActionMessage } from "@shcallaway/gui";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -75,9 +75,13 @@ export function Login() {
         </Button>
       )}
       {oidcLabel === null && (
-        <FieldError>Dashboard sign-in is not configured.</FieldError>
+        <ActionMessage tone="error">
+          Dashboard sign-in is not configured.
+        </ActionMessage>
       )}
-      <FieldError className="mt-3">{error}</FieldError>
+      <ActionMessage tone="error" className="mt-3">
+        {error}
+      </ActionMessage>
     </AuthScreen>
   );
 }

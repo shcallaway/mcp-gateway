@@ -2,7 +2,7 @@ import {
   AuthScreen,
   Button,
   Checkbox,
-  FieldError,
+  ActionMessage,
   Inline,
   Label,
   LoadingState,
@@ -265,7 +265,9 @@ function ConsentForm({
           {busy === "approve" ? "Authorizing…" : "Authorize"}
         </Button>
       </Inline>
-      <FieldError className="mt-3">{error}</FieldError>
+      <ActionMessage tone="error" className="mt-3">
+        {error}
+      </ActionMessage>
     </AuthScreen>
   );
 }

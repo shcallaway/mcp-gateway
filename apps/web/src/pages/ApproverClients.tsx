@@ -9,7 +9,7 @@ import {
   DataListItem,
   EmptyState,
   Field,
-  FieldError,
+  ActionMessage,
   Input,
   ListRow,
   ListRowActions,
@@ -17,6 +17,7 @@ import {
   ListRowDescription,
   ListRowMeta,
   ListRowTitle,
+  ListRowTrailing,
   PageSection,
   SectionHeader,
   Select,
@@ -139,6 +140,8 @@ function CredentialList({
                   {item.url}
                 </ListRowDescription>
               )}
+            </ListRowContent>
+            <ListRowTrailing>
               <ListRowMeta>
                 <span>
                   Created: {displayDate(item.createdAt, "not recorded")}
@@ -156,25 +159,25 @@ function CredentialList({
                   {displayDate(item.lastUsedAt, "not recorded")}
                 </span>
               </ListRowMeta>
-            </ListRowContent>
-            <ListRowActions>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => update({ action: "rotate", kind, item })}
-              >
-                Rotate
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => update({ action: "revoke", kind, item })}
-              >
-                Revoke
-              </Button>
-            </ListRowActions>
+              <ListRowActions>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => update({ action: "rotate", kind, item })}
+                >
+                  Rotate
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => update({ action: "revoke", kind, item })}
+                >
+                  Revoke
+                </Button>
+              </ListRowActions>
+            </ListRowTrailing>
           </ListRow>
         </DataListItem>
       ))}
@@ -339,7 +342,7 @@ export function ApproverClients() {
                 No notification URLs have been allowlisted.
               </EmptyState>
             )}
-            <FieldError role="alert">{error}</FieldError>
+            <ActionMessage tone="error">{error}</ActionMessage>
             {reveal && (
               <Card>
                 <CardBody>
