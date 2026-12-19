@@ -4,7 +4,7 @@ import {
   Button,
   Code,
   Field,
-  FieldError,
+  ActionMessage,
   Input,
   SettingsSection,
   Stack,
@@ -159,7 +159,7 @@ export function Settings() {
                     onChange={(e) => setHostname(e.target.value)}
                   />
                 </Field>
-                <FieldError>{error}</FieldError>
+                <ActionMessage tone="error">{error}</ActionMessage>
                 <div>
                   <Button
                     type="submit"

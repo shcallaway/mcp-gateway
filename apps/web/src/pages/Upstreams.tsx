@@ -26,7 +26,7 @@ import {
   type EntityListStatus,
   Field,
   FilterBar,
-  FieldError,
+  ActionMessage,
   Inline,
   Input,
   Label,
@@ -326,7 +326,6 @@ export function Upstreams() {
       title="Connected servers"
       description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
       actions={<Button onClick={() => setEditing("new")}>Add server</Button>}
-      layout="default"
       status={status}
       error={
         loadError
@@ -397,11 +396,7 @@ export function Upstreams() {
               Nothing needs attention right now.
             </EmptyStateDescription>
             <EmptyStateActions>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setAttentionOnly(false)}
-              >
+              <Button variant="outline" onClick={() => setAttentionOnly(false)}>
                 Show all servers
               </Button>
             </EmptyStateActions>
@@ -410,7 +405,7 @@ export function Upstreams() {
           <EmptyState>
             <EmptyStateTitle>No servers match "{query}"</EmptyStateTitle>
             <EmptyStateActions>
-              <Button size="sm" variant="outline" onClick={clearSearch}>
+              <Button variant="outline" onClick={clearSearch}>
                 Clear search
               </Button>
             </EmptyStateActions>
@@ -704,7 +699,7 @@ function FinishSignIn({
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <FieldError>{error}</FieldError>
+      <ActionMessage tone="error">{error}</ActionMessage>
       <Inline>
         <Button type="submit" size="sm" loading={busy} disabled={!value.trim()}>
           Finish sign-in
@@ -1193,7 +1188,7 @@ function ServerForm({
               </p>
             </>
           ) : null}
-          <FieldError>{error}</FieldError>
+          <ActionMessage tone="error">{error}</ActionMessage>
         </Stack>
       </form>
     </Dialog>

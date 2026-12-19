@@ -11,7 +11,7 @@ import {
   Dialog,
   EmptyState,
   Field,
-  FieldError,
+  ActionMessage,
   Input,
   Label,
   ListRow,
@@ -358,7 +358,7 @@ export function Tokens() {
                 onChange={(e) => setIpLock(e.target.value)}
               />
             </Field>
-            <FieldError>{error}</FieldError>
+            <ActionMessage tone="error">{error}</ActionMessage>
           </Stack>
         </form>
       </Dialog>
@@ -406,7 +406,7 @@ export function Tokens() {
                 onChange={(e) => setEditIps(e.target.value)}
               />
             </Field>
-            <FieldError>{editError}</FieldError>
+            <ActionMessage tone="error">{editError}</ActionMessage>
           </Stack>
         </form>
       </Dialog>
