@@ -1,6 +1,6 @@
 # Agent instructions
 
-<!-- gui:agents:start gui-check 3.0.0; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 3.0.1; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sherwoodcallaway.com), prefer the documented components and tokens over local equivalents.
