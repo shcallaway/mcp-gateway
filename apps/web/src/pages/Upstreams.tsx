@@ -28,6 +28,7 @@ import {
   LoadingState,
   Facts,
   Sheet,
+  SheetClose,
   Stack,
   StatStrip,
   Table,
@@ -476,7 +477,7 @@ export function Upstreams() {
       </Table>
 
       {browsingServer && (
-        <ServerSheet
+        <ServerDetail
           upstream={browsingServer}
           test={testResults[browsingServer.id]}
           onClose={() => setBrowsing(null)}
@@ -693,7 +694,7 @@ function ServerRow({
 }
 
 /** The server's detail: how it connects, its latest test, and its operations. */
-function ServerSheet({
+function ServerDetail({
   upstream: u,
   test: t,
   onClose,
@@ -704,8 +705,9 @@ function ServerSheet({
 }) {
   return (
     <Sheet open onClose={onClose} title={u.name} className="overflow-y-auto">
+      <SheetClose />
       <Stack>
-        <div>
+        <div className="pr-8">
           <h2 className="text-lg font-semibold">{u.name}</h2>
           {u.description && (
             <p className="text-muted-foreground">{u.description}</p>
@@ -728,7 +730,6 @@ function ServerSheet({
               value: AUTH_LABEL[u.authType],
             },
             { label: "Network", value: NETWORK_LABEL[u.network] },
-            { label: "Status", value: HEALTH_LABEL[u.health.status] },
           ]}
         />
         {t && <TestResult result={t} />}

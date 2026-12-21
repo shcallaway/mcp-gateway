@@ -2,6 +2,8 @@ import {
   AuthScreen,
   Button,
   Checkbox,
+  Code,
+  Facts,
   ActionMessage,
   Inline,
   Label,
@@ -180,24 +182,27 @@ function ConsentForm({
         </>
       }
     >
-      <p className="mb-3 text-muted-foreground">
+      <p className="mb-4 text-sm text-muted-foreground">
         It can search and execute operations on your connected servers within
         the policy below. It can&apos;t add, remove or reconfigure servers.
       </p>
-      <dl className="mb-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-        {client.redirectHosts.length ? (
-          <>
-            <dt className="text-muted-foreground">Redirects to</dt>
-            <dd className="font-medium [overflow-wrap:anywhere]">
-              {client.redirectHosts.join(", ")}
-            </dd>
-          </>
-        ) : null}
-        <dt className="text-muted-foreground">Client ID</dt>
-        <dd className="font-mono [overflow-wrap:anywhere]">
-          {client.clientId}
-        </dd>
-      </dl>
+      <Facts
+        className="mb-5"
+        items={[
+          ...(client.redirectHosts.length
+            ? [
+                {
+                  label: "Redirects to",
+                  value: client.redirectHosts.join(", "),
+                },
+              ]
+            : []),
+          {
+            label: "Client ID",
+            value: <Code className="break-all">{client.clientId}</Code>,
+          },
+        ]}
+      />
       <Stack gap="sm" className="mb-5">
         <div className="flex items-start gap-2">
           <Checkbox
