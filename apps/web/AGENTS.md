@@ -1,6 +1,6 @@
 # Agent instructions
 
-<!-- gui:agents:start gui-check 4.0.0-next.2; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 4.0.0-next.4; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 The full usage guide, with Do / Don't per component, is `@shcallaway/gui/guidelines.md` (Storybook: Introduction → Guidelines). Read it before building UI; this block is only the short pointer for agents.

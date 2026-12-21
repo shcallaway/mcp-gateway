@@ -3,16 +3,11 @@ import {
   AlertDescription,
   Badge,
   Button,
-  Card,
-  CardBody,
   Checkbox,
   Code,
   CodeBlock,
   ConfirmDialog,
   Dialog,
-  Disclosure,
-  DisclosureContent,
-  DisclosureTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -31,13 +26,23 @@ import {
   Input,
   Label,
   LoadingState,
+  Facts,
+  Sheet,
+  SheetClose,
   Stack,
-  StatusDot,
+  StatStrip,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Textarea,
   ToggleGroup,
   ToggleGroupItem,
 } from "@shcallaway/gui";
 import { MoreHorizontal } from "@shcallaway/gui/icons";
+import { Fragment } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -230,6 +235,7 @@ export function Upstreams() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const browsingServer = rows.find((u) => u.id === browsing) ?? null;
   const status: EntityListStatus = isLoading
     ? "loading"
     : loadError
@@ -334,11 +340,34 @@ export function Upstreams() {
       }
       onRetry={() => void refetch()}
       lead={
-        banner ? (
-          <Alert variant={banner.kind === "ok" ? "success" : "destructive"}>
-            <AlertDescription>{banner.text}</AlertDescription>
-          </Alert>
-        ) : undefined
+        <>
+          {rows.length > 0 && (
+            <StatStrip
+              items={[
+                { label: "Servers", value: rows.length },
+                {
+                  label: "Connected",
+                  value: rows.filter(
+                    (u) =>
+                      u.enabled &&
+                      (u.health.status === "ok" ||
+                        u.health.status === "healthy"),
+                  ).length,
+                },
+                { label: "Need attention", value: attentionCount },
+                {
+                  label: "Operations",
+                  value: rows.reduce((n, u) => n + (u.operationCount ?? 0), 0),
+                },
+              ]}
+            />
+          )}
+          {banner ? (
+            <Alert variant={banner.kind === "ok" ? "success" : "destructive"}>
+              <AlertDescription>{banner.text}</AlertDescription>
+            </Alert>
+          ) : null}
+        </>
       }
       filters={
         <FilterBar
@@ -413,24 +442,47 @@ export function Upstreams() {
         )
       }
     >
-      <Stack>
-        {shownRows.map((u) => (
-          <ServerItem
-            key={u.id}
-            upstream={u}
-            test={testResults[u.id]}
-            browsing={browsing === u.id}
-            signInLink={signInLinks[u.id] ?? null}
-            onConnect={() => void connect(u)}
-            onFinishSignIn={(url) => finishSignIn(u, url)}
-            onBrowse={() => setBrowsing(browsing === u.id ? null : u.id)}
-            onTest={() => void test(u.id)}
-            onToggle={() => toggle.mutate(u)}
-            onEdit={() => setEditing(u)}
-            onRemove={() => setRemoving(u)}
-          />
-        ))}
-      </Stack>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Server</TableHead>
+            <TableHead className="hidden sm:table-cell">Status</TableHead>
+            <TableHead className="hidden md:table-cell">Auth</TableHead>
+            <TableHead numeric className="hidden md:table-cell">
+              Operations
+            </TableHead>
+            <TableHead className="hidden lg:table-cell">Checked</TableHead>
+            <TableHead>
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shownRows.map((u) => (
+            <ServerRow
+              key={u.id}
+              upstream={u}
+              test={testResults[u.id]}
+              signInLink={signInLinks[u.id] ?? null}
+              onConnect={() => void connect(u)}
+              onFinishSignIn={(url) => finishSignIn(u, url)}
+              onBrowse={() => setBrowsing(u.id)}
+              onTest={() => void test(u.id)}
+              onToggle={() => toggle.mutate(u)}
+              onEdit={() => setEditing(u)}
+              onRemove={() => setRemoving(u)}
+            />
+          ))}
+        </TableBody>
+      </Table>
+
+      {browsingServer && (
+        <ServerDetail
+          upstream={browsingServer}
+          test={testResults[browsingServer.id]}
+          onClose={() => setBrowsing(null)}
+        />
+      )}
 
       {editing !== null && (
         <ServerForm
@@ -460,10 +512,9 @@ export function Upstreams() {
   );
 }
 
-function ServerItem({
+function ServerRow({
   upstream: u,
   test: t,
-  browsing,
   signInLink,
   onConnect,
   onFinishSignIn,
@@ -475,7 +526,6 @@ function ServerItem({
 }: {
   upstream: UpstreamView;
   test: UpstreamTestResult | "testing" | undefined;
-  browsing: boolean;
   signInLink: string | null;
   onConnect: () => void;
   onFinishSignIn: (callbackUrl: string) => Promise<void>;
@@ -486,7 +536,6 @@ function ServerItem({
   onRemove: () => void;
 }) {
   const h = u.health;
-  const tone = HEALTH_TONE[h.status];
   const fixAction =
     !u.enabled || !u.attention || h.status === "offline"
       ? null
@@ -511,85 +560,83 @@ function ServerItem({
         : fixAction === "edit"
           ? { label: "Update token", onClick: onEdit }
           : null;
-  const statusTone = u.enabled ? tone : "neutral";
+  const statusTone = u.enabled ? HEALTH_TONE[h.status] : "neutral";
   const statusLabel = u.enabled ? HEALTH_LABEL[h.status] : "disabled";
   const checked = timeAgo(h.checkedAt);
-  const meta = [
-    u.transport === "agent" ? "local agent" : null,
-    u.authType === "oauth" ? "OAuth" : u.authType === "bearer" ? "token" : null,
-    u.queryFirst
-      ? "query-first"
-      : u.operationCount !== null
-        ? `${u.operationCount} operation${u.operationCount === 1 ? "" : "s"}`
-        : null,
-    checked ? `checked ${checked}` : null,
-  ].filter(Boolean);
-  const toneText =
-    statusTone === "danger"
-      ? "text-destructive"
-      : statusTone === "warning"
-        ? "text-warning"
-        : statusTone === "success"
-          ? "text-success"
-          : "text-muted-foreground";
+  const problem =
+    u.enabled && h.status !== "ok" && h.status !== "unknown" && h.reason
+      ? `${h.reason}${
+          h.status === "offline"
+            ? " Start the local agent on the machine that hosts it."
+            : ""
+        }`
+      : null;
+  const showSignIn =
+    u.authType === "oauth" &&
+    u.oauthRedirectMode === "loopback" &&
+    (u.oauthAwaitingPaste || signInLink);
   return (
-    <Card>
-      <CardBody padding="compact">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-start">
-          <div className="min-w-0 space-y-1">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="font-medium">{u.name}</span>
-              <StatusDot
-                tone={statusTone}
-                className={`text-xs ${toneText}`}
-                title={checked ? `Last checked ${checked}` : "Not checked yet"}
-              >
-                {statusLabel}
-              </StatusDot>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              <span className="font-mono">{u.slug}</span>
-              {meta.map((m) => ` · ${m}`).join("")}
-            </p>
-            {u.enabled &&
-            h.status !== "ok" &&
-            h.status !== "unknown" &&
-            h.reason ? (
-              <p className={`text-xs ${toneText}`}>
-                {h.reason}
-                {h.status === "offline"
-                  ? " Start the local agent on the machine that hosts it."
-                  : ""}
-              </p>
-            ) : null}
-            {u.description && (
-              <p className="text-sm text-muted-foreground">{u.description}</p>
-            )}
-            <p className="truncate text-xs text-muted-foreground">
-              {u.transport === "agent"
-                ? "local stdio server, relayed by your agent"
-                : u.url}
-            </p>
-            {t && <TestResult result={t} />}
+    <Fragment>
+      <TableRow>
+        <TableCell className="max-w-0 min-w-48 whitespace-normal">
+          <div className="font-medium">{u.name}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {u.transport === "agent"
+              ? "Local agent · stdio"
+              : (u.description ?? u.url)}
           </div>
-          <div className="flex items-center gap-1 sm:justify-end">
-            {primary ? (
+          {problem && (
+            <div
+              className={`text-xs ${statusTone === "danger" ? "text-destructive" : "text-warning"}`}
+            >
+              {problem}
+            </div>
+          )}
+          {t && <TestResult result={t} />}
+          <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
+            <Badge tone={statusTone}>{statusLabel}</Badge>
+            {primary && (
               <Button
                 size="sm"
-                className="flex-1 sm:w-32 sm:flex-none"
                 loading={primary.label === "Test again" && t === "testing"}
                 onClick={primary.onClick}
               >
                 {primary.label}
               </Button>
-            ) : (
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="hidden whitespace-nowrap sm:table-cell">
+          <Badge
+            tone={statusTone}
+            title={checked ? `Last checked ${checked}` : "Not checked yet"}
+          >
+            {statusLabel}
+          </Badge>
+        </TableCell>
+        <TableCell className="hidden text-muted-foreground md:table-cell">
+          {u.authType === "oauth"
+            ? "OAuth"
+            : u.authType === "bearer"
+              ? "Token"
+              : "None"}
+        </TableCell>
+        <TableCell numeric className="hidden md:table-cell">
+          {u.queryFirst ? "Query-first" : (u.operationCount ?? "-")}
+        </TableCell>
+        <TableCell className="hidden text-muted-foreground lg:table-cell">
+          {checked ?? "-"}
+        </TableCell>
+        <TableCell className="w-px whitespace-nowrap">
+          <div className="flex items-center justify-end gap-1">
+            {primary && (
               <Button
                 size="sm"
-                variant="outline"
-                className="flex-1 sm:w-32 sm:flex-none"
-                onClick={onBrowse}
+                className="hidden sm:inline-flex"
+                loading={primary.label === "Test again" && t === "testing"}
+                onClick={primary.onClick}
               >
-                {browsing ? "Hide operations" : "Operations"}
+                {primary.label}
               </Button>
             )}
             <DropdownMenu>
@@ -603,11 +650,9 @@ function ServerItem({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {primary ? (
-                  <DropdownMenuItem onSelect={onBrowse}>
-                    {browsing ? "Hide operations" : "Browse operations"}
-                  </DropdownMenuItem>
-                ) : null}
+                <DropdownMenuItem onSelect={onBrowse}>
+                  Browse operations
+                </DropdownMenuItem>
                 {primary?.label !== "Test again" ? (
                   <DropdownMenuItem onSelect={onTest}>
                     Test connection
@@ -625,23 +670,72 @@ function ServerItem({
                   {u.enabled ? "Disable" : "Enable"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onRemove}>Remove</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+                  Remove
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>
-        {u.authType === "oauth" &&
-          u.oauthRedirectMode === "loopback" &&
-          (u.oauthAwaitingPaste || signInLink) && (
+        </TableCell>
+      </TableRow>
+      {showSignIn && (
+        <TableRow>
+          <TableCell colSpan={6} className="whitespace-normal">
             <FinishSignIn
               signInLink={signInLink}
               onSubmit={onFinishSignIn}
               onStartOver={onConnect}
             />
+          </TableCell>
+        </TableRow>
+      )}
+    </Fragment>
+  );
+}
+
+/** The server's detail: how it connects, its latest test, and its operations. */
+function ServerDetail({
+  upstream: u,
+  test: t,
+  onClose,
+}: {
+  upstream: UpstreamView;
+  test: UpstreamTestResult | "testing" | undefined;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet open onClose={onClose} title={u.name} className="overflow-y-auto">
+      <SheetClose />
+      <Stack>
+        <div className="pr-8">
+          <h2 className="text-lg font-semibold">{u.name}</h2>
+          {u.description && (
+            <p className="text-muted-foreground">{u.description}</p>
           )}
-        {browsing && <OperationsBrowser upstream={u} />}
-      </CardBody>
-    </Card>
+        </div>
+        <Facts
+          items={[
+            { label: "Slug", value: <Code>{u.slug}</Code> },
+            {
+              label: "Endpoint",
+              value:
+                u.transport === "agent" ? (
+                  "Local stdio server, relayed by your agent"
+                ) : (
+                  <span className="break-all">{u.url}</span>
+                ),
+            },
+            {
+              label: "Authentication",
+              value: AUTH_LABEL[u.authType],
+            },
+            { label: "Network", value: NETWORK_LABEL[u.network] },
+          ]}
+        />
+        {t && <TestResult result={t} />}
+        <OperationsBrowser upstream={u} />
+      </Stack>
+    </Sheet>
   );
 }
 
@@ -678,10 +772,7 @@ function FinishSignIn({
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="mt-3 space-y-2 rounded-md border border-info/30 bg-info/5 p-3"
-    >
+    <form onSubmit={submit} className="space-y-2">
       <Label htmlFor="finish-sign-in" className="font-medium">
         Finish sign-in
       </Label>
@@ -795,18 +886,13 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   );
 
   return (
-    <Stack gap="sm" className="mt-4 border-t border-border pt-4">
+    <Stack gap="sm">
       {data.instructions && (
-        <Disclosure>
-          <DisclosureTrigger>
-            Server instructions (published by the server itself)
-          </DisclosureTrigger>
-          <DisclosureContent>
-            <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs text-muted-foreground">
-              {data.instructions}
-            </p>
-          </DisclosureContent>
-        </Disclosure>
+        <CodeBlock
+          label="Server instructions (published by the server itself)"
+          value={data.instructions}
+          wrap
+        />
       )}
       <div className="flex flex-wrap items-center gap-3">
         <Input
@@ -822,7 +908,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           <Code>{upstream.slug}:&lt;operation&gt;</Code>
         </span>
       </div>
-      <ul className="divide-y divide-border">
+      <ul className="flex flex-col gap-1">
         {shown.map((op) => (
           <OperationRow
             key={op.operation_id}
@@ -895,6 +981,12 @@ function OperationRow({
     </li>
   );
 }
+
+const NETWORK_LABEL: Record<UpstreamNetwork, string> = {
+  public: "Public",
+  org: "Organization tailnet",
+  personal: "Personal tailnet",
+};
 
 const AUTH_LABEL: Record<UpstreamAuthType, string> = {
   bearer: "Bearer token",

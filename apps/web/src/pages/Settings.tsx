@@ -1,14 +1,15 @@
 import { Link } from "react-router-dom";
 import {
   AppPage,
+  Badge,
   Button,
   Code,
+  Facts,
   Field,
   ActionMessage,
   Input,
   SettingsSection,
   Stack,
-  StatusDot,
 } from "@shcallaway/gui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -80,48 +81,59 @@ export function Settings() {
           description="Servers configured for the Organization tailnet connect through this gateway. The personal tailnet is configured on the server."
         >
           <Stack>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <StatusDot
-                tone={STATUS_TONE[tailnet.status]}
-                pulse={tailnet.status === "starting"}
-                className="font-medium"
-              >
-                {STATUS_LABEL[tailnet.status]}
-              </StatusDot>
-              {tailnet.status === "connected" && tailnet.dnsName && (
-                <span className="text-muted-foreground">
-                  as <Code>{tailnet.dnsName}</Code>
-                  {tailnet.ips?.length ? ` (${tailnet.ips.join(", ")})` : ""}
-                </span>
+            <Facts
+              items={[
+                {
+                  label: "Organization tailnet",
+                  value: (
+                    <Badge
+                      tone={STATUS_TONE[tailnet.status]}
+                      title={
+                        tailnet.status === "error"
+                          ? (tailnet.error ?? undefined)
+                          : undefined
+                      }
+                    >
+                      {STATUS_LABEL[tailnet.status]}
+                    </Badge>
+                  ),
+                },
+                ...(tailnet.status === "connected" && tailnet.dnsName
+                  ? [
+                      {
+                        label: "Device",
+                        value: (
+                          <span className="break-all">
+                            <Code>{tailnet.dnsName}</Code>
+                            {tailnet.ips?.length
+                              ? ` (${tailnet.ips.join(", ")})`
+                              : ""}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Personal tailnet",
+                  value: (
+                    <Badge tone={STATUS_TONE[tailnet.networks.personal.status]}>
+                      {tailnet.networks.personal.configured
+                        ? STATUS_LABEL[tailnet.networks.personal.status]
+                        : "Not configured"}
+                    </Badge>
+                  ),
+                },
+              ]}
+            />
+            {tailnet.status === "error" && tailnet.error && (
+              <p className="text-destructive">{tailnet.error}</p>
+            )}
+            {tailnet.networks.personal.status === "error" &&
+              tailnet.networks.personal.error && (
+                <p className="text-destructive">
+                  {tailnet.networks.personal.error}
+                </p>
               )}
-              {tailnet.status === "error" && tailnet.error && (
-                <span className="text-destructive">{tailnet.error}</span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-medium">Personal tailnet</span>
-              <StatusDot
-                tone={STATUS_TONE[tailnet.networks.personal.status]}
-                pulse={tailnet.networks.personal.status === "starting"}
-              >
-                {tailnet.networks.personal.configured
-                  ? STATUS_LABEL[tailnet.networks.personal.status]
-                  : "Not configured"}
-              </StatusDot>
-              {tailnet.networks.personal.status === "connected" &&
-                tailnet.networks.personal.dnsName && (
-                  <span className="text-muted-foreground">
-                    as <Code>{tailnet.networks.personal.dnsName}</Code>
-                  </span>
-                )}
-              {tailnet.networks.personal.status === "error" &&
-                tailnet.networks.personal.error && (
-                  <span className="text-destructive">
-                    {tailnet.networks.personal.error}
-                  </span>
-                )}
-            </div>
 
             <form
               className="max-w-md"
@@ -160,7 +172,7 @@ export function Settings() {
                   />
                 </Field>
                 <ActionMessage tone="error">{error}</ActionMessage>
-                <div>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="submit"
                     loading={save.isPending}
@@ -171,24 +183,23 @@ export function Settings() {
                   >
                     {save.isPending ? "Saving…" : "Save"}
                   </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    loading={save.isPending}
+                    disabled={!tailnet.enabled && !tailnet.authKeySet}
+                    onClick={() => {
+                      setError(null);
+                      save.mutate({ enabled: !tailnet.enabled });
+                    }}
+                  >
+                    {tailnet.enabled
+                      ? "Disable Organization tailnet"
+                      : "Enable Organization tailnet"}
+                  </Button>
                 </div>
               </Stack>
             </form>
-            <div>
-              <Button
-                variant="outline"
-                loading={save.isPending}
-                disabled={!tailnet.enabled && !tailnet.authKeySet}
-                onClick={() => {
-                  setError(null);
-                  save.mutate({ enabled: !tailnet.enabled });
-                }}
-              >
-                {tailnet.enabled
-                  ? "Disable Organization tailnet"
-                  : "Enable Organization tailnet"}
-              </Button>
-            </div>
           </Stack>
         </SettingsSection>
       )}
