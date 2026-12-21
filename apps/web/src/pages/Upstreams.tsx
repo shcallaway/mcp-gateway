@@ -586,7 +586,7 @@ function ServerRow({
               ? "Local agent · stdio"
               : (u.description ?? u.url)}
           </div>
-          {t && <TestBadge result={t} />}
+          {t && <TestOutcome result={t} />}
           <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
             <Badge tone={statusTone}>{statusLabel}</Badge>
             {primary && (
@@ -727,7 +727,9 @@ function ServerDetail({
           ]}
         />
         {problemOf(u) && (
-          <Alert tone={u.health.status === "offline" ? "danger" : "warning"}>
+          <Alert
+            tone={HEALTH_TONE[u.health.status] === "danger" ? "danger" : "info"}
+          >
             <AlertDescription>{problemOf(u)}</AlertDescription>
           </Alert>
         )}
@@ -835,7 +837,11 @@ const OAUTH_FAILURE: Record<string, string> = {
 };
 
 /** Short outcome of a connection test for a row; the full result is on the detail sheet. */
-function TestBadge({ result: t }: { result: UpstreamTestResult | "testing" }) {
+function TestOutcome({
+  result: t,
+}: {
+  result: UpstreamTestResult | "testing";
+}) {
   if (t === "testing") return <Badge tone="neutral">Testing…</Badge>;
   if (!t.ok) return <Badge tone="danger">Test failed</Badge>;
   if (t.queryFirst) return <Badge tone="info">Reachable</Badge>;
@@ -863,7 +869,7 @@ function TestResult({ result: t }: { result: UpstreamTestResult | "testing" }) {
     );
   if (t.operations === 0)
     return (
-      <Alert tone="warning">
+      <Alert tone="info">
         <AlertDescription>
           Reachable but exposes 0 operations{mode}.
         </AlertDescription>

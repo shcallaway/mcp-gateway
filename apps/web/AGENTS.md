@@ -1,6 +1,6 @@
 # Agent instructions
 
-<!-- gui:agents:start gui-check 4.0.0-next.4; managed block, update with: bunx gui-check agents --install -->
+<!-- gui:agents:start gui-check 4.0.0-next.6; managed block, update with: bunx gui-check agents --install -->
 ## UI rules: @shcallaway/gui
 
 The full usage guide, with Do / Don't per component, is `@shcallaway/gui/guidelines.md` (Storybook: Introduction → Guidelines). Read it before building UI; this block is only the short pointer for agents.
@@ -8,21 +8,20 @@ The full usage guide, with Do / Don't per component, is `@shcallaway/gui/guideli
 For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sherwoodcallaway.com), prefer the documented components and tokens over local equivalents.
 
 **Before building or changing a page**
-1. Open the nearest page template in Storybook (`Layouts/` and `Examples/`) and copy its structure:
-   - public landing, portfolio, home: `MarketingPage` (`Examples/Home`)
-   - list of things with search, filters, pagination: `EntityListPage` (`Examples/Distro catalog`, `Examples/Drive files`)
-   - metrics, tables, charts over time: `ReportPage` (`Examples/Usage report`)
-   - one record: `DetailPage`; settings: `AppPage` + `SettingsSection`
-   - things waiting for a yes/no (approvals, reviews): `AppPage` + `DecisionQueue` (`Examples/Approval queue`)
-   - docs, setup guides, long text: `DocsPage` + `Prose` (`Examples/MCP setup`)
-   - sign-in: `AuthScreen`
-2. Every route renders exactly one of those inside `AppFrame` (or the page's own frame). Give `AppFrame` one `nav` model; do not write `Shell` or nav-item wrappers.
+1. Pick the page template by its job (shadcn Blocks):
+   - list of things with search, filters, pagination: `ListPage`
+   - one record: `DetailPage`; settings: `SettingsPage` + `SettingsSection`; create/edit: `FormPage`
+   - dashboard or report (numbers, tables over time): `ReportPage`
+   - things waiting for a yes/no (approvals, reviews): `ListPage` + `DecisionQueue`
+   - nothing yet: `EmptyState`; sign-in: `AuthScreen`
+   - public site or blog: `SiteShell` + `SiteHeader` + `SiteFooter`, pages in `SitePage` or `DocsPage` (docs, setup guides, long text)
+2. Every signed-in route renders one of those inside the app's single `AppShell` (shadcn sidebar). Give `AppShell` one `nav` model and a `breadcrumb`; do not write `Shell`, a top bar or nav-item wrappers, and never use `AppShell` on a public site.
 3. Server-rendered pages (MCP setup, status, consent, docs, portal) use `@shcallaway/gui/html` (`renderSetupPage`, `renderPortalPage`, `renderDocsPage`, `renderConsentPage`, `renderStatusPage`). The renderer embeds Inter by default; use `font: false` only when supplying the font separately or explicitly opting out. Do not hand-write HTML or CSS for them and do not copy gui files into this repo.
 
 **Imports**
 - Components: `import { ... } from "@shcallaway/gui"` only. Never import from `@shcallaway/gui/dist/*` or `/src/*`, and never copy a gui file.
 - Styles: `@import "tailwindcss"; @import "@shcallaway/gui/theme.css";` once in the app CSS. Icons: `@shcallaway/gui/icons`. Token values as data (React Native, charts): `@shcallaway/gui/tokens`.
-- Do not use names marked `@deprecated` (editor strikethrough); each one names its replacement and is deleted in the next major. Coming from 1.x? `bunx gui-codemod` rewrites the removed names (`PageHeading`, `SectionTitle`, `Modal`, `StatusToast`, `CenteredPage`, `AuthPage`, `AppContainer`, `AppShell`) to `PageHeader`, `SectionHeader`, `Dialog`, `Toast variant="pill"`, `Page archetype=...`, `AppFrame`.
+- Do not use names marked `@deprecated` (editor strikethrough); each one names its replacement and is deleted in the next major. Coming from 3.x? See "Migrating an app to AppShell" in the guidelines.
 - Let spacing and hover tint separate `DataList` rows; opt in to `divided` only for dense, table-like lists. Keep one outer outline per group. `CodeBlock`, `Stat`, and badges use fill rather than an additional visible outline.
 - Before writing a component, search the exports (`Layouts`, `Compositions`, `Components`, `Primitives` in Storybook). If gui has it, use it; if you build a second one (a `StatusBadge`, `Stat`, `Avatar`, `PageHeader`), you made a duplicate.
 
@@ -45,15 +44,14 @@ For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sh
 ### Stable page frames
 
 - Import `@shcallaway/gui/theme.css` once in each React frontend’s global stylesheet. `/html` renderers inline it. Never set `scrollbar-gutter` or document (`html`/`body`) overflow; scroll specific subregions instead.
-- A top-level nav destination has no breadcrumbs; child/detail routes can have a linked trail. `AppFrame nav` matches exact in-app pathnames, not active parent tabs. Pass `currentPath` for SSR or an in-memory/hash router; regular browser routing uses the document pathname.
-- Keep one `AppPage` (or a template built on it) and a stable title while data loads. Pass `status` on every render, including `ready`; GUI swaps only the body and reserves its minimum height. Reserve larger data-specific placeholders where their size is known.
+- The breadcrumb belongs to `AppShell` (`breadcrumb`, ending at the current page); pages have none. A top-level destination shows just its own name.
+- Keep one template and a stable title while data loads. Pass `status` on every render, including `ready`; GUI swaps only the body.
 
-### Layout contract: the frame owns width
+### Layout contract: the shell owns the frame
 
-- Choose the frame once per app: `<AppFrame frame="tool">` (960px, the default: forms, queues, settings, docs, reading) or `frame="data"` (1200px: apps whose main pages are tables or image grids). An app without `AppFrame` sets `data-frame` on `<html>`. The header, every page and the footer read the same width, so the brand, the page title and the content share one left edge and the account control shares the content's right edge. With `navPlacement="sidebar"` the frame is sidebar + content: content keeps the app's width and the brand sits over the sidebar.
-- Pages have no width. Never pass `layout`, `size` or `width` to a page template, and never cap a route root with `mx-auto` + `max-w-*` (E11, E12). Components cap themselves: `Prose`, descriptions and `Field` stay at reading/form measure; lists, tables, code, `Facts` and grids fill the frame.
-- The header never wraps. Put the signed-in email in `AppAccountMenu` (it shows inside the menu); when the tabs do not fit beside the brand and the account, GUI moves them into the menu sheet. Use the real `TabsContent` panels for in-page tabs; use links for navigation to other pages.
-- Short pages stay top-aligned and short; never stretch or center a page vertically to fill a screen.
+- One shell, no options: `AppShell` is shadcn's sidebar layout (collapsible sidebar, header with the sidebar trigger and breadcrumb, account menu in the sidebar footer, a sheet on a phone). There is no `frame` prop, top bar or second shell. Pages have one fixed width and no width props; never pass `layout`, `size` or `width` to a template and never cap a route root with `mx-auto` + `max-w-*` (E11, E12).
+- Put the signed-in email in `user` (it shows in the account menu). Use the real `TabsContent` panels for in-page tabs; use sidebar links for other pages.
+- Short pages stay top-aligned; never stretch or center a page vertically to fill a screen.
 
 ### Meaning contracts: one meaning per slot and tone
 
@@ -63,12 +61,12 @@ For projects using `@shcallaway/gui` (design system, Storybook at https://gui.sh
 - **Actions attach to what they act on.** Page actions in the page header, section actions in its `SectionHeader`, an item's actions on its row or in the record's `ActionBar`. One primary (filled) action per state, last; the rest outline or text links. Destructive actions are never the primary style on a list. An action you cannot take shows its reason beside it (`blockedReason`), never a disabled button with no reason or an Alert elsewhere.
 - **Rows have two lines at most.** `ListRowTitle` (name + up to two short Badges), then ONE of `ListRowDescription` or `ListRowMeta` (E15). A status, time or count goes in `ListRowTrailing`; buttons in `ListRowActions`. Raw ids, keys, hashes, enum values and internal names never appear in a row (or anywhere a person reads them as text): map them to names, and show a real identifier only on the detail page in `Facts` or `CopyField`.
 - **Decisions use `DecisionQueue`.** Anything waiting for a yes/no (approvals, reviews, invitations) is a `DecisionQueue`: per-item decisions on every row, selection and bulk only from two items, the bulk bar in the thumb zone on a phone, the queue's mode as its `status`. Do not hand-build select-all + checkbox rows + a sticky bar (E17). A single record's decision is an `ActionBar` (`pinned` on a decision screen).
-- **One settings anatomy.** Settings pages are `AppPage` + stacked `SettingsSection`s (heading, then its fields, lists and actions). No two-column settings, no per-page variants.
+- **One settings anatomy.** Settings pages are `SettingsPage` + stacked `SettingsSection`s (heading, then its fields, lists and actions). No two-column settings, no per-page variants.
 - **Code shows in full.** `CodeBlock` has no height cap: a page never holds a scroll box per block. Opt in with `scroll` only for logs read from the bottom.
 
 ### Composition: what reviewers check on every screen
 
-- Pick the page type first (marketing, entity list, report, detail, docs, settings, queue, sign-in) and use its template; a mismatch is a bug even when every component is right. Only a marketing hero gets an eyebrow, and only one.
+- Pick the page type first (list, detail, settings, form, report, queue, docs, sign-in) and use its template; a mismatch is a bug even when every component is right.
 - Structure with space, type and tone, not lines: no rules between sections, rows or header and body; one outline per object or group (`Card`, `DataList`), never an outline inside an outline. 1px lines are for inputs, focus rings, charts, that one object outline, and an opt-in dense table rule.
 - One focal point per screen: the thing waiting for the person comes first; history and logs are capped and link to a full view. Do not repeat a heading as a kicker, a label on every row, or a value the page already shows.
 - Never hide content behind "Show more", accordions or `<details>`; render it (or one scroll region with a visible scrollbar for long uniform rows). FAQ, a mobile table of contents and menus are the exceptions.
