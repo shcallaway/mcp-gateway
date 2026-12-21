@@ -526,11 +526,11 @@ function ServerItem({
   ].filter(Boolean);
   const toneText =
     statusTone === "danger"
-      ? "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]"
+      ? "text-destructive"
       : statusTone === "warning"
-        ? "text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))]"
+        ? "text-warning"
         : statusTone === "success"
-          ? "text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))]"
+          ? "text-success"
           : "text-muted-foreground";
   return (
     <Card>
@@ -562,8 +562,10 @@ function ServerItem({
                   : ""}
               </p>
             ) : null}
-            {u.description && <p>{u.description}</p>}
-            <p className="truncate text-muted-foreground">
+            {u.description && (
+              <p className="text-sm text-muted-foreground">{u.description}</p>
+            )}
+            <p className="truncate text-xs text-muted-foreground">
               {u.transport === "agent"
                 ? "local stdio server, relayed by your agent"
                 : u.url}
