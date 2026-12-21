@@ -1,5 +1,5 @@
 import {
-  AppPage,
+  Page,
   Badge,
   Button,
   Checkbox,
@@ -148,7 +148,7 @@ export function Tokens() {
     `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ***"`;
 
   return (
-    <AppPage
+    <Page
       title="Access tokens"
       description="A token is the single credential an MCP client needs to reach every connected server."
       actions={<Button onClick={() => setCreating(true)}>Create token</Button>}
@@ -467,7 +467,7 @@ export function Tokens() {
           if (revoking) revoke.mutate(revoking.id);
         }}
       />
-    </AppPage>
+    </Page>
   );
 }
 

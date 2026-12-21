@@ -1,5 +1,5 @@
 import {
-  AppPage,
+  SettingsPage,
   Badge,
   Button,
   Card,
@@ -275,17 +275,13 @@ export function ApproverClients() {
   }
 
   return (
-    <AppPage
+    <SettingsPage
       title="Approver clients"
       status={
         inventory.isPending ? "loading" : inventory.isError ? "error" : "ready"
       }
       error="Couldn't load approver clients."
       onRetry={() => void inventory.refetch()}
-      breadcrumbs={[
-        { label: "Settings", href: "/settings" },
-        { label: "Approver clients" },
-      ]}
     >
       {approvalsApp && ["http:", "https:"].includes(approvalsApp.protocol) && (
         <PageSection>
@@ -462,6 +458,6 @@ export function ApproverClients() {
           />
         </>
       )}
-    </AppPage>
+    </SettingsPage>
   );
 }

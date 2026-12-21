@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import {
-  AppPage,
+  Alert,
+  AlertDescription,
+  SettingsPage,
   Badge,
   Button,
   Code,
@@ -69,7 +71,7 @@ export function Settings() {
   });
 
   return (
-    <AppPage
+    <SettingsPage
       title="Settings"
       status={isPending ? "loading" : isError ? "error" : "ready"}
       error="Couldn't load tailnet settings."
@@ -126,13 +128,17 @@ export function Settings() {
               ]}
             />
             {tailnet.status === "error" && tailnet.error && (
-              <p className="text-destructive">{tailnet.error}</p>
+              <Alert tone="danger">
+                <AlertDescription>{tailnet.error}</AlertDescription>
+              </Alert>
             )}
             {tailnet.networks.personal.status === "error" &&
               tailnet.networks.personal.error && (
-                <p className="text-destructive">
-                  {tailnet.networks.personal.error}
-                </p>
+                <Alert tone="danger">
+                  <AlertDescription>
+                    {tailnet.networks.personal.error}
+                  </AlertDescription>
+                </Alert>
               )}
 
             <form
@@ -222,6 +228,6 @@ export function Settings() {
           </Button>
         </div>
       </SettingsSection>
-    </AppPage>
+    </SettingsPage>
   );
 }

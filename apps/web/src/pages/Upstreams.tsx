@@ -17,8 +17,8 @@ import {
   EmptyStateActions,
   EmptyStateDescription,
   EmptyStateTitle,
-  EntityListPage,
-  type EntityListStatus,
+  ListPage,
+  type ListStatus,
   Field,
   FilterBar,
   ActionMessage,
@@ -236,7 +236,7 @@ export function Upstreams() {
   }, []);
 
   const browsingServer = rows.find((u) => u.id === browsing) ?? null;
-  const status: EntityListStatus = isLoading
+  const status: ListStatus = isLoading
     ? "loading"
     : loadError
       ? "error"
@@ -328,7 +328,7 @@ export function Upstreams() {
   }
 
   return (
-    <EntityListPage
+    <ListPage
       title="Connected servers"
       description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
       actions={<Button onClick={() => setEditing("new")}>Add server</Button>}
@@ -339,36 +339,6 @@ export function Upstreams() {
           : undefined
       }
       onRetry={() => void refetch()}
-      lead={
-        <>
-          {rows.length > 0 && (
-            <StatStrip
-              items={[
-                { label: "Servers", value: rows.length },
-                {
-                  label: "Connected",
-                  value: rows.filter(
-                    (u) =>
-                      u.enabled &&
-                      (u.health.status === "ok" ||
-                        u.health.status === "healthy"),
-                  ).length,
-                },
-                { label: "Need attention", value: attentionCount },
-                {
-                  label: "Operations",
-                  value: rows.reduce((n, u) => n + (u.operationCount ?? 0), 0),
-                },
-              ]}
-            />
-          )}
-          {banner ? (
-            <Alert variant={banner.kind === "ok" ? "success" : "destructive"}>
-              <AlertDescription>{banner.text}</AlertDescription>
-            </Alert>
-          ) : null}
-        </>
-      }
       filters={
         <FilterBar
           search={{
@@ -442,6 +412,33 @@ export function Upstreams() {
         )
       }
     >
+      <>
+        {rows.length > 0 && (
+          <StatStrip
+            items={[
+              { label: "Servers", value: rows.length },
+              {
+                label: "Connected",
+                value: rows.filter(
+                  (u) =>
+                    u.enabled &&
+                    (u.health.status === "ok" || u.health.status === "healthy"),
+                ).length,
+              },
+              { label: "Need attention", value: attentionCount },
+              {
+                label: "Operations",
+                value: rows.reduce((n, u) => n + (u.operationCount ?? 0), 0),
+              },
+            ]}
+          />
+        )}
+        {banner ? (
+          <Alert tone={banner.kind === "ok" ? "success" : "danger"}>
+            <AlertDescription>{banner.text}</AlertDescription>
+          </Alert>
+        ) : null}
+      </>
       <Table>
         <TableHeader>
           <TableRow>
@@ -508,8 +505,20 @@ export function Upstreams() {
           if (removing) remove.mutate(removing.id);
         }}
       />
-    </EntityListPage>
+    </ListPage>
   );
+}
+
+/** The longer reason a server is unhealthy; shown on its detail sheet, never in a row. */
+function problemOf(u: UpstreamView): string | null {
+  const h = u.health;
+  return u.enabled && h.status !== "ok" && h.status !== "unknown" && h.reason
+    ? `${h.reason}${
+        h.status === "offline"
+          ? " Start the local agent on the machine that hosts it."
+          : ""
+      }`
+    : null;
 }
 
 function ServerRow({
@@ -563,14 +572,6 @@ function ServerRow({
   const statusTone = u.enabled ? HEALTH_TONE[h.status] : "neutral";
   const statusLabel = u.enabled ? HEALTH_LABEL[h.status] : "disabled";
   const checked = timeAgo(h.checkedAt);
-  const problem =
-    u.enabled && h.status !== "ok" && h.status !== "unknown" && h.reason
-      ? `${h.reason}${
-          h.status === "offline"
-            ? " Start the local agent on the machine that hosts it."
-            : ""
-        }`
-      : null;
   const showSignIn =
     u.authType === "oauth" &&
     u.oauthRedirectMode === "loopback" &&
@@ -585,14 +586,7 @@ function ServerRow({
               ? "Local agent · stdio"
               : (u.description ?? u.url)}
           </div>
-          {problem && (
-            <div
-              className={`text-xs ${statusTone === "danger" ? "text-destructive" : "text-warning"}`}
-            >
-              {problem}
-            </div>
-          )}
-          {t && <TestResult result={t} />}
+          {t && <TestOutcome result={t} />}
           <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
             <Badge tone={statusTone}>{statusLabel}</Badge>
             {primary && (
@@ -732,6 +726,13 @@ function ServerDetail({
             { label: "Network", value: NETWORK_LABEL[u.network] },
           ]}
         />
+        {problemOf(u) && (
+          <Alert
+            tone={HEALTH_TONE[u.health.status] === "danger" ? "danger" : "info"}
+          >
+            <AlertDescription>{problemOf(u)}</AlertDescription>
+          </Alert>
+        )}
         {t && <TestResult result={t} />}
         <OperationsBrowser upstream={u} />
       </Stack>
@@ -835,30 +836,52 @@ const OAUTH_FAILURE: Record<string, string> = {
   token_exchange_failed: "exchanging the code for tokens failed",
 };
 
+/** Short outcome of a connection test for a row; the full result is on the detail sheet. */
+function TestOutcome({
+  result: t,
+}: {
+  result: UpstreamTestResult | "testing";
+}) {
+  if (t === "testing") return <Badge tone="neutral">Testing…</Badge>;
+  if (!t.ok) return <Badge tone="danger">Test failed</Badge>;
+  if (t.queryFirst) return <Badge tone="info">Reachable</Badge>;
+  if (t.operations === 0) return <Badge tone="warning">No operations</Badge>;
+  return <Badge tone="success">Reachable</Badge>;
+}
+
 function TestResult({ result: t }: { result: UpstreamTestResult | "testing" }) {
   if (t === "testing")
-    return <p className="text-xs text-muted-foreground">Testing…</p>;
-  if (t.ok && t.queryFirst)
+    return <p className="text-sm text-muted-foreground">Testing…</p>;
+  if (!t.ok)
     return (
-      <p className="text-xs text-info">
-        ✓ reachable · query-first — search with a term to discover operations
-      </p>
+      <Alert tone="danger">
+        <AlertDescription>{t.error}</AlertDescription>
+      </Alert>
     );
-  if (t.ok && t.operations === 0)
+  const mode = t.mode ? ` · ${MODE_LABEL[t.mode]}` : "";
+  if (t.queryFirst)
     return (
-      <p className="text-xs text-warning">
-        ⚠ reachable but exposes 0 operations — nothing to call
-        {t.mode ? ` · ${MODE_LABEL[t.mode]}` : ""}
-      </p>
+      <Alert tone="info">
+        <AlertDescription>
+          Reachable, query-first: search with a term to discover operations.
+        </AlertDescription>
+      </Alert>
     );
-  if (t.ok)
+  if (t.operations === 0)
     return (
-      <p className="text-xs text-success">
-        ✓ reachable — {t.operations} operations
-        {t.mode ? ` · ${MODE_LABEL[t.mode]}` : ""}
-      </p>
+      <Alert tone="info">
+        <AlertDescription>
+          Reachable but exposes 0 operations{mode}.
+        </AlertDescription>
+      </Alert>
     );
-  return <p className="text-xs text-destructive">✗ {t.error}</p>;
+  return (
+    <Alert tone="success">
+      <AlertDescription>
+        Reachable with {t.operations} operations{mode}.
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
@@ -873,7 +896,12 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
 
   if (isLoading)
     return <LoadingState label="Loading operations…" className="py-6" />;
-  if (error) return <p className="mt-3 text-destructive">✗ {error.message}</p>;
+  if (error)
+    return (
+      <Alert tone="danger">
+        <AlertDescription>{error.message}</AlertDescription>
+      </Alert>
+    );
   if (!data) return null;
 
   const q = filter.trim().toLowerCase();
