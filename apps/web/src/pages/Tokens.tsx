@@ -144,7 +144,7 @@ export function Tokens() {
     },
   });
 
-  const connectCommand = () =>
+  const connectCommand = (token: string) =>
     `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ***"`;
 
   return (
@@ -169,7 +169,7 @@ export function Tokens() {
           >
             <CodeBlock
               label="Connect Claude Code"
-              value={connectCommand()}
+              value={connectCommand(created.token)}
               wrap
             />
           </SecretReveal>
