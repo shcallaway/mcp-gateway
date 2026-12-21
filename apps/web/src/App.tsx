@@ -1,10 +1,4 @@
-import {
-  AppAccountMenu,
-  AppFrame,
-  AppHeaderBrand,
-  Badge,
-  LoadingState,
-} from "@shcallaway/gui";
+import { AppShell, Badge, LoadingState } from "@shcallaway/gui";
 import {
   KeyRound,
   Server,
@@ -14,7 +8,6 @@ import {
   Link,
   matchPath,
   Navigate,
-  NavLink,
   Outlet,
   Route,
   Routes,
@@ -70,40 +63,41 @@ function Shell() {
       />
     );
 
+  const section = pathname === "/approver-clients" ? "/settings" : pathname;
+  const isActive = (to: string, end: boolean) =>
+    matchPath({ path: to, end }, section) !== null;
+  const breadcrumb =
+    pathname === "/approver-clients"
+      ? [{ label: "Settings", to: "/settings" }, { label: "Approver clients" }]
+      : [{ label: NAV.find((n) => isActive(n.to, n.end))?.label ?? "Servers" }];
+
   return (
-    <AppFrame
-      frame="data"
-      brand={
-        <AppHeaderBrand asChild>
-          <Link to="/">MCP Gateway</Link>
-        </AppHeaderBrand>
-      }
-      nav={NAV.map((item) => ({
-        ...item,
-        badge:
-          item.to === "/" && alerts > 0 ? (
-            <AlertCount count={alerts} />
-          ) : undefined,
-      }))}
-      navPlacement="sidebar"
-      linkAs={NavLink}
-      isActive={(item) =>
-        item.to !== undefined &&
-        matchPath(
-          { path: item.to, end: item.end ?? false },
-          pathname === "/approver-clients" ? "/settings" : pathname,
-        ) !== null
-      }
-      mobileNavTitle="MCP Gateway"
-      account={
-        <AppAccountMenu
-          label={session.user.email}
-          onSignOut={() => void signOut()}
-        />
-      }
+    <AppShell
+      brand={{ name: "MCP Gateway", icon: <Server />, to: "/" }}
+      nav={[
+        {
+          items: NAV.map((item) => ({
+            to: item.to,
+            label: item.label,
+            icon: item.icon,
+            active: isActive(item.to, item.end),
+            badge:
+              item.to === "/" && alerts > 0 ? (
+                <AlertCount count={alerts} />
+              ) : undefined,
+          })),
+        },
+      ]}
+      user={{
+        name: session.user.name ?? undefined,
+        email: session.user.email,
+        onSignOut: () => void signOut(),
+      }}
+      breadcrumb={breadcrumb}
+      linkAs={Link}
     >
       <Outlet />
-    </AppFrame>
+    </AppShell>
   );
 }
 
