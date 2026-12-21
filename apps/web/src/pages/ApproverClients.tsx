@@ -1,5 +1,6 @@
 import {
   AppPage,
+  Badge,
   Button,
   Card,
   CardBody,
@@ -7,23 +8,32 @@ import {
   ConfirmDialog,
   DataList,
   DataListItem,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   EmptyState,
   Field,
   ActionMessage,
   Input,
   ListRow,
-  ListRowActions,
   ListRowContent,
   ListRowDescription,
-  ListRowMeta,
   ListRowTitle,
-  ListRowTrailing,
   PageSection,
   SectionHeader,
   Select,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   TextLink,
 } from "@shcallaway/gui";
+import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, APPROVALS_URL, runtime } from "../lib/api";
@@ -127,61 +137,81 @@ function CredentialList({
       </EmptyState>
     );
   return (
-    <DataList>
-      {items.map((item) => (
-        <DataListItem key={item.id}>
-          <ListRow>
-            <ListRowContent>
-              <ListRowTitle>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{kind === "key" ? "Label" : "Subscription"}</TableHead>
+          <TableHead className="hidden md:table-cell">Created</TableHead>
+          {kind === "key" && (
+            <TableHead className="hidden md:table-cell">Expires</TableHead>
+          )}
+          <TableHead className="hidden sm:table-cell">
+            {kind === "key" ? "Last used" : "Last delivered"}
+          </TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((item) => (
+          <TableRow key={item.id}>
+            <TableCell className="max-w-0 min-w-40 whitespace-normal">
+              <div className="font-medium">
                 {item.label ?? "Unlabeled subscription"}
-              </ListRowTitle>
+              </div>
               {"url" in item && (
-                <ListRowDescription className="break-all">
+                <div className="text-xs break-all text-muted-foreground">
                   {item.url}
-                </ListRowDescription>
+                </div>
               )}
-            </ListRowContent>
-            <ListRowTrailing>
-              <ListRowMeta>
-                <span>
-                  Created: {displayDate(item.createdAt, "not recorded")}
-                </span>
-                {"expiresAt" in item && (
-                  <span>
-                    {Date.parse(item.expiresAt) <= Date.now()
-                      ? "Expired"
-                      : "Expires"}
-                    : {displayDate(item.expiresAt, "not recorded")}
-                  </span>
-                )}
-                <span>
-                  {kind === "key" ? "Last used" : "Last delivered"}:{" "}
-                  {displayDate(item.lastUsedAt, "not recorded")}
-                </span>
-              </ListRowMeta>
-              <ListRowActions>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => update({ action: "rotate", kind, item })}
-                >
-                  Rotate
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => update({ action: "revoke", kind, item })}
-                >
-                  Revoke
-                </Button>
-              </ListRowActions>
-            </ListRowTrailing>
-          </ListRow>
-        </DataListItem>
-      ))}
-    </DataList>
+            </TableCell>
+            <TableCell className="hidden text-muted-foreground md:table-cell">
+              {displayDate(item.createdAt, "not recorded")}
+            </TableCell>
+            {"expiresAt" in item && (
+              <TableCell className="hidden text-muted-foreground md:table-cell">
+                {Date.parse(item.expiresAt) <= Date.now() ? (
+                  <Badge tone="danger">Expired</Badge>
+                ) : null}{" "}
+                {displayDate(item.expiresAt, "not recorded")}
+              </TableCell>
+            )}
+            <TableCell className="hidden text-muted-foreground sm:table-cell">
+              {displayDate(item.lastUsedAt, "not recorded")}
+            </TableCell>
+            <TableCell className="w-px">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    disabled={busy}
+                    aria-label={`Actions for ${item.label ?? "subscription"}`}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() => update({ action: "rotate", kind, item })}
+                  >
+                    Rotate
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => update({ action: "revoke", kind, item })}
+                  >
+                    Revoke
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 

@@ -6,25 +6,33 @@ import {
   Code,
   CodeBlock,
   ConfirmDialog,
-  DataList,
-  DataListItem,
   Dialog,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   EmptyState,
+  EmptyStateActions,
+  EmptyStateDescription,
+  EmptyStateTitle,
   Field,
   ActionMessage,
   Input,
   Label,
-  ListRow,
-  ListRowActions,
-  ListRowContent,
-  ListRowMeta,
-  ListRowTitle,
   PageSection,
   SecretReveal,
   SectionHeader,
   Select,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@shcallaway/gui";
+import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
@@ -167,62 +175,96 @@ export function Tokens() {
           </SecretReveal>
         )}
         {rows.length === 0 ? (
-          <EmptyState>No active tokens.</EmptyState>
+          <EmptyState>
+            <EmptyStateTitle>No active tokens</EmptyStateTitle>
+            <EmptyStateDescription>
+              Create a token to connect an MCP client.
+            </EmptyStateDescription>
+            <EmptyStateActions>
+              <Button onClick={() => setCreating(true)}>Create token</Button>
+            </EmptyStateActions>
+          </EmptyState>
         ) : (
-          <DataList>
-            {rows.map((t) => (
-              <DataListItem key={t.id}>
-                <ListRow interactive={false}>
-                  <ListRowContent>
-                    <ListRowTitle>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead className="hidden md:table-cell">Access</TableHead>
+                <TableHead className="hidden lg:table-cell">Created</TableHead>
+                <TableHead className="hidden sm:table-cell">
+                  Last used
+                </TableHead>
+                <TableHead className="hidden sm:table-cell">Expires</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell className="max-w-0 min-w-40 whitespace-normal">
+                    <div className="flex flex-wrap items-center gap-x-2">
                       <span className="font-medium">{t.name}</span>
-                      <Code className="text-xs text-muted-foreground">
-                        {t.prefix}…
-                      </Code>
                       {t.scopes.includes("manage") && (
-                        <Badge tone="warning" size="sm">
-                          full management
-                        </Badge>
+                        <Badge tone="warning">full management</Badge>
                       )}
-                    </ListRowTitle>
-                    <ListRowMeta>{accessSummary(t)}</ListRowMeta>
-                    <ListRowMeta>
-                      {[
-                        `Created ${fmtDate(t.createdAt)}`,
-                        t.lastUsedAt
-                          ? `last used ${fmtDate(t.lastUsedAt)}`
-                          : "never used",
-                        t.expiresAt
-                          ? `expires ${fmtDate(t.expiresAt)}`
-                          : "no expiry",
-                      ].join(" · ")}
-                    </ListRowMeta>
-                  </ListRowContent>
-                  <ListRowActions>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setEditingIps(t);
-                        setEditIps(t.allowedCidrs?.join(", ") ?? "");
-                        setEditGated(t.scopes.includes("manage_gated"));
-                        setEditError(null);
-                      }}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setRevoking(t)}
-                    >
-                      Revoke
-                    </Button>
-                  </ListRowActions>
-                </ListRow>
-              </DataListItem>
-            ))}
-          </DataList>
+                    </div>
+                    <Code className="text-xs text-muted-foreground">
+                      {t.prefix}…
+                    </Code>
+                    <div className="text-xs text-muted-foreground md:hidden">
+                      {accessSummary(t)}
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-normal text-muted-foreground md:table-cell">
+                    {accessSummary(t)}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground lg:table-cell">
+                    {fmtDate(t.createdAt)}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground sm:table-cell">
+                    {t.lastUsedAt ? fmtDate(t.lastUsedAt) : "Never"}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground sm:table-cell">
+                    {t.expiresAt ? fmtDate(t.expiresAt) : "No expiry"}
+                  </TableCell>
+                  <TableCell className="w-px">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Actions for ${t.name}`}
+                        >
+                          <MoreHorizontal />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setEditingIps(t);
+                            setEditIps(t.allowedCidrs?.join(", ") ?? "");
+                            setEditGated(t.scopes.includes("manage_gated"));
+                            setEditError(null);
+                          }}
+                        >
+                          Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setRevoking(t)}
+                        >
+                          Revoke
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </PageSection>
 

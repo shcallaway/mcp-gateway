@@ -6,6 +6,11 @@ import {
   LoadingState,
 } from "@shcallaway/gui";
 import {
+  KeyRound,
+  Server,
+  Settings as SettingsIcon,
+} from "@shcallaway/gui/icons";
+import {
   Link,
   matchPath,
   Navigate,
@@ -25,9 +30,9 @@ import { Tokens } from "./pages/Tokens";
 import { Upstreams } from "./pages/Upstreams";
 
 const NAV = [
-  { to: "/", label: "Servers", end: true },
-  { to: "/tokens", label: "Access tokens", end: false },
-  { to: "/settings", label: "Settings", end: false },
+  { to: "/", label: "Servers", end: true, icon: <Server /> },
+  { to: "/tokens", label: "Access tokens", end: false, icon: <KeyRound /> },
+  { to: "/settings", label: "Settings", end: false, icon: <SettingsIcon /> },
 ] as const;
 
 function AlertCount({ count }: { count: number }) {
@@ -80,6 +85,7 @@ function Shell() {
             <AlertCount count={alerts} />
           ) : undefined,
       }))}
+      navPlacement="sidebar"
       linkAs={NavLink}
       isActive={(item) =>
         item.to !== undefined &&
