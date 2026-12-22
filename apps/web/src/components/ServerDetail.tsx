@@ -1,7 +1,6 @@
 /** The server detail panel and test results (split from Upstreams.tsx). */
 import {
   Dialog,
-  Inline,
   ResourceList,
   Alert,
   AlertDescription,
@@ -172,7 +171,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           wrap
         />
       )}
-      <Inline>
+      <Stack gap="sm">
         <Input
           aria-label="Filter operations"
           placeholder={`Filter ${data.operations.length} operations…`}
@@ -186,7 +185,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           {MODE_LABEL[data.mode]} · call as{" "}
           <Code>{upstream.slug}:&lt;operation&gt;</Code>
         </p>
-      </Inline>
+      </Stack>
       <ResourceList
         aria-label="Operations"
         items={shown.map((op) => ({
@@ -199,11 +198,8 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           ]
             .filter((part) => isNonEmpty(part))
             .join(" · "),
-          action: {
-            label: "Details",
-            onClick: () => {
-              setExpanded(op.operation_id);
-            },
+          onOpen: () => {
+            setExpanded(op.operation_id);
           },
         }))}
       />

@@ -1,6 +1,6 @@
 /** The add/edit server form (split from Upstreams.tsx). */
 import {
-  Button,
+  ChoiceGroup,
   Checkbox,
   Code,
   Dialog,
@@ -9,8 +9,7 @@ import {
   Input,
   Stack,
   Textarea,
-  ToggleGroup,
-  ToggleGroupItem,
+  FormActions,
 } from "@shcallaway/gui";
 import { useState } from "react";
 import {
@@ -244,14 +243,12 @@ export function ServerForm({
       onClose={onClose}
       title={upstream ? `Edit ${upstream.name}` : "Add server"}
       footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="upstream-form" loading={busy}>
-            {busy ? "Saving…" : "Save"}
-          </Button>
-        </>
+        <FormActions
+          form="upstream-form"
+          submitLabel="Save"
+          submitting={busy}
+          onCancel={onClose}
+        />
       }
     >
       <form id="upstream-form" onSubmit={(e) => void save(e)}>
@@ -329,8 +326,7 @@ export function ServerForm({
             label="Network"
             hint="How the gateway dials this server. A tailnet server errors when its tailnet is down — it never falls back to the public internet. Personal accepts only hosts matching the configured MagicDNS suffixes."
           >
-            <ToggleGroup
-              type="single"
+            <ChoiceGroup
               aria-label="Network"
               value={form.network}
               onValueChange={(v) => {
@@ -338,15 +334,11 @@ export function ServerForm({
                 if (network.success)
                   setForm((f) => ({ ...f, network: network.data }));
               }}
-            >
-              <ToggleGroupItem value="public">Public</ToggleGroupItem>
-              <ToggleGroupItem value="org">
-                Organization tailnet
-              </ToggleGroupItem>
-              <ToggleGroupItem value="personal">
-                Personal tailnet
-              </ToggleGroupItem>
-            </ToggleGroup>
+              options={(["public", "org", "personal"] as const).map((n) => ({
+                value: n,
+                label: NETWORK_LABEL[n],
+              }))}
+            />
           </Field>
           <Field
             label="Authentication"
@@ -354,8 +346,7 @@ export function ServerForm({
               ? { hint: "Auth type can't change after creation." }
               : {})}
           >
-            <ToggleGroup
-              type="single"
+            <ChoiceGroup
               aria-label="Authentication"
               value={form.authType}
               disabled={Boolean(upstream)}
@@ -364,13 +355,11 @@ export function ServerForm({
                 if (authType.success)
                   setForm((f) => ({ ...f, authType: authType.data }));
               }}
-            >
-              {(["bearer", "oauth", "none"] as const).map((t) => (
-                <ToggleGroupItem key={t} value={t}>
-                  {AUTH_LABEL[t]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              options={(["bearer", "oauth", "none"] as const).map((t) => ({
+                value: t,
+                label: AUTH_LABEL[t],
+              }))}
+            />
           </Field>
           <AuthFields
             form={form}
