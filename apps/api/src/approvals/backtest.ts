@@ -11,18 +11,19 @@
 
 import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
+
+import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalPolicies, approvalRequests } from "../db/schema.js";
-import { config } from "../config.js";
 import { batchBacktest } from "./backtest-batches.js";
-import { checkShaOnMain } from "./main-check.js";
-import { isPinnedTool } from "./policy.js";
 import {
   type JudgeInput,
   approves,
   askJudge,
   buildJudgeInput,
 } from "./judge.js";
+import { checkShaOnMain } from "./main-check.js";
+import { isPinnedTool } from "./policy.js";
 
 export const backtestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(90),

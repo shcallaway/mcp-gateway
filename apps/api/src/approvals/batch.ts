@@ -15,8 +15,10 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { MAX_BATCH_ITEMS } from "shared";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
@@ -24,19 +26,19 @@ import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { safeJsonStringify, truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
-import { type CallResult, runApproved, runCall } from "./execute.js";
-import {
-  type BatchJudgeItem,
-  autoJudgeBatch,
-  credentialScope,
-  type JudgeScope,
-} from "./auto.js";
 import {
   coveringWindow,
   recordWindowPass,
   windowEligible,
   windowVia,
 } from "./auto-approve.js";
+import {
+  type BatchJudgeItem,
+  autoJudgeBatch,
+  credentialScope,
+  type JudgeScope,
+} from "./auto.js";
+import { type CallResult, runApproved, runCall } from "./execute.js";
 import { activeMode, applyMode, recordModePass } from "./modes.js";
 import type { GateDecision } from "./policy.js";
 import { type RecipientLookup, recordRecipients } from "./recipients.js";

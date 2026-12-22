@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
+
 import { api } from "./api";
 
 /**

@@ -1,4 +1,4 @@
-import { functionalOutcome } from "./tool-health.js";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 /**
  * Pure connection-health logic: classify upstream failures into a small set of
  * statuses with log-safe reasons, and derive the effective health shown to
@@ -8,8 +8,6 @@ import { functionalOutcome } from "./tool-health.js";
  * error code) — raw upstream error messages can carry URLs, tokens or
  * attacker-controlled text and only ever go to the logs.
  */
-
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   OAuthError,
@@ -24,6 +22,7 @@ import {
   type UpstreamHealth,
   type UpstreamHealthStatus,
 } from "shared";
+
 import { OutboundPolicyError } from "../network-policy.js";
 import {
   AgentOfflineError,
@@ -33,6 +32,7 @@ import {
   UpstreamSearchError,
   UpstreamTimeoutError,
 } from "./errors.js";
+import { functionalOutcome } from "./tool-health.js";
 
 export interface HealthOutcome {
   status: UpstreamHealthStatus;
@@ -417,12 +417,12 @@ export function describeHealth(
 // ---- alerting -----------------------------------------------------------------
 
 /** Statuses worth an email. Offline agents are routine (laptops sleep) — dashboard/MCP only. */
-const ALERTABLE: readonly UpstreamHealthStatus[] = [
+const ALERTABLE: readonly UpstreamHealthStatus[] = new Set([
   "needs_auth",
   "unreachable",
   "no_operations",
   "error",
-];
+]);
 /** Transient statuses must fail this many checks in a row before alerting. */
 export const ALERT_MIN_FAILURES = 2;
 /** Never email about the same server more often than this. */
@@ -437,7 +437,7 @@ export interface AlertRow extends HealthRow {
 /** Whether the owner should be emailed about this server now. */
 export function shouldAlert(row: AlertRow, now: number): boolean {
   const status = asStatus(row.healthStatus);
-  if (!row.enabled || !ALERTABLE.includes(status)) return false;
+  if (!row.enabled || !ALERTABLE.has(status)) return false;
   if (row.healthAlertedStatus === status) return false;
   if (
     row.healthAlertedAt &&

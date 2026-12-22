@@ -17,8 +17,10 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
+
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ApprovalRecipientSpec } from "shared";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { knownRecipients } from "../db/schema.js";

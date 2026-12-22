@@ -20,8 +20,10 @@
  */
 
 import { createHash } from "node:crypto";
+
 import { and, eq, inArray } from "drizzle-orm";
 import { MAX_BULK_DECISION_ITEMS } from "shared";
+
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
@@ -37,7 +39,6 @@ import {
   runSequentially,
 } from "./batch.js";
 import { notifyDecided } from "./notifier.js";
-import { webhookAllowedBy } from "./webhook-config.js";
 import { canonicalJson } from "./redact.js";
 import {
   decide,
@@ -46,6 +47,7 @@ import {
   type RequestRow,
   viaOf,
 } from "./store.js";
+import { webhookAllowedBy } from "./webhook-config.js";
 
 export type BulkKind = "request" | "batch";
 export interface BulkItem {

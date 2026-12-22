@@ -9,8 +9,9 @@
  * nothing else (see routes/approvals.ts).
  */
 
-import { z } from "zod";
 import type { ApprovalPolicy } from "shared";
+import { z } from "zod";
+
 import { config } from "../config.js";
 
 const webhookSchema = z.strictObject({

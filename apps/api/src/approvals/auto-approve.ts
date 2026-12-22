@@ -29,6 +29,7 @@
  */
 
 import { randomBytes } from "node:crypto";
+
 import {
   and,
   desc,
@@ -50,6 +51,8 @@ import {
   type AutoApproveStateV1,
   type AutoApproveWindowV1,
 } from "shared";
+
+import { config } from "../config.js";
 import { db } from "../db/client.js";
 import {
   approvalBatches,
@@ -58,7 +61,6 @@ import {
   upstreams,
   user,
 } from "../db/schema.js";
-import { config } from "../config.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
 import type { ItemPreview } from "./batch.js";

@@ -23,43 +23,17 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
+
 import { fetchForNetwork } from "../network-dial.js";
-import { VERSION } from "../version.js";
-import {
-  isKnownModern,
-  markModern,
-  openModernSession,
-  requiresModernEra,
-} from "./modern-client.js";
-import { agentRpc } from "./agents.js";
-import {
-  UpstreamAuthError,
-  UpstreamSearchError,
-  UpstreamTimeoutError,
-} from "./errors.js";
-import {
-  catalogOutcome,
-  classifyError,
-  isCallRejection,
-} from "./health-core.js";
-import { noteCallSuccess, noteHealth, noteToolResult } from "./health.js";
-import {
-  CONNECT_THROTTLE_RETRIES,
-  catalogDials,
-  connectRetryDelayMs,
-  dialThrottle,
-  isThrottled,
-  jittered,
-} from "./dial-control.js";
-import { envelopeFault } from "./tool-health.js";
 import { observeCall } from "../telemetry.js";
+import { VERSION } from "../version.js";
+import { agentRpc } from "./agents.js";
 import {
   type AuthChallenge,
   diagnoseAuthFailures,
 } from "./auth-diagnostics.js";
-import { serializeOAuthRefresh } from "./oauth-refresh.js";
 import {
   buildExecuteEnvelope,
   buildToolsCatalog,
@@ -74,6 +48,33 @@ import {
   type UpstreamCatalog,
   type UpstreamTool,
 } from "./catalog.js";
+import {
+  CONNECT_THROTTLE_RETRIES,
+  catalogDials,
+  connectRetryDelayMs,
+  dialThrottle,
+  isThrottled,
+  jittered,
+} from "./dial-control.js";
+import {
+  UpstreamAuthError,
+  UpstreamSearchError,
+  UpstreamTimeoutError,
+} from "./errors.js";
+import {
+  catalogOutcome,
+  classifyError,
+  isCallRejection,
+} from "./health-core.js";
+import { noteCallSuccess, noteHealth, noteToolResult } from "./health.js";
+import {
+  isKnownModern,
+  markModern,
+  openModernSession,
+  requiresModernEra,
+} from "./modern-client.js";
+import { serializeOAuthRefresh } from "./oauth-refresh.js";
+import { envelopeFault } from "./tool-health.js";
 
 export type { UpstreamCatalog } from "./catalog.js";
 
@@ -452,7 +453,7 @@ export async function searchUpstream(
     withClient(up, async (client) => {
       // Per-call context (e.g. a query-first server’s projectId / namespace) is merged into the
       // upstream's own search call; the structural query/limit always win.
-      const args: Record<string, unknown> = { ...(context ?? {}), query };
+      const args: Record<string, unknown> = { ...context, query };
       if (limit !== undefined) args.limit = limit;
       const res = (await client.callTool({
         name: "search",

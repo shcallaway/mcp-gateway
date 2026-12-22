@@ -5,13 +5,13 @@
  */
 
 import { describeError } from "../log.js";
-import { UpstreamAuthError } from "../mcp/errors.js";
-import { type Credential, recordAudit } from "../security.js";
-import { isManageChange } from "./manage.js";
-import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { connFromRow } from "../mcp/conn.js";
+import { UpstreamAuthError } from "../mcp/errors.js";
+import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
+import { type Credential, recordAudit } from "../security.js";
 import { getOwnedUpstreamBySlug } from "../upstreams-service.js";
+import { isManageChange } from "./manage.js";
 import { recordRecipients } from "./recipients.js";
 import {
   claimForExecution,

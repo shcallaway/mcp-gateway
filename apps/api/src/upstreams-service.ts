@@ -4,17 +4,14 @@
  */
 
 import {
-  policyChangeNeedsStepUp,
-  renamePolicySlug,
-  setPolicy,
-} from "./approvals/store.js";
-import {
   createHash,
   randomBytes,
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
+
 import { auth as oauthFlow } from "@modelcontextprotocol/sdk/client/auth.js";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { and, eq } from "drizzle-orm";
 import type {
   AgentServerAnnouncement,
@@ -26,11 +23,17 @@ import type {
   UpstreamView,
 } from "shared";
 import { networkOfInput } from "shared";
+
+import {
+  policyChangeNeedsStepUp,
+  renamePolicySlug,
+  setPolicy,
+} from "./approvals/store.js";
 import { config } from "./config.js";
-import { assertMayUsePersonalTailnet, TailnetAccessError } from "./tailnet.js";
 import { seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { upstreams } from "./db/schema.js";
+import { describeError } from "./log.js";
 import { isAgentOnline } from "./mcp/agents.js";
 import { connFromRow, healthOfRow } from "./mcp/conn.js";
 import {
@@ -46,6 +49,7 @@ import {
   recordHealth,
   resetHealth,
 } from "./mcp/health.js";
+import { connectScope } from "./mcp/oauth-scope.js";
 import {
   DbOAuthProvider,
   type LoopbackHost,
@@ -53,17 +57,13 @@ import {
   redirectModeOf,
   sealManualClientInfo,
 } from "./mcp/oauth.js";
-import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   getCatalog,
   invalidateCatalog,
   peekCatalogQueryFirst,
   peekCatalogSize,
 } from "./mcp/upstream.js";
-import { describeError } from "./log.js";
-import { connectScope } from "./mcp/oauth-scope.js";
 import { networkAwareFetch } from "./network-dial.js";
-import { currentPersonalSuffixes } from "./tailnet-serve.js";
 import {
   assertHostAllowedOnNetwork,
   legacyUseTailnet,
@@ -71,6 +71,8 @@ import {
   networkOfRow,
 } from "./network-hosts.js";
 import { OutboundPolicyError, validateOutboundUrl } from "./network-policy.js";
+import { currentPersonalSuffixes } from "./tailnet-serve.js";
+import { assertMayUsePersonalTailnet, TailnetAccessError } from "./tailnet.js";
 
 type UpstreamRow = typeof upstreams.$inferSelect;
 

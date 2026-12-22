@@ -8,6 +8,9 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
+
+import { APPROVER_PREFIX, approverMayCall } from "./approvals/approver-keys.js";
+import { bearerToken } from "./approvals/bearer.js";
 import { API_ORIGIN, MCP_OAUTH_SCOPES, MCP_RESOURCE, auth } from "./auth.js";
 import { copyClientIp, withTrustedClientIp } from "./client-ip.js";
 import { config } from "./config.js";
@@ -16,20 +19,18 @@ import { oauthClient } from "./db/schema.js";
 import { dashboardMutationRejection } from "./http-policy.js";
 import { describeError } from "./log.js";
 import { handleMcpRequest } from "./mcp/handler.js";
+import { CLIENT_METADATA_PATH, clientMetadataDocument } from "./mcp/oauth.js";
 import {
   FixedWindowRateLimiter,
   rateLimitedResponse,
   requestIp,
 } from "./rate-limit.js";
 import { agentWsRoute } from "./routes/agent-ws.js";
-import { APPROVER_PREFIX, approverMayCall } from "./approvals/approver-keys.js";
-import { bearerToken } from "./approvals/bearer.js";
-import { approverClientsRoute } from "./routes/approver-clients.js";
 import { approvalsRoute } from "./routes/approvals.js";
+import { approverClientsRoute } from "./routes/approver-clients.js";
 import { oauthClientsRoute } from "./routes/oauth-clients.js";
 import { tailnetRoute } from "./routes/tailnet.js";
 import { tokensRoute } from "./routes/tokens.js";
-import { CLIENT_METADATA_PATH, clientMetadataDocument } from "./mcp/oauth.js";
 import { oauthCallbackRoute, upstreamsRoute } from "./routes/upstreams.js";
 
 type Variables = { userId: string; userEmail: string };

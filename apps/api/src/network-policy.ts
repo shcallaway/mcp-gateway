@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
+
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 const blockedV4 = new BlockList();

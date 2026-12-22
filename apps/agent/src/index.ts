@@ -9,12 +9,14 @@
  */
 
 import { parseArgs } from "node:util";
+
 import {
   gatewayMessageSchema,
   type AgentHello,
   type AgentMessage,
   type GatewayRpc,
 } from "shared";
+
 import { defaultConfigPath, loadConfig, type AgentConfig } from "./config.js";
 import { ServerPool } from "./servers.js";
 

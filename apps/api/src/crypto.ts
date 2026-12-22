@@ -5,6 +5,7 @@
  */
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+
 import { config } from "./config";
 
 const key = Buffer.from(config.ENCRYPTION_KEY, "base64");

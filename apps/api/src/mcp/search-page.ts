@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+
 import type { CatalogOperation } from "shared";
 
 export const MAX_SEARCH_BYTES = 128 * 1024;

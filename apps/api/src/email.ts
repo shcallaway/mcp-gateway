@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import type { UpstreamHealth, UpstreamHealthStatus } from "shared";
+
 import { config, emailTransport } from "./config";
 import { describeHealth } from "./mcp/health-core";
 

@@ -1,6 +1,6 @@
 import { open } from "../crypto.js";
-import { networkOfRow } from "../network-hosts.js";
 import type { upstreams } from "../db/schema.js";
+import { networkOfRow } from "../network-hosts.js";
 import { isAgentOnline } from "./agents.js";
 import { effectiveHealth } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL } from "./health.js";

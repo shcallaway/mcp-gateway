@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import {
   Alert,
   AlertDescription,
@@ -15,7 +14,9 @@ import {
 } from "@shcallaway/gui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import type { TailnetView } from "shared";
+
 import { APPROVALS_URL, api } from "../lib/api";
 
 const STATUS_LABEL: Record<TailnetView["status"], string> = {

@@ -21,9 +21,10 @@
  *   the lock, so the next waiter sees the new refresh token.
  */
 
-import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { eq } from "drizzle-orm";
+
 import { open, seal } from "../crypto.js";
 import { db, pool } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
@@ -135,7 +136,7 @@ export function serializeOAuthRefresh(
       }
       if (fresh?.access_token) {
         const merged = {
-          ...(current ?? {}),
+          ...current,
           ...fresh,
           refresh_token: fresh.refresh_token ?? presented,
         };

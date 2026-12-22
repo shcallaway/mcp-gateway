@@ -7,13 +7,14 @@
  * costs at most one write per COALESCE_MS.
  */
 
-import { nextToolHealth } from "./tool-health.js";
 import { eq, sql } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { type HealthOutcome, withStickyAuthFailure } from "./health-core.js";
+import { nextToolHealth } from "./tool-health.js";
 
 /** Where the dashboard lists connections needing attention. */
 export const DASHBOARD_ATTENTION_URL = `${config.APP_URL}/?attention=1`;

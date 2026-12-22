@@ -1,8 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { request } from "node:https";
+
 import type { CreatedSubscription } from "@shcallaway/approvals-protocol";
 import { and, eq, sql } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";

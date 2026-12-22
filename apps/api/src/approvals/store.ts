@@ -5,10 +5,11 @@
  * has registered a passkey.
  */
 
-import { recordApproval } from "../telemetry.js";
 import { randomBytes } from "node:crypto";
+
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { type ApprovalPolicy, approvalPolicySchema } from "shared";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
@@ -21,7 +22,7 @@ import {
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
-import { type JudgeScope, autoJudge } from "./auto.js";
+import { recordApproval } from "../telemetry.js";
 import {
   coveringWindow,
   recordWindowPass,
@@ -29,6 +30,7 @@ import {
   windowVia,
   type WindowRow,
 } from "./auto-approve.js";
+import { type JudgeScope, autoJudge } from "./auto.js";
 import { activeMode, applyMode, recordModePass } from "./modes.js";
 import { evaluatePolicy, type GateDecision } from "./policy.js";
 import {

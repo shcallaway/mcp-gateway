@@ -10,6 +10,7 @@
 // Either way the client must still exist and not be disabled.
 import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { and, eq, gt } from "drizzle-orm";
+
 import { API_ORIGIN, auth, MCP_RESOURCE } from "../auth.js";
 import { db } from "../db/client.js";
 import { legacyOauthAccessToken, oauthClient } from "../db/schema.js";

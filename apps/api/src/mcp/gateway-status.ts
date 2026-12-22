@@ -1,18 +1,17 @@
-import { functionalOutcome } from "./tool-health.js";
-/**
- * Connection health as the gateway's MCP server presents it: initialize
- * `instructions`, the server list in the `search` tool description, and the
- * `gateway:status` operation (available to every credential, scoped to the
- * servers it can use).
- */
-
 import {
   HEALTH_LABEL,
   needsAttention,
   type CatalogOperation,
   type UpstreamHealth,
 } from "shared";
+/**
+ * Connection health as the gateway's MCP server presents it: initialize
+ * `instructions`, the server list in the `search` tool description, and the
+ * `gateway:status` operation (available to every credential, scoped to the
+ * servers it can use).
+ */
 import { z } from "zod";
+
 import { withTimeout } from "./errors.js";
 import {
   catalogOutcome,
@@ -22,6 +21,7 @@ import {
   type HealthOutcome,
 } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL } from "./health.js";
+import { functionalOutcome } from "./tool-health.js";
 import { getCatalog, type UpstreamConn } from "./upstream.js";
 
 const UNKNOWN: UpstreamHealth = {

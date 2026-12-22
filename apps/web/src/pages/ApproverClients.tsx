@@ -36,6 +36,7 @@ import {
 import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+
 import { api, APPROVALS_URL, runtime } from "../lib/api";
 
 interface Credential {
@@ -89,7 +90,7 @@ async function change(operation: Operation): Promise<Credentials> {
     typeof PublicKeyCredential === "undefined" ||
     typeof PublicKeyCredential.parseRequestOptionsFromJSON !== "function"
   ) {
-    throw new Error("Use a current browser with passkey support.");
+    throw new TypeError("Use a current browser with passkey support.");
   }
   const { options } = await api<{
     options: PublicKeyCredentialRequestOptionsJSON;
@@ -101,7 +102,7 @@ async function change(operation: Operation): Promise<Credentials> {
     publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
   });
   if (!(credential instanceof PublicKeyCredential))
-    throw new Error("Passkey confirmation canceled.");
+    throw new TypeError("Passkey confirmation canceled.");
   return api(`${PATH}/change`, {
     method: "POST",
     body: JSON.stringify({ operation, assertion: credential.toJSON() }),

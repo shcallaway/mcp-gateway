@@ -21,26 +21,28 @@
  * forever would hammer Tailscale with a credential only the owner can fix.
  */
 
-import type { Subprocess, TCPSocketListener } from "bun";
-import { and, eq, isNull, or } from "drizzle-orm";
 import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import type { Subprocess, TCPSocketListener } from "bun";
+import { and, eq, isNull, or } from "drizzle-orm";
 import type {
   TailnetNetworkState,
   TailnetSettingsUpdate,
   TailnetView,
 } from "shared";
+
 import { config } from "./config.js";
 import { open, seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { tailnetSettings, user } from "./db/schema.js";
 import { hostSuffixesFor } from "./network-hosts.js";
-import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   currentPersonalSuffixes,
   personalTailnetState,
 } from "./tailnet-serve.js";
+import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   describeExit,
   OutputRing,

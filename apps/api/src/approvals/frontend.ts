@@ -4,22 +4,18 @@
  * gateway: stored args and call results never do.
  */
 
-import { and, desc, eq } from "drizzle-orm";
 import type {
   ApprovalBatch,
   ApprovalBatchItem,
   ApprovalRequest,
 } from "@shcallaway/approvals-protocol";
+import { and, desc, eq } from "drizzle-orm";
 import type { ApprovalPolicy } from "shared";
+
 import { db } from "../db/client.js";
 import { approvalBatches } from "../db/schema.js";
 import { type BatchRow, batchItems, previewsOf } from "./batch.js";
 import { ruleLabel } from "./labels.js";
-import {
-  webhookAllowedBy,
-  webhookMethod,
-  webhookNames,
-} from "./webhook-config.js";
 import {
   approvalUrl,
   batchUrl,
@@ -27,6 +23,11 @@ import {
   type RequestRow,
   viaOf,
 } from "./store.js";
+import {
+  webhookAllowedBy,
+  webhookMethod,
+  webhookNames,
+} from "./webhook-config.js";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 

@@ -17,9 +17,11 @@
  */
 
 import { createHash } from "node:crypto";
+
 import { and, desc, eq } from "drizzle-orm";
-import webpush from "web-push";
 import type { PushDevicesV1 } from "shared";
+import webpush from "web-push";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";

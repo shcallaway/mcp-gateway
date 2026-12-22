@@ -1,27 +1,29 @@
+import { randomBytes } from "node:crypto";
+
 import { auth as oauthFlow } from "@modelcontextprotocol/sdk/client/auth.js";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { randomBytes } from "node:crypto";
 import {
   oauthCompleteSchema,
   upstreamCreateSchema,
   upstreamUpdateSchema,
   type UpstreamOperationsResult,
 } from "shared";
+
 import { auth } from "../auth.js";
 import { config } from "../config.js";
 import { open } from "../crypto.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
-import { requestIp } from "../rate-limit.js";
 import { describeError } from "../log.js";
-import { recordAudit } from "../security.js";
 import { connFromRow } from "../mcp/conn.js";
 import { DbOAuthProvider } from "../mcp/oauth.js";
 import { getCatalog } from "../mcp/upstream.js";
 import { networkAwareFetch } from "../network-dial.js";
 import { networkOfRow } from "../network-hosts.js";
+import { requestIp } from "../rate-limit.js";
+import { recordAudit } from "../security.js";
 import {
   UpstreamServiceError,
   completeLoopbackOauth,

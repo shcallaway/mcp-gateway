@@ -9,6 +9,7 @@
  */
 
 import { and, eq, sql } from "drizzle-orm";
+
 import { db } from "../db/client.js";
 import { approvalRequests, knownRecipients } from "../db/schema.js";
 import { describeError } from "../log.js";

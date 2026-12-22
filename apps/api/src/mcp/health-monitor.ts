@@ -8,6 +8,7 @@
  */
 
 import { eq, inArray } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { upstreams, user } from "../db/schema.js";
@@ -15,10 +16,10 @@ import { healthAlertEmail, sendEmail } from "../email.js";
 import { describeError } from "../log.js";
 import { isAgentOnline } from "./agents.js";
 import { connFromRow, healthOfRow } from "./conn.js";
+import { dialThrottle } from "./dial-control.js";
 import { withTimeout } from "./errors.js";
 import { catalogOutcome, classifyError, shouldAlert } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL, recordHealth } from "./health.js";
-import { dialThrottle } from "./dial-control.js";
 import { getCatalog } from "./upstream.js";
 
 type UpstreamRow = typeof upstreams.$inferSelect;

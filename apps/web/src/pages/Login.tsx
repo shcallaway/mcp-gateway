@@ -1,7 +1,8 @@
 import { AuthScreen, Button, ActionMessage } from "@shcallaway/gui";
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
 import { Navigate, useSearchParams } from "react-router-dom";
+
+import { api } from "../lib/api";
 import {
   pendingAuthorizationURL,
   signInWithOIDC,

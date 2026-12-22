@@ -8,6 +8,7 @@
 import { and, desc, eq, gte } from "drizzle-orm";
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
+
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
 import { expireStale } from "./store.js";

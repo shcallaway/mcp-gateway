@@ -8,6 +8,7 @@
  * - /healthz for the platform health check.
  */
 import { join, normalize, resolve, sep } from "node:path";
+
 import { dashboardConfig } from "./runtime-config";
 
 const root = resolve(process.env.DIST_DIR ?? join(import.meta.dir, "dist"));

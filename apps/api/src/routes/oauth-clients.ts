@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { and, eq, inArray } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { oauthClientPolicySchema } from "shared";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { oauthClient, oauthClientPolicies, upstreams } from "../db/schema.js";

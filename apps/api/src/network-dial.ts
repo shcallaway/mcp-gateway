@@ -16,16 +16,17 @@
 
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { UpstreamNetwork } from "shared";
+
 import { TailnetUnavailableError } from "./mcp/errors.js";
 import { assertHostAllowedOnNetwork } from "./network-hosts.js";
 import { createSafeFetch, OutboundPolicyError } from "./network-policy.js";
+import { currentPersonalSuffixes, personalProxyUrl } from "./tailnet-serve.js";
 import {
   mayUsePersonalTailnet,
   TailnetAccessError,
   tailnetOwnedByOther,
   tailnetProxyUrl,
 } from "./tailnet.js";
-import { currentPersonalSuffixes, personalProxyUrl } from "./tailnet-serve.js";
 
 /** Human name used in errors and health reasons. */
 export function networkLabel(network: UpstreamNetwork): string {

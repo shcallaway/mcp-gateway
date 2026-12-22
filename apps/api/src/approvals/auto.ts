@@ -10,12 +10,12 @@
  */
 
 import { type SQL, and, count, eq, gte, notLike, or, sql } from "drizzle-orm";
+
 import { config } from "../config.js";
-import { truncate } from "../json-safe.js";
-import { describeError } from "../log.js";
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
-import { canonicalJson, redactArgs } from "./redact.js";
+import { truncate } from "../json-safe.js";
+import { describeError } from "../log.js";
 import {
   type JudgeResult,
   approves,
@@ -25,6 +25,7 @@ import {
 import { promoteHoldReason } from "./main-check.js";
 import { endModes } from "./modes.js";
 import type { GateDecision } from "./policy.js";
+import { canonicalJson, redactArgs } from "./redact.js";
 import type { GateInput } from "./store.js";
 
 export type AutoOutcome =

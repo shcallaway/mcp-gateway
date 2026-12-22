@@ -4,10 +4,12 @@
  * header on the upgrade request. Protocol: packages/shared/src/agent-protocol.ts.
  */
 
-import { createBunWebSocket } from "hono/bun";
 import { Hono } from "hono";
+import { createBunWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { agentMessageSchema, type AgentHello, type GatewayReady } from "shared";
+
+import { describeError } from "../log.js";
 import {
   AgentConnection,
   claimSlug,
@@ -17,8 +19,8 @@ import {
 } from "../mcp/agents.js";
 import { probeUpstreamSoon } from "../mcp/health-monitor.js";
 import { recordHealth, resetHealth } from "../mcp/health.js";
-import { describeError } from "../log.js";
 import { resolveToken } from "../mcp/token-auth.js";
+import { invalidateCatalog } from "../mcp/upstream.js";
 import {
   FixedWindowRateLimiter,
   rateLimitedResponse,
@@ -29,7 +31,6 @@ import {
   passesIpLock,
   recordAudit,
 } from "../security.js";
-import { invalidateCatalog } from "../mcp/upstream.js";
 import {
   getOwnedUpstreamBySlug,
   upsertAgentUpstream,

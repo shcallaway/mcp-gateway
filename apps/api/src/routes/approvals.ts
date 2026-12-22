@@ -13,15 +13,15 @@
  */
 
 import type {
-  AuthenticationResponseJSON,
-  RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import type {
   ApprovalList,
   BulkDecisionResult,
   DecisionResult,
   Error as ApprovalError,
 } from "@shcallaway/approvals-protocol";
+import type {
+  AuthenticationResponseJSON,
+  RegistrationResponseJSON,
+} from "@simplewebauthn/server";
 import { type Context, Hono } from "hono";
 import {
   approvalPolicySchema,
@@ -40,6 +40,24 @@ import {
   upstreamSlugSchema,
 } from "shared";
 import { z } from "zod";
+
+import {
+  APPROVER_PREFIX,
+  approverLabel,
+  DEFAULT_APPROVER_TTL_HOURS,
+  MAX_APPROVER_TTL_HOURS,
+  approverMayCall,
+  linkedApprovalsAccount,
+  mintApproverKey,
+  revokeApproverKey,
+  verifyApproverKey,
+} from "../approvals/approver-keys.js";
+import {
+  autoApproveState,
+  createWindow,
+  revokeWindow,
+  WindowError,
+} from "../approvals/auto-approve.js";
 import {
   approveBatch,
   approveMulti,
@@ -53,29 +71,6 @@ import {
   runBatch,
   runSequentially,
 } from "../approvals/batch.js";
-import {
-  autoApproveState,
-  createWindow,
-  revokeWindow,
-  WindowError,
-} from "../approvals/auto-approve.js";
-import {
-  APPROVER_PREFIX,
-  approverLabel,
-  DEFAULT_APPROVER_TTL_HOURS,
-  MAX_APPROVER_TTL_HOURS,
-  approverMayCall,
-  linkedApprovalsAccount,
-  mintApproverKey,
-  revokeApproverKey,
-  verifyApproverKey,
-} from "../approvals/approver-keys.js";
-import {
-  callbackAddress,
-  callbackUrl,
-  deleteNotify,
-  registerNotify,
-} from "../approvals/notify-v02.js";
 import { bearerToken, verifyApprovalsBearer } from "../approvals/bearer.js";
 import {
   bulkChallengeKey,
@@ -84,13 +79,6 @@ import {
 } from "../approvals/bulk-decide.js";
 import { runApproved } from "../approvals/execute.js";
 import {
-  globReach,
-  listPins,
-  PinError,
-  pinServer,
-  setPin,
-} from "../approvals/pins.js";
-import {
   batchV1,
   listRecentBatches,
   requestV1,
@@ -98,15 +86,18 @@ import {
 import { listActiveModes, revertModeById } from "../approvals/modes.js";
 import { notifyDecided } from "../approvals/notifier.js";
 import {
-  deleteSubscription,
-  isPushEndpoint,
-  listPushDevices,
-  pushEnabled,
-  saveSubscription,
-  sendPush,
-  TEST_MESSAGE,
-  vapidPublicKey,
-} from "../approvals/webpush.js";
+  callbackAddress,
+  callbackUrl,
+  deleteNotify,
+  registerNotify,
+} from "../approvals/notify-v02.js";
+import {
+  globReach,
+  listPins,
+  PinError,
+  pinServer,
+  setPin,
+} from "../approvals/pins.js";
 import {
   decide,
   effectiveMode,
@@ -136,6 +127,16 @@ import {
   webhookClient,
   webhookMethod,
 } from "../approvals/webhook-config.js";
+import {
+  deleteSubscription,
+  isPushEndpoint,
+  listPushDevices,
+  pushEnabled,
+  saveSubscription,
+  sendPush,
+  TEST_MESSAGE,
+  vapidPublicKey,
+} from "../approvals/webpush.js";
 import { auth } from "../auth.js";
 import { config } from "../config.js";
 import { describeError } from "../log.js";

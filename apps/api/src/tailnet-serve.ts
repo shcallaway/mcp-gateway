@@ -11,14 +11,15 @@
  * straight to stdout with a [tailnet-serve] prefix (secrets redacted).
  */
 
-import type { Subprocess } from "bun";
-import type { TailnetNetworkState } from "shared";
 import { mkdir, mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import type { Subprocess } from "bun";
+import type { TailnetNetworkState } from "shared";
+
 import { config } from "./config.js";
 import { hostSuffixesFor, normalizeSuffixes } from "./network-hosts.js";
-import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   redactSecrets,
   servedOriginFromStatus,
@@ -33,6 +34,7 @@ import {
   serveUpArgs,
   type TailnetServeConfig,
 } from "./tailnet-serve-config.js";
+import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   describeExit,
   RESTART_STABLE_MS,

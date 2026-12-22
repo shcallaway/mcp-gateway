@@ -5,6 +5,7 @@
 
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
+
 import { config } from "../config.js";
 import { runApproved } from "./execute.js";
 import { notifyRequest } from "./methods.js";

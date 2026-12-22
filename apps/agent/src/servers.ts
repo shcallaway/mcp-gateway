@@ -8,6 +8,7 @@ import {
   getDefaultEnvironment,
   StdioClientTransport,
 } from "@modelcontextprotocol/sdk/client/stdio.js";
+
 import type { ServerConfig } from "./config.js";
 
 // Slightly under the gateway's 120s rpc timeout so the server's own error

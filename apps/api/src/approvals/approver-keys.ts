@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
+
 import { db } from "../db/client.js";
 import { account, approverKeys, user } from "../db/schema.js";
 import { OIDC_PROVIDER_ID } from "../oidc.js";

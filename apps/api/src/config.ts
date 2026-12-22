@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { normalizeSuffixes } from "./network-hosts.js";
 import { tailnetOriginsFor } from "./tailnet-origins.js";
 

@@ -1,13 +1,10 @@
-import { validateOperationInput } from "./input-validation.js";
-import { searchPage } from "./search-page.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpError } from "@modelcontextprotocol/sdk/types.js";
 /**
  * The gateway's own MCP server: search/execute tools that aggregate every
  * upstream the authenticated user has connected. Operation IDs are namespaced
  * as "<upstream slug>:<operation id>".
  */
-
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import {
   HEALTH_LABEL,
   type CatalogOperation,
@@ -16,18 +13,7 @@ import {
   type UpstreamNetwork,
 } from "shared";
 import { z } from "zod";
-import {
-  approvalResult,
-  approvalResultOperation,
-  holdForDecision,
-} from "../approvals/hold.js";
-import {
-  type BatchItemInput,
-  createBatch,
-  runBatch,
-} from "../approvals/batch.js";
-import { listApprovals, listApprovalsOperation } from "../approvals/list.js";
-import { activeMode, applyMode } from "../approvals/modes.js";
+
 import {
   batchResult,
   batchResultOperation,
@@ -37,31 +23,16 @@ import {
   notifyBatch,
 } from "../approvals/batch-mcp.js";
 import {
-  decideCall,
-  effectiveMode,
-  type GateInput,
-  type GateOutcome,
-  getPolicy,
-} from "../approvals/store.js";
+  type BatchItemInput,
+  createBatch,
+  runBatch,
+} from "../approvals/batch.js";
 import {
-  builtinRecipientSpec,
-  describeRecipients,
-  type RecipientLookup,
-  recordRecipients,
-} from "../approvals/recipients.js";
-import type { Credential } from "../security.js";
-import { truncate } from "../json-safe.js";
-import { UpstreamServiceError } from "../upstreams-service.js";
-import { describeError } from "../log.js";
-import { config } from "../config.js";
-import { VERSION } from "../version.js";
-import {
-  namespaceOperationId,
-  reservedContextKeys,
-  splitNamespacedId,
-} from "./catalog.js";
-import { UpstreamAuthError, withTimeout } from "./errors.js";
-import { executeGatewayOp, gatewayOpsCatalog } from "./gateway-ops.js";
+  approvalResult,
+  approvalResultOperation,
+  holdForDecision,
+} from "../approvals/hold.js";
+import { listApprovals, listApprovalsOperation } from "../approvals/list.js";
 import {
   isAutoApprovedManageChange,
   MANAGE_AUTO_DECISION,
@@ -70,6 +41,33 @@ import {
   manageHold,
   type PendingAdds,
 } from "../approvals/manage.js";
+import { activeMode, applyMode } from "../approvals/modes.js";
+import {
+  builtinRecipientSpec,
+  describeRecipients,
+  type RecipientLookup,
+  recordRecipients,
+} from "../approvals/recipients.js";
+import {
+  decideCall,
+  effectiveMode,
+  type GateInput,
+  type GateOutcome,
+  getPolicy,
+} from "../approvals/store.js";
+import { config } from "../config.js";
+import { truncate } from "../json-safe.js";
+import { describeError } from "../log.js";
+import type { Credential } from "../security.js";
+import { UpstreamServiceError } from "../upstreams-service.js";
+import { VERSION } from "../version.js";
+import {
+  namespaceOperationId,
+  reservedContextKeys,
+  splitNamespacedId,
+} from "./catalog.js";
+import { UpstreamAuthError, withTimeout } from "./errors.js";
+import { executeGatewayOp, gatewayOpsCatalog } from "./gateway-ops.js";
 import {
   buildInstructions,
   cannotDial,
@@ -88,6 +86,8 @@ import {
   isCallRejection,
 } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL } from "./health.js";
+import { validateOperationInput } from "./input-validation.js";
+import { searchPage } from "./search-page.js";
 import {
   executeOnUpstream,
   getCatalog,
@@ -145,28 +145,27 @@ interface PreparedCall {
  * gateway:* catalog as a manage_gated token sees it: every change says up
  * front that it waits for the operator’s approval.
  */
-const gatedGatewayOpsCatalog: CatalogOperation[] = gatewayOpsCatalog.map(
-  (op) =>
-    op.read_only === true
-      ? op
-      : op.operation_id === "add_server" || op.operation_id === "connect_oauth"
-        ? {
-            ...op,
-            description:
-              "RUNS WITHOUT APPROVAL for a new public server (network public, the default) and for connect_oauth; a " +
-              "tailnet add (network org or personal) is held for the operator’s approval. Later changes to the server (update/remove/notes/" +
-              "policy) are held. " +
-              op.description,
-          }
-        : {
-            ...op,
-            description:
-              "APPROVAL REQUIRED: this token's gateway changes are always held for the operator’s approval (passkey for " +
-              "removals and URL/credential/tailnet changes). The call returns {status:'pending_approval', id, " +
-              "approval_url}: send the operator the link, then poll gateway:approval_result. Several changes for one task " +
-              "go in ONE gateway:execute_batch (one link). " +
-              op.description,
-          },
+const gatedGatewayOpsCatalog: CatalogOperation[] = gatewayOpsCatalog.map((op) =>
+  op.read_only === true
+    ? op
+    : op.operation_id === "add_server" || op.operation_id === "connect_oauth"
+      ? {
+          ...op,
+          description:
+            "RUNS WITHOUT APPROVAL for a new public server (network public, the default) and for connect_oauth; a " +
+            "tailnet add (network org or personal) is held for the operator’s approval. Later changes to the server (update/remove/notes/" +
+            "policy) are held. " +
+            op.description,
+        }
+      : {
+          ...op,
+          description:
+            "APPROVAL REQUIRED: this token's gateway changes are always held for the operator’s approval (passkey for " +
+            "removals and URL/credential/tailnet changes). The call returns {status:'pending_approval', id, " +
+            "approval_url}: send the operator the link, then poll gateway:approval_result. Several changes for one task " +
+            "go in ONE gateway:execute_batch (one link). " +
+            op.description,
+        },
 );
 
 /** Built-in ops that make no sense inside a batch. */

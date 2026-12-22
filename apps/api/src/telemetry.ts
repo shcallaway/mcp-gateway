@@ -15,8 +15,10 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+
 import { context, metrics, SpanStatusCode, trace } from "@opentelemetry/api";
 import { eq } from "drizzle-orm";
+
 import { db } from "./db/client.js";
 import { upstreams } from "./db/schema.js";
 import { describeError } from "./log.js";
