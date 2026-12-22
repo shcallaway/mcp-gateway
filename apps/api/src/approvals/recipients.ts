@@ -101,7 +101,7 @@ const MAX_VALUES = 100;
 function normalizeRecipient(raw: string): string | null {
   let v = raw.trim();
   const angle = /<([^<>\s]+@[^<>\s]+)>/.exec(v);
-  if (typeof angle?.[1] === "string" && angle.[1] !== "") v = angle[1];
+  if (typeof angle?.[1] === "string" && angle[1] !== "") v = angle[1];
   if (v.includes("@")) v = v.toLowerCase();
   if (!v || v.length > MAX_VALUE_LENGTH) return null;
   return v;
