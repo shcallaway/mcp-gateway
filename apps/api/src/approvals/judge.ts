@@ -313,13 +313,13 @@ export async function decisionHistory(
   const denied = rest
     .filter(({ e }) => e.denied)
     .map((x) => ({ ...x, score: similarity(mine, tokens(x.e.args)) }))
-    .sort((x, y) => y.score - x.score)
+    .toSorted((x, y) => y.score - x.score)
     .slice(0, DENIED_HISTORY);
   for (const { i } of denied) picked.add(i);
   const similar = rest
     .filter(({ i }) => !picked.has(i))
     .map((x) => ({ ...x, score: similarity(mine, tokens(x.e.args)) }))
-    .sort((x, y) => y.score - x.score)
+    .toSorted((x, y) => y.score - x.score)
     .slice(0, SIMILAR_HISTORY);
   for (const { i } of similar) picked.add(i);
 
@@ -327,7 +327,7 @@ export async function decisionHistory(
     stats,
     knownUnits,
     history: [...picked]
-      .sort((x, y) => x - y)
+      .toSorted((x, y) => x - y)
       .map((i) => ({
         decision: entries[i]!.denied
           ? ("denied" as const)

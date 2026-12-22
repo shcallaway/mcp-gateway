@@ -80,7 +80,7 @@ export function bulkDigest(
 ): string {
   const items = rows
     .map((r) => [r.kind, r.id, r.hash] as const)
-    .sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
+    .toSorted((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
   return createHash("sha256")
     .update(canonicalJson({ bulk: true, decision, items }))
     .digest("hex");

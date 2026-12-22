@@ -32,11 +32,8 @@ const SRC = join(import.meta.dir, "..", "src");
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    return statSync(path).isDirectory()
-      ? walk(path)
-      : path.endsWith(".ts")
-        ? [path]
-        : [];
+    if (statSync(path).isDirectory()) return walk(path);
+    return path.endsWith(".ts") ? [path] : [];
   });
 }
 

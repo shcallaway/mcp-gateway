@@ -118,6 +118,27 @@ export async function notifyBatch(batch: BatchRow): Promise<void> {
   await notifyPending({ kind: "batch", batch });
 }
 
+/** The result or error field of one item's view; wrapped is the untrusted-wrapped text. */
+function itemOutcome(
+  item: BatchItemView,
+  text: string,
+  wrapped: string,
+): { error: string } | { result: string } {
+  if (item.status === "skipped") return { error: text };
+  if (item.result?.isError) return { error: wrapped };
+  return { result: wrapped };
+}
+
+/** The agent-facing note for a batch that reached a final status. */
+function batchNote(status: BatchRow["status"]): string | undefined {
+  if (status === "denied")
+    return "DENIED: the operator denied this batch. Do not retry any item; ask the operator what to do instead.";
+  if (status === "expired")
+    return `EXPIRED: nobody decided within ${REQUEST_TTL_LABEL}; nothing ran. Do not resubmit automatically; ask the operator first.`;
+  if (status === "done") return undefined;
+  return "Some items did not run (see each item's status). Do not retry failed or skipped items without asking the operator.";
+}
+
 function itemResultText(item: BatchItemView): string | null {
   if (!item.result) return null;
   return item.result.content.map((c) => c.text).join("\n");
@@ -153,13 +174,9 @@ export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
         ...(item.id ? { id: item.id } : {}),
         status: item.status,
         ...(item.ran_at ? { ran_at: item.ran_at } : {}),
-        ...(text !== null
-          ? item.status === "skipped"
-            ? { error: text }
-            : item.result?.isError
-              ? { error: wrap(`upstream:${slug}:result`, text) }
-              : { result: wrap(`upstream:${slug}:result`, text) }
-          : {}),
+        ...(text === null
+          ? {}
+          : itemOutcome(item, text, wrap(`upstream:${slug}:result`, text))),
       };
     }),
   };
@@ -177,14 +194,7 @@ async function finalBatchResult(
   wrap: Wrap,
 ): Promise<McpToolResult> {
   const view = batchView(batch, await batchItems(batch), wrap);
-  const note =
-    batch.status === "denied"
-      ? "DENIED: the operator denied this batch. Do not retry any item; ask the operator what to do instead."
-      : batch.status === "expired"
-        ? `EXPIRED: nobody decided within ${REQUEST_TTL_LABEL}; nothing ran. Do not resubmit automatically; ask the operator first.`
-        : batch.status === "done"
-          ? undefined
-          : "Some items did not run (see each item's status). Do not retry failed or skipped items without asking the operator.";
+  const note = batchNote(batch.status);
   return text(
     note ? { ...view, note } : view,
     batch.status === "denied" ||

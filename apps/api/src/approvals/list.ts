@@ -124,14 +124,14 @@ export async function listApprovals(userId: string, input: unknown) {
   }
   const median = (xs: number[]) => {
     if (xs.length === 0) return null;
-    const sorted = [...xs].sort((a, b) => a - b);
+    const sorted = [...xs].toSorted((a, b) => a - b);
     return sorted[Math.floor(sorted.length / 2)] ?? null;
   };
   return {
     since: since.toISOString(),
     total: rows.length,
     summary: [...summary.values()]
-      .sort((a, b) => b.total - a.total)
+      .toSorted((a, b) => b.total - a.total)
       .map((s) => ({
         server: s.server,
         rule: s.rule,

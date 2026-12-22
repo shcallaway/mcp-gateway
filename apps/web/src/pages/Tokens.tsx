@@ -146,7 +146,7 @@ export function Tokens() {
   });
 
   const connectCommand = (token: string) =>
-    `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ***"`;
+    `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ${token}"`;
 
   return (
     <Page

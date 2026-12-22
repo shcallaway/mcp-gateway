@@ -116,6 +116,17 @@ export interface ModernSession {
   close(): Promise<void>;
 }
 
+/** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
+function transportAuth(authProvider: unknown, authToken: string | undefined) {
+  if (authProvider)
+    return { authProvider: authProvider as OAuthClientProvider };
+  if (authToken)
+    return {
+      requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
+    };
+  return {};
+}
+
 /** Connect to `url` with the dual-era client; the caller owns `close()`. */
 export async function openModernSession(opts: {
   url: string;
@@ -129,15 +140,7 @@ export async function openModernSession(opts: {
   );
   const transport = new StreamableHTTPClientTransport(new URL(opts.url), {
     fetch: opts.fetch as never,
-    ...(opts.authProvider
-      ? { authProvider: opts.authProvider as OAuthClientProvider }
-      : opts.authToken
-        ? {
-            requestInit: {
-              headers: { Authorization: `Bearer ${opts.authToken}` },
-            },
-          }
-        : {}),
+    ...transportAuth(opts.authProvider, opts.authToken),
   });
   try {
     await translated(() => client.connect(transport));

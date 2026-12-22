@@ -297,13 +297,21 @@ async function gatedServers(userId: string): Promise<string[]> {
   return registered
     .map((r) => r.slug)
     .filter((slug) => slug !== "gateway" && gated.has(slug))
-    .sort();
+    .toSorted();
 }
 
 const RECENT_LIMIT = 50;
 const RECENT_BATCH_LIMIT = 20;
 
 /** What the app shows: the window in force, the calls windows ran, and what can be covered. */
+function lastDurationSeconds(
+  createdAt: Date,
+  expiresAt: Date | null,
+): number | null {
+  if (!expiresAt) return null;
+  return Math.round((expiresAt.getTime() - createdAt.getTime()) / 1000);
+}
+
 export async function autoApproveState(
   userId: string,
 ): Promise<AutoApproveStateV1> {
@@ -385,11 +393,7 @@ export async function autoApproveState(
     max_seconds: AUTO_APPROVE_MAX_SECONDS,
     ai_max_seconds: AUTO_APPROVE_MAX_SECONDS,
     last_duration_seconds: last
-      ? last.expiresAt
-        ? Math.round(
-            (last.expiresAt.getTime() - last.createdAt.getTime()) / 1000,
-          )
-        : null
+      ? lastDurationSeconds(last.createdAt, last.expiresAt)
       : undefined,
     ai_live:
       Boolean(config.APPROVAL_JUDGE_API_KEY) &&

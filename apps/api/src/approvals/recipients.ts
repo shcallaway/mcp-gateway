@@ -156,13 +156,13 @@ export function recipientHash(value: string): string {
 }
 
 /** Short display form for an approval card (never a secret-looking value). */
+function shownValue(value: string): string {
+  if (looksSecret(value)) return "[masked]";
+  return value.length > 80 ? `${value.slice(0, 80)}…` : value;
+}
+
 function display(v: RecipientValue): string {
-  const shown = looksSecret(v.value)
-    ? "[masked]"
-    : v.value.length > 80
-      ? `${v.value.slice(0, 80)}…`
-      : v.value;
-  return `${v.path}=${shown}`;
+  return `${v.path}=${shownValue(v.value)}`;
 }
 
 export function describeRecipients(values: RecipientValue[]): string {

@@ -481,6 +481,39 @@ async function judgeCover(
   return null;
 }
 
+function finalBatchStatus(
+  done: number,
+  total: number,
+): "done" | "partial" | "failed" {
+  if (done === total) return "done";
+  return done > 0 ? "partial" : "failed";
+}
+
+type LoadedPolicies = Awaited<ReturnType<typeof loadPolicies>>;
+
+/** The gate decision for one batch item (forced, approvals off, or by policy). */
+async function decideItem(
+  p: CreateBatchInput,
+  item: BatchItemInput,
+  policies: LoadedPolicies,
+): Promise<GateDecision> {
+  if (item.forced) return item.forced;
+  if (p.mode === "off")
+    return { gated: false, rule: "approvals off", strength: "any" };
+  const { decision } = await decideCall(
+    {
+      userId: p.userId,
+      slug: item.slug,
+      operationId: item.operationId,
+      readOnly: item.readOnly,
+      input: item.input,
+      lookup: item.lookup,
+    },
+    policies.get(item.slug) ?? null,
+  );
+  return decision;
+}
+
 /**
  * Evaluate every item, then create the batch and one approval_requests row
  * per gated item in one transaction. Enforced batches with a gated item start
@@ -497,25 +530,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
   const policies = p.mode === "off" ? new Map() : await loadPolicies(p.userId);
   const decisions: GateDecision[] = [];
   for (const item of p.items)
-    decisions.push(
-      item.forced
-        ? item.forced
-        : p.mode === "off"
-          ? { gated: false, rule: "approvals off", strength: "any" }
-          : (
-              await decideCall(
-                {
-                  userId: p.userId,
-                  slug: item.slug,
-                  operationId: item.operationId,
-                  readOnly: item.readOnly,
-                  input: item.input,
-                  lookup: item.lookup,
-                },
-                policies.get(item.slug) ?? null,
-              )
-            ).decision,
-    );
+    decisions.push(await decideItem(p, item, policies));
   const enforce = p.mode === "enforce";
   const id = `apb_${randomBytes(12).toString("base64url")}`;
   const run: AutoRun = { via: null, verdicts: new Map() };
@@ -1275,8 +1290,7 @@ async function finishBatch(batchId: string): Promise<void> {
   if (items.some((i) => i.status === "approved" || i.status === "running"))
     return;
   const done = items.filter((i) => i.status === "done").length;
-  const status =
-    done === items.length ? "done" : done > 0 ? "partial" : "failed";
+  const status = finalBatchStatus(done, items.length);
   const updated = await db
     .update(approvalBatches)
     .set({ status, finishedAt: new Date(), itemsCiphertext: null })
@@ -1436,7 +1450,7 @@ export async function approveMulti(
         ),
       )
       .returning();
-    const sorted = updated.sort(
+    const sorted = updated.toSorted(
       (a, b) =>
         a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1),
     );

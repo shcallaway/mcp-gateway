@@ -322,7 +322,7 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
       ),
     ].slice(0, 3),
     by_operation: [...byOp.entries()]
-      .sort((a, b) => b[1].approved - a[1].approved)
+      .toSorted((a, b) => b[1].approved - a[1].approved)
       .slice(0, 15)
       .map(([operation, v]) => ({ operation, ...v })),
   };

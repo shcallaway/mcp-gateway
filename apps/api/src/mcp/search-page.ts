@@ -12,6 +12,10 @@ interface PageInput {
   includeInputSchema?: boolean | undefined;
   context?: unknown | undefined;
 }
+function compareStrings(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
 /** Stateless keyset pagination: each page rechecks visibility and discovers current catalogs. */
@@ -49,13 +53,7 @@ export function searchPage(
   }
   const allSorted = [
     ...new Map(operations.map((op) => [op.operation_id, op])).values(),
-  ].sort((a, b) =>
-    a.operation_id < b.operation_id
-      ? -1
-      : a.operation_id > b.operation_id
-        ? 1
-        : 0,
-  );
+  ].toSorted((a, b) => compareStrings(a.operation_id, b.operation_id));
   const exact = allSorted.find(
     (op) => op.operation_id.toLowerCase() === args.query?.trim().toLowerCase(),
   );

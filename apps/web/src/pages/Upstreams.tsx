@@ -188,7 +188,7 @@ export function Upstreams() {
       return terms.every((t) => haystack.includes(t));
     })
     // Problems first; otherwise keep the server's (creation) order.
-    .sort((a, b) => Number(b.attention) - Number(a.attention));
+    .toSorted((a, b) => Number(b.attention) - Number(a.attention));
 
   const setAttentionOnly = (on: boolean) =>
     setSearchParams(

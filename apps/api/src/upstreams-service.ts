@@ -154,6 +154,11 @@ async function validateDestination(
   }
 }
 
+function authTypeOf(value: string): UpstreamView["authType"] {
+  if (value === "oauth" || value === "none") return value;
+  return "bearer";
+}
+
 export function toView(row: UpstreamRow): UpstreamView {
   const transport = row.transport === "agent" ? "agent" : "http";
   const health = healthOfRow(row);
@@ -165,12 +170,7 @@ export function toView(row: UpstreamRow): UpstreamView {
     notes: row.notes,
     transport,
     url: row.url,
-    authType:
-      row.authType === "oauth"
-        ? "oauth"
-        : row.authType === "none"
-          ? "none"
-          : "bearer",
+    authType: authTypeOf(row.authType),
     network: networkOfRow(row),
     oauthConnected: row.oauthTokensCiphertext !== null,
     oauthRedirectMode: redirectModeOf(row),

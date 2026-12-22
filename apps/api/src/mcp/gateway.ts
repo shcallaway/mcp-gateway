@@ -354,7 +354,7 @@ export function unknownOperationText(
       };
     })
     .filter((op) => op.score > 0)
-    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+    .toSorted((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, 8)
     .map((op) => `${slug}:${op.id}`);
   const hint =
@@ -1258,7 +1258,7 @@ export function createGatewayServer(
       );
 
       operations.sort((a, b) => a.operation_id.localeCompare(b.operation_id));
-      const attentionList = [...attention.values()].sort((a, b) =>
+      const attentionList = [...attention.values()].toSorted((a, b) =>
         a.server.localeCompare(b.server),
       );
       try {
@@ -1271,7 +1271,7 @@ export function createGatewayServer(
               ctx.readOnly,
               ctx.canManage,
               manageGated,
-              upstreams.map((up) => up.slug).sort(),
+              upstreams.map((up) => up.slug).toSorted(),
             ]),
             {
               ...(attentionList.length > 0

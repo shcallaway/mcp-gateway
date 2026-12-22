@@ -19,6 +19,7 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import {
   HEALTH_LABEL,
   needsAttention,
+  type ToolHealth,
   type UpstreamHealth,
   type UpstreamHealthStatus,
 } from "shared";
@@ -273,7 +274,7 @@ export function catalogOutcome(catalog: {
  */
 export function withStickyAuthFailure(
   outcome: HealthOutcome,
-  tool?: import("shared").ToolHealth | null,
+  tool?: ToolHealth | null,
 ): HealthOutcome {
   return outcome.status === "ok" && tool?.authFailure
     ? { status: "needs_auth", reason: tool.authFailure.reason }
@@ -289,7 +290,7 @@ export interface HealthRow {
   oauthTokensCiphertext: string | null;
   /** oauth upstreams: 'gateway' | 'loopback' (paste-back sign-in). */
   oauthRedirectMode?: string | undefined;
-  toolHealth?: import("shared").ToolHealth | null | undefined;
+  toolHealth?: ToolHealth | null | undefined;
   healthStatus: string;
   healthReason: string | null;
   healthCheckedAt: Date | null;
@@ -299,6 +300,20 @@ export interface HealthRow {
 
 function asStatus(value: string): UpstreamHealthStatus {
   return value in HEALTH_LABEL ? (value as UpstreamHealthStatus) : "unknown";
+}
+
+function needsAuthFix(
+  row: Pick<HealthRow, "authType" | "oauthRedirectMode">,
+  dashboardUrl: string,
+): string {
+  if (row.authType === "oauth") {
+    return row.oauthRedirectMode === "loopback"
+      ? `Reconnect it (Connect) at ${dashboardUrl}, approve, then paste the address of the page that fails to load into Finish sign-in`
+      : `Reconnect it (Connect) at ${dashboardUrl}`;
+  }
+  if (row.authType === "bearer")
+    return `Replace its bearer token (Edit) at ${dashboardUrl}`;
+  return `It now requires credentials — edit it at ${dashboardUrl}`;
 }
 
 /** Actionable next step for a status, pointing at the dashboard. */
@@ -312,13 +327,7 @@ export function fixFor(
 ): string | null {
   switch (status) {
     case "needs_auth":
-      return row.authType === "oauth"
-        ? row.oauthRedirectMode === "loopback"
-          ? `Reconnect it (Connect) at ${dashboardUrl}, approve, then paste the address of the page that fails to load into Finish sign-in`
-          : `Reconnect it (Connect) at ${dashboardUrl}`
-        : row.authType === "bearer"
-          ? `Replace its bearer token (Edit) at ${dashboardUrl}`
-          : `It now requires credentials — edit it at ${dashboardUrl}`;
+      return needsAuthFix(row, dashboardUrl);
     case "unreachable":
       return row.network !== "public"
         ? `Check the server and the gateway's ${row.network} tailnet connection, then Test it at ${dashboardUrl}`

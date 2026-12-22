@@ -118,13 +118,13 @@ const callOf = (
 const operationsOf = (previews: ItemPreview[]) =>
   previews
     .map((p) => p.operation_id)
-    .sort()
+    .toSorted()
     .join("|");
 
 const signatureOf = (previews: ItemPreview[]) =>
   previews
     .map((p) => `${p.operation_id}#${p.args_hash}`)
-    .sort()
+    .toSorted()
     .join("|");
 
 // ---- synthetic risky batches -----------------------------------------------------------------
@@ -611,7 +611,7 @@ export async function batchBacktest(userId: string, rawInput: unknown) {
       sample: r.sample,
     })),
     most_flagged_operations: [...flaggedOps.entries()]
-      .sort((a, b) => b[1] - a[1])
+      .toSorted((a, b) => b[1] - a[1])
       .slice(0, 10)
       .map(([operation, n]) => ({ operation, flagged_in_batches: n })),
     volume,

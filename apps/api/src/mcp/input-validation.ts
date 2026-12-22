@@ -15,6 +15,11 @@ const validators = [
   new Ajv2020(options),
 ] as const;
 for (const validator of validators) addFormats(validator);
+
+function validatorForDialect(dialect: string) {
+  if (dialect.includes("2020-12")) return validators[2];
+  return dialect.includes("2019-09") ? validators[1] : validators[0];
+}
 const cache = new Map<string, ValidateFunction | null>();
 
 /** No coercion, defaults, field stripping, remote refs, or execution of async schemas. */
@@ -40,11 +45,7 @@ export function validateOperationInput(
         typeof schema === "object" && schema
           ? String((schema as Record<string, unknown>).$schema ?? "")
           : "";
-      const ajv = dialect.includes("2020-12")
-        ? validators[2]
-        : dialect.includes("2019-09")
-          ? validators[1]
-          : validators[0];
+      const ajv = validatorForDialect(dialect);
       validate = ajv.compile(schema as object | boolean);
       if ("$async" in validate && validate.$async) validate = null;
     } catch {

@@ -370,9 +370,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
     );
   }
 
-  private async persist(
-    patch: Partial<UpstreamRow>,
-  ): Promise<void> {
+  private async persist(patch: Partial<UpstreamRow>): Promise<void> {
     await db.update(upstreams).set(patch).where(eq(upstreams.id, this.row.id));
     this.row = { ...this.row, ...patch };
     this.syncClientMetadataUrl();

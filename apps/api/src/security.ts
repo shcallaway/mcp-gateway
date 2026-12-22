@@ -73,10 +73,15 @@ export function normalizeIp(ip: string): string {
   return mapped?.[1] ?? trimmed;
 }
 
+function ipFamily(address: string): "ipv4" | "ipv6" | null {
+  if (isIPv4(address)) return "ipv4";
+  return isIPv6(address) ? "ipv6" : null;
+}
+
 /** True when `ip` falls inside any of `cidrs`. Unparseable inputs never match. */
 export function ipAllowed(ip: string, cidrs: readonly string[]): boolean {
   const address = normalizeIp(ip);
-  const family = isIPv4(address) ? "ipv4" : isIPv6(address) ? "ipv6" : null;
+  const family = ipFamily(address);
   if (!family) return false;
   const list = new BlockList();
   let rules = 0;
@@ -164,13 +169,14 @@ function clean(value: string, max = 120): string {
   return truncate(value.replace(/[`*_~|<>@\r\n]/g, " "), max);
 }
 
+const KIND_LABEL: Record<CredentialKind, string> = {
+  pat: "token",
+  oauth: "OAuth client",
+  session: "dashboard session",
+};
+
 export function describeCredential(credential: Credential): string {
-  const kind =
-    credential.kind === "pat"
-      ? "token"
-      : credential.kind === "oauth"
-        ? "OAuth client"
-        : "dashboard session";
+  const kind = KIND_LABEL[credential.kind];
   return `${kind} **${clean(credential.label, 80)}**`;
 }
 

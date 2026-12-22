@@ -116,7 +116,16 @@ async function serverRows(userId: string) {
       const policy = policies.get(row.slug);
       return policy && relevant(policy) ? [{ row, policy }] : [];
     })
-    .sort((a, b) => a.row.slug.localeCompare(b.row.slug));
+    .toSorted((a, b) => a.row.slug.localeCompare(b.row.slug));
+}
+
+function pinnedCount(
+  names: readonly string[],
+  pinned: readonly string[],
+  strong: boolean,
+): number {
+  if (strong) return names.length;
+  return names.filter((n) => isPinnedTool(pinned, n)).length;
 }
 
 function summaryOf(
@@ -131,11 +140,7 @@ function summaryOf(
     strong,
     rules: rulesOf(pinned, names),
     tool_count: names ? names.length : null,
-    pinned_count: names
-      ? strong
-        ? names.length
-        : names.filter((n) => isPinnedTool(pinned, n)).length
-      : null,
+    pinned_count: names ? pinnedCount(names, pinned, strong) : null,
   };
 }
 

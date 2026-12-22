@@ -177,6 +177,19 @@ interface HttpSession {
   close(): Promise<void>;
 }
 
+/** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
+function transportAuth(
+  authProvider: OAuthClientProvider | undefined,
+  authToken: string | undefined,
+) {
+  if (authProvider) return { authProvider };
+  if (authToken)
+    return {
+      requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
+    };
+  return {};
+}
+
 /** Open a 2025-era session with the v1 client (the default for every upstream). */
 async function openLegacySession(
   up: UpstreamConn,
@@ -186,15 +199,7 @@ async function openLegacySession(
   const client = new Client({ name: "mcp-gateway", version: VERSION });
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     fetch,
-    ...(up.authProvider
-      ? { authProvider: up.authProvider }
-      : up.authToken
-        ? {
-            requestInit: {
-              headers: { Authorization: `Bearer ${up.authToken}` },
-            },
-          }
-        : {}),
+    ...transportAuth(up.authProvider, up.authToken),
   });
   try {
     await client.connect(transport);

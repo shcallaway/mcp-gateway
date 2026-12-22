@@ -376,8 +376,7 @@ async function verifyOrFalse(
 const selectionOf = (body: {
   itemIds?: string[] | undefined;
   selected?: string[] | undefined;
-}) =>
-  body.itemIds ?? body.selected;
+}) => body.itemIds ?? body.selected;
 
 /** BatchError -> JSON; on v1 a batch that's no longer pending is already_decided. */
 async function batchErrorResponse(
@@ -1184,7 +1183,7 @@ approvalsRoute.get("/api/v1/policies", async (c) => {
   const policies = await loadPolicies(c.get("userId"));
   return c.json({
     policies: [...policies.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .toSorted(([a], [b]) => a.localeCompare(b))
       .map(([slug, policy]) => ({ slug, policy })),
   });
 });
