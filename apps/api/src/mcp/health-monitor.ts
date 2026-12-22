@@ -96,14 +96,11 @@ async function pool<T>(
   limit: number,
   fn: (item: T) => Promise<void>,
 ): Promise<void> {
-  let next = 0;
+  const queue = items.values();
   const workers = Array.from(
     { length: Math.min(limit, items.length) },
     async () => {
-      while (next < items.length) {
-        const item = items[next++] as T;
-        await fn(item);
-      }
+      for (const item of queue) await fn(item);
     },
   );
   await Promise.all(workers);

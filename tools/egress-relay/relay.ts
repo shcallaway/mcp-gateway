@@ -113,7 +113,10 @@ const server = Bun.serve({
         },
       );
     } catch (err) {
-      const code = (err as { code?: string }).code ?? "error";
+      const code =
+        err instanceof Error && "code" in err && typeof err.code === "string"
+          ? err.code
+          : "error";
       console.warn(`${req.method} ${target.host} -> 502 (${code})`);
       return fail(502, `upstream unreachable (${code})`);
     }

@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
  */
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
+import { parseJson, prop } from "../src/guards.js";
 import { isNonEmpty } from "../src/strings.js";
 
 const TOKEN =
@@ -23,12 +24,17 @@ await client.connect(
   }),
 );
 
+function isError(res: unknown): boolean {
+  return prop(res, "isError") === true;
+}
+
 function text(res: unknown): string {
-  const content =
-    (res as { content?: Array<{ type: string; text?: string }> }).content ?? [];
+  const content = prop(res, "content");
+  if (!Array.isArray(content)) return "";
   return content
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
+    .filter((c) => prop(c, "type") === "text")
+    .map((c) => prop(c, "text"))
+    .filter((t) => typeof t === "string")
     .join("\n---\n");
 }
 
@@ -41,7 +47,7 @@ function check(name: string, ok: boolean, detail?: string) {
 }
 
 // 1. add the real ECM server as an upstream
-const add = await client.callTool({
+const add: unknown = await client.callTool({
   name: "execute",
   arguments: {
     operation_id: "gateway:add_server",
@@ -55,13 +61,13 @@ const add = await client.callTool({
     },
   },
 });
-check("add_server", !add.isError, add.isError ? text(add) : undefined);
+check("add_server", !isError(add), isError(add) ? text(add) : undefined);
 
 // 2. set notes
 const NOTE =
   "list_mail_items: sort_by accepts only RECEIVED_AT | SENDER_NAME | RECIPIENT_NAME; sort_desc is required. " +
   "get_mail_item_text requires page_count. URL/check tools take a batch mail_item_ids array.";
-const set = await client.callTool({
+const set: unknown = await client.callTool({
   name: "execute",
   arguments: {
     operation_id: "gateway:set_notes",
@@ -70,12 +76,12 @@ const set = await client.callTool({
 });
 check(
   "set_notes",
-  !set.isError && text(set).includes("sort_by"),
+  !isError(set) && text(set).includes("sort_by"),
   text(set).slice(0, 120),
 );
 
 // 3. get_notes returns notes + live vendor instructions
-const get = await client.callTool({
+const get: unknown = await client.callTool({
   name: "execute",
   arguments: {
     operation_id: "gateway:get_notes",
@@ -91,42 +97,43 @@ check(
 );
 
 // 4. search surfaces server_notes for matched servers
-const search = await client.callTool({
+const search: unknown = await client.callTool({
   name: "search",
   arguments: { query: "virtual-mail:list_mail" },
 });
-const searchParsed = JSON.parse(text(search)) as {
-  server_notes?: Record<string, { notes?: string; instructions?: string }>;
-};
-const vm = searchParsed.server_notes?.["virtual-mail"];
-check("search server_notes.notes", Boolean(vm?.notes?.includes("sort_by")));
+const searchParsed = parseJson(text(search));
+const vm = prop(prop(searchParsed, "server_notes"), "virtual-mail");
+const vmNotes = prop(vm, "notes");
+const vmInstructions = prop(vm, "instructions");
+check(
+  "search server_notes.notes",
+  typeof vmNotes === "string" && vmNotes.includes("sort_by"),
+);
 check(
   "search server_notes.instructions",
-  Boolean(vm?.instructions?.includes("pmb")),
+  typeof vmInstructions === "string" && vmInstructions.includes("pmb"),
 );
 
 // 5. search that matches nothing from virtual-mail carries no virtual-mail entry
-const miss = await client.callTool({
+const miss: unknown = await client.callTool({
   name: "search",
   arguments: { query: "gateway:list_servers" },
 });
-const missParsed = JSON.parse(text(miss)) as {
-  server_notes?: Record<string, unknown>;
-};
+const missParsed = parseJson(text(miss));
 check(
   "no notes for unmatched server",
-  missParsed.server_notes?.["virtual-mail"] === undefined,
+  prop(prop(missParsed, "server_notes"), "virtual-mail") === undefined,
 );
 
 // 6. failed execute appends the notes
-const bad = await client.callTool({
+const bad: unknown = await client.callTool({
   name: "execute",
   arguments: {
     operation_id: "virtual-mail:list_mail_items",
     input: { pmb: "88339" },
   },
 });
-check("failed execute is error", bad.isError === true);
+check("failed execute is error", isError(bad));
 check(
   "failed execute appends notes",
   text(bad).includes('Server notes for "virtual-mail"'),

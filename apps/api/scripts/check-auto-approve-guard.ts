@@ -28,7 +28,7 @@ import { join, relative } from "node:path";
 
 import { isNonEmpty } from "../src/strings.js";
 
-const SRC = join(import.meta.dir, "..", "src");
+const SRC = join(import.meta.dirname, "..", "src");
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

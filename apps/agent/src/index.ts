@@ -56,12 +56,21 @@ async function handleRpc(
   }
 }
 
+function parseFrame(data: unknown): unknown {
+  try {
+    const frame: unknown = JSON.parse(String(data));
+    return frame;
+  } catch {
+    return null;
+  }
+}
+
 function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
   log(`connecting to ${config.wsUrl} (attempt ${attempt + 1})`);
   // Bun extension: per-request headers on the WS upgrade.
   const ws = new WebSocket(config.wsUrl, {
     headers: { Authorization: `Bearer ${config.token}` },
-  } as unknown as string);
+  });
 
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   let sawReady = false;
@@ -97,15 +106,7 @@ function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
   });
 
   ws.addEventListener("message", (evt) => {
-    const parsed = gatewayMessageSchema.safeParse(
-      (() => {
-        try {
-          return JSON.parse(String(evt.data));
-        } catch {
-          return null;
-        }
-      })(),
-    );
+    const parsed = gatewayMessageSchema.safeParse(parseFrame(evt.data));
     if (!parsed.success) {
       log(`ignoring malformed frame from gateway`);
       return;

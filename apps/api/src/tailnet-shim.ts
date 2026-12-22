@@ -163,14 +163,15 @@ export function startShim(opts: ShimOptions): TCPSocketListener<ShimConn> {
         conn.head += chunk.toString("latin1");
         if (!conn.head.includes("\r\n\r\n")) return;
         const m = /^CONNECT\s+([^\s:]+):(\d+)\s/.exec(conn.head);
-        if (!m) {
+        const host = m?.[1];
+        if (host === undefined) {
           client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
           return;
         }
         void shimTunnel(
           client,
-          m[1] as string,
-          Number(m[2]),
+          host,
+          Number(m?.[2]),
           opts.proxyPort,
           opts.resolve,
         );

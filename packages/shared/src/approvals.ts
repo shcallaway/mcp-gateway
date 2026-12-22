@@ -308,10 +308,13 @@ export const APPROVAL_MODE_TTL_SECONDS: Record<
   yolo: { default: 3_600, max: 8 * 3_600 },
 };
 
+const TTL_UNIT_SECONDS: Record<string, number> = { m: 60, h: 3_600, d: 86_400 };
+
 /** "30m", "1h", "7d" -> seconds, or null when malformed. */
 export function parseModeTtl(ttl: string): number | null {
   const m = /^(\d{1,4})(m|h|d)$/.exec(ttl);
   if (!m) return null;
-  const n = Number(m[1]);
-  return n * { m: 60, h: 3_600, d: 86_400 }[m[2] as "m" | "h" | "d"];
+  const unit = TTL_UNIT_SECONDS[m[2] ?? ""];
+  if (unit === undefined) return null;
+  return Number(m[1]) * unit;
 }

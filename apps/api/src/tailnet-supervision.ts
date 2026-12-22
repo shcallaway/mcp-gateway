@@ -1,3 +1,4 @@
+import { required } from "./guards.js";
 /**
  * Crash-restart policy and output capture for the managed tailscaled child
  * (tailnet.ts). Pure pieces live here so they can be unit-tested without
@@ -12,7 +13,7 @@ export const RESTART_STABLE_MS = 5 * 60_000;
 
 export function restartDelayMs(attempt: number): number {
   const index = Math.min(Math.max(attempt, 1), RESTART_BACKOFF_MS.length) - 1;
-  return RESTART_BACKOFF_MS[index] as number;
+  return required(RESTART_BACKOFF_MS[index], "backoff step");
 }
 
 export function describeExit(
