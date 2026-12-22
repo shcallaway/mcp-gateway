@@ -126,21 +126,21 @@ export function serverItem(
   const health = u.health;
   const primary = primaryActionOf(u, h);
   const checked = timeAgo(health.checkedAt);
-  const description = [
-    u.transport === "agent" ? "Local agent · stdio" : (u.description ?? u.url),
+  const description =
+    u.transport === "agent"
+      ? "Local agent · stdio"
+      : (u.description ?? u.url ?? "");
+  const meta = [
     AUTH_TYPE_LABEL[u.authType],
     operationsText(u),
     isNonEmpty(checked) ? `Checked ${checked}` : "Not checked yet",
-    u.enabled && u.attention && isNonEmpty(health.reason)
-      ? health.reason
-      : null,
-  ]
-    .filter((part) => isNonEmpty(part))
-    .join(" · ");
+  ].flatMap((part) => (isNonEmpty(part) ? [part] : []));
   return {
     id: u.id,
     title: u.name,
     description,
+    meta,
+    onOpen: h.onBrowse,
     status: u.enabled ? HEALTH_STATUS[health.status] : "off",
     ...(primary === null
       ? {}

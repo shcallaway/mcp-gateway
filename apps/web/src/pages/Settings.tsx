@@ -5,10 +5,8 @@ import {
   SettingsPage,
   StatusBadge,
   type Status,
-  Badge,
   Button,
   FormActions,
-  Code,
   Facts,
   Field,
   ActionMessage,
@@ -32,10 +30,6 @@ const STATUS_OF = {
   connected: "ok",
   error: "failing",
 } as const satisfies Record<TailnetView["status"], Status>;
-
-function ipsSuffix(ips: readonly string[] | undefined): string {
-  return ips !== undefined && ips.length > 0 ? ` (${ips.join(", ")})` : "";
-}
 
 export function Settings() {
   const queryClient = useQueryClient();
@@ -80,6 +74,34 @@ export function Settings() {
   return (
     <SettingsPage
       title="Settings"
+      menuLabel="the Organization tailnet"
+      {...(tailnet === undefined || (!tailnet.enabled && !tailnet.authKeySet)
+        ? {}
+        : {
+            menu: [
+              tailnet.enabled
+                ? {
+                    label: "Disable Organization tailnet",
+                    onSelect: () => {
+                      setError(null);
+                      save.mutate({ enabled: false });
+                    },
+                    confirm: {
+                      title: "Disable the Organization tailnet?",
+                      description:
+                        "Servers on that network stop connecting until you enable it again.",
+                      confirmLabel: "Disable",
+                    },
+                  }
+                : {
+                    label: "Enable Organization tailnet",
+                    onSelect: () => {
+                      setError(null);
+                      save.mutate({ enabled: true });
+                    },
+                  },
+            ],
+          })}
       status={pageStatus(isPending, isError)}
       error="Couldn't load tailnet settings."
       onRetry={() => void refetch()}
@@ -101,13 +123,18 @@ export function Settings() {
                   ? [
                       {
                         label: "Device",
-                        value: (
-                          <>
-                            <Code>{tailnet.dnsName}</Code>
-                            {ipsSuffix(tailnet.ips)}
-                          </>
-                        ),
+                        value: tailnet.dnsName,
+                        code: true,
                       },
+                      ...(tailnet.ips !== undefined && tailnet.ips.length > 0
+                        ? [
+                            {
+                              label: "Addresses",
+                              value: tailnet.ips.join(", "),
+                              code: true,
+                            },
+                          ]
+                        : []),
                     ]
                   : []),
                 {
@@ -117,7 +144,7 @@ export function Settings() {
                       status={STATUS_OF[tailnet.networks.personal.status]}
                     />
                   ) : (
-                    <Badge>Not configured</Badge>
+                    <StatusBadge status="off" />
                   ),
                 },
               ]}
@@ -183,34 +210,6 @@ export function Settings() {
                     !authKey &&
                     (hostname === null || hostname === tailnet.hostname)
                   }
-                  menuLabel="the Organization tailnet"
-                  {...(!tailnet.enabled && !tailnet.authKeySet
-                    ? {}
-                    : {
-                        menu: [
-                          tailnet.enabled
-                            ? {
-                                label: "Disable Organization tailnet",
-                                onSelect: () => {
-                                  setError(null);
-                                  save.mutate({ enabled: false });
-                                },
-                                confirm: {
-                                  title: "Disable the Organization tailnet?",
-                                  description:
-                                    "Servers on that network stop connecting until you enable it again.",
-                                  confirmLabel: "Disable",
-                                },
-                              }
-                            : {
-                                label: "Enable Organization tailnet",
-                                onSelect: () => {
-                                  setError(null);
-                                  save.mutate({ enabled: true });
-                                },
-                              },
-                        ],
-                      })}
                 />
               </Stack>
             </form>
