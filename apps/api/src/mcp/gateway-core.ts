@@ -65,29 +65,31 @@ export interface PreparedCall {
  * gateway:* catalog as a manage_gated token sees it: every change says up
  * front that it waits for the operator’s approval.
  */
-export const gatedGatewayOpsCatalog: CatalogOperation[] = gatewayOpsCatalog.map(
-  (op) =>
-    op.read_only === true
-      ? op
-      : op.operation_id === "add_server" || op.operation_id === "connect_oauth"
-        ? {
-            ...op,
-            description:
-              "RUNS WITHOUT APPROVAL for a new public server (network public, the default) and for connect_oauth; a " +
-              "tailnet add (network org or personal) is held for the operator’s approval. Later changes to the server (update/remove/notes/" +
-              "policy) are held. " +
-              op.description,
-          }
-        : {
-            ...op,
-            description:
-              "APPROVAL REQUIRED: this token's gateway changes are always held for the operator’s approval (passkey for " +
-              "removals and URL/credential/tailnet changes). The call returns {status:'pending_approval', id, " +
-              "approval_url}: send the operator the link, then poll gateway:approval_result. Several changes for one task " +
-              "go in ONE gateway:execute_batch (one link). " +
-              op.description,
-          },
-);
+function gatedOperation(op: CatalogOperation): CatalogOperation {
+  if (op.read_only === true) return op;
+  if (op.operation_id === "add_server" || op.operation_id === "connect_oauth") {
+    return {
+      ...op,
+      description:
+        "RUNS WITHOUT APPROVAL for a new public server (network public, the default) and for connect_oauth; a " +
+        "tailnet add (network org or personal) is held for the operator’s approval. Later changes to the server (update/remove/notes/" +
+        "policy) are held. " +
+        op.description,
+    };
+  }
+  return {
+    ...op,
+    description:
+      "APPROVAL REQUIRED: this token's gateway changes are always held for the operator’s approval (passkey for " +
+      "removals and URL/credential/tailnet changes). The call returns {status:'pending_approval', id, " +
+      "approval_url}: send the operator the link, then poll gateway:approval_result. Several changes for one task " +
+      "go in ONE gateway:execute_batch (one link). " +
+      op.description,
+  };
+}
+
+export const gatedGatewayOpsCatalog: CatalogOperation[] =
+  gatewayOpsCatalog.map(gatedOperation);
 
 /** Built-in ops that make no sense inside a batch. */
 export const BATCH_EXCLUDED_GATEWAY_OPS = new Set([
@@ -126,16 +128,16 @@ export const explainApprovalOperation: CatalogOperation = {
 export const SOFT_ERROR_BANNER =
   "GATEWAY ERROR: this call failed (reported as a normal result because the client opted into soft errors). Read the details below; don't treat the output as success.";
 
-export function softenResult<T extends ToolResult>(
-  result: T,
+export function softenResult(
+  result: ToolResult,
   enabled: boolean | undefined,
-): T {
+): ToolResult {
   if (!enabled || !result.isError) return result;
   const { isError: _isError, ...rest } = result;
   return {
     ...rest,
     content: [{ type: "text", text: SOFT_ERROR_BANNER }, ...result.content],
-  } as T;
+  };
 }
 
 export interface ToolResult {
@@ -264,7 +266,7 @@ export function unknownOperationText(
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 2 && w !== slug.toLowerCase());
-  const matches = operations
+  const near = operations
     .map((op) => {
       const id = op.operation_id.toLowerCase();
       return {
@@ -277,8 +279,8 @@ export function unknownOperationText(
     .slice(0, 8)
     .map((op) => `${slug}:${op.id}`);
   const hint =
-    matches.length > 0
-      ? ` Did you mean: ${matches.join(", ")}?`
+    near.length > 0
+      ? ` Did you mean: ${near.join(", ")}?`
       : ` Use \`search\` with server "${slug}" to list its operations.`;
   return `Unknown operation "${slug}:${operationId}": "${slug}" has no such operation.${hint}`;
 }

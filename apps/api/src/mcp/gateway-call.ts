@@ -15,7 +15,9 @@ import {
   errorResult,
   operationAllowed,
   exactSearchQueries,
-  unknownOperationText,type GatewayState,wrapUntrusted
+  unknownOperationText,
+  type GatewayState,
+  wrapUntrusted,
 } from "./gateway-core.js";
 import { gatewayOpsCatalog } from "./gateway-ops.js";
 import { cannotDial, healthOf } from "./gateway-status.js";

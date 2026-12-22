@@ -24,11 +24,15 @@ import {
   auditKind,
 } from "./gateway-call.js";
 import {
-  explainApprovalOperation,
-  jsonResult,
+  contextSchema,
   errorResult,
+  explainApprovalOperation,
+  type GatewayState,
+  jsonResult,
+  type PreparedCall,
+  type ToolResult,
   untrustedText,
-  contextSchema,type GatewayState,wrapUntrusted
+  wrapUntrusted,
 } from "./gateway-core.js";
 import {
   explainApproval,
@@ -40,7 +44,6 @@ import { connectionStatus, statusOperation } from "./gateway-status.js";
 import { type UpstreamConn } from "./upstream.js";
 
 export function registerExecuteTool(server: McpServer, s: GatewayState): void {
-  const { ctx, allUpstreams, executeFor, manageGated, slugs } = s;
   server.registerTool(
     "execute",
     {
@@ -75,75 +78,15 @@ export function registerExecuteTool(server: McpServer, s: GatewayState): void {
       if (!split) {
         return errorResult(
           `Operation ID must be namespaced as "<server>:<operation>" (got "${args.operation_id}"). ` +
-            `Connected servers: ${slugs}. Use \`search\` to list operations.`,
+            `Connected servers: ${s.slugs}. Use \`search\` to list operations.`,
         );
       }
       const { slug, operationId } = split;
-      ctx.onExecute?.(args.operation_id, auditKind(slug, operationId));
-
-      if (slug === "gateway" && operationId === statusOperation.operation_id) {
-        try {
-          return jsonResult(await connectionStatus(allUpstreams, args.input));
-        } catch (err) {
-          if (err instanceof z.ZodError) {
-            return errorResult(
-              `Invalid input for "gateway:status": ${z.prettifyError(err)}`,
-            );
-          }
-          throw err;
-        }
+      s.ctx.onExecute?.(args.operation_id, auditKind(slug, operationId));
+      if (slug === "gateway") {
+        const builtin = await runBuiltinOperation(s, operationId, args.input);
+        if (builtin) return builtin;
       }
-
-      if (
-        slug === "gateway" &&
-        (operationId === approvalResultOperation.operation_id ||
-          operationId === batchResultOperation.operation_id)
-      ) {
-        try {
-          return operationId === batchResultOperation.operation_id
-            ? await batchResult(ctx.userId, args.input, wrapUntrusted)
-            : await approvalResult(ctx.userId, args.input, wrapUntrusted);
-        } catch (err) {
-          if (err instanceof z.ZodError) {
-            return errorResult(
-              `Invalid input for "gateway:${operationId}": ${z.prettifyError(err)}`,
-            );
-          }
-          throw err;
-        }
-      }
-
-      // The batch itself is never gated: each item is evaluated (and gated)
-      // individually, and all of them share one approval.
-      if (
-        slug === "gateway" &&
-        operationId === executeBatchOperation.operation_id
-      ) {
-        return executeBatch(s, args.input);
-      }
-
-      if (
-        slug === "gateway" &&
-        operationId === explainApprovalOperation.operation_id
-      ) {
-        return explainApproval(s, args.input);
-      }
-
-      if (
-        slug === "gateway" &&
-        operationId === listApprovalsOperation.operation_id
-      ) {
-        try {
-          return jsonResult(await listApprovals(ctx.userId, args.input));
-        } catch (err) {
-          if (err instanceof z.ZodError)
-            return errorResult(
-              `Invalid input for "gateway:list_approvals": ${z.prettifyError(err)}`,
-            );
-          throw err;
-        }
-      }
-
       const prepared = await prepareCall(
         s,
         slug,
@@ -152,121 +95,191 @@ export function registerExecuteTool(server: McpServer, s: GatewayState): void {
         args.context,
       );
       if ("error" in prepared) return prepared.error;
-
-      if (slug === "gateway") {
-        // Turning on a loosened mode is always passkey-held, for every token
-        // (a real manage token included): no session can loosen itself.
-        if (
-          prepared.known &&
-          !manageGated &&
-          operationId === "set_approval_mode" &&
-          !isAutoApprovedManageChange(operationId, args.input)
-        )
-          return holdManageChange(s, operationId, args.input);
-        if (
-          prepared.known &&
-          manageGated &&
-          isManageChange(operationId) &&
-          !isAutoApprovedManageChange(operationId, args.input)
-        )
-          return holdManageChange(s, operationId, args.input);
-        if (
-          prepared.known &&
-          !(
-            (manageGated || operationId === "set_approval_mode") &&
-            isAutoApprovedManageChange(operationId, args.input)
-          )
-        ) {
-          const approval = await applyApproval(
-            s,
-            "gateway",
-            operationId,
-            prepared.readOnly,
-            args.input,
-            undefined,
-          );
-          if ("held" in approval) return approval.held;
-        }
-        try {
-          return jsonResult(
-            await executeGatewayOp(ctx.userId, operationId, args.input),
-          );
-        } catch (err) {
-          if (err instanceof UpstreamServiceError)
-            return errorResult(err.message);
-          const reference = crypto.randomUUID();
-          console.error(
-            `[gateway-manage:${reference}] ${operationId} failed`,
-            err,
-          );
-          return errorResult(
-            `Gateway operation failed (reference ${reference}).`,
-          );
-        }
-      }
-
-      const up = prepared.up as UpstreamConn;
-      try {
-        const approval = await applyApproval(
-          s,
-          slug,
-          operationId,
-          prepared.readOnly,
-          args.input,
-          prepared.context,
-        );
-        if ("held" in approval) return approval.held;
-        const result = await executeFor(
-          up,
-          operationId,
-          args.input,
-          prepared.context as Record<string, unknown> | undefined,
-        );
-        // A send that passed (or, in shadow mode, would have needed) a
-        // new_recipient check: its recipients are known from now on.
-        if (!result.isError && approval.recipientKeys)
-          await recordRecipients(
-            ctx.userId,
-            slug,
-            approval.recipientKeys,
-            config.APPROVALS_MODE === "enforce" ? "sent" : "shadow",
-          );
-        const content = (result.content ?? [])
-          .filter(
-            (
-              c,
-            ): c is { type: string; text?: string } & {
-              type: "text";
-              text: string;
-            } => c.type === "text" && typeof c.text === "string",
-          )
-          .map((c) => ({
-            type: "text" as const,
-            text: untrustedText(`upstream:${slug}:result`, c.text, 1_000_000),
-          }));
-        if (prepared.warning)
-          content.push({
-            type: "text",
-            text: `Gateway validation notice: ${prepared.warning}`,
-          });
-        // A failed call is exactly when curated quirks pay off — append the
-        // server's notes so the caller can self-correct without re-searching.
-        if (result.isError && up.notes) {
-          content.push({
-            type: "text" as const,
-            text: untrustedText(`upstream:${slug}:notes`, up.notes),
-          });
-        }
-        return {
-          ...(result.isError ? { isError: true } : {}),
-          content:
-            content.length > 0
-              ? content
-              : [{ type: "text" as const, text: "(empty response)" }],
-        };
-      } catch (err) {
-        return upstreamFailure(up, slug, err);
-      }
+      if (slug === "gateway")
+        return executeGatewayManage(s, operationId, prepared, args.input);
+      return forwardToUpstream(s, prepared, args.input);
     },
   );
+}
+
+/** Run `fn`, turning a validation failure of the operation's input into an error result. */
+async function withInputErrors(
+  operationId: string,
+  fn: () => Promise<ToolResult>,
+): Promise<ToolResult> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return errorResult(
+        `Invalid input for "gateway:${operationId}": ${z.prettifyError(err)}`,
+      );
+    }
+    throw err;
+  }
+}
+
+/** The gateway's own read-style operations; null when `operationId` is not one of them. */
+async function runBuiltinOperation(
+  s: GatewayState,
+  operationId: string,
+  input: Record<string, unknown> | undefined,
+): Promise<ToolResult | null> {
+  const { ctx, allUpstreams } = s;
+  switch (operationId) {
+    case statusOperation.operation_id:
+      return withInputErrors(operationId, async () =>
+        jsonResult(await connectionStatus(allUpstreams, input)),
+      );
+    case approvalResultOperation.operation_id:
+      return withInputErrors(operationId, () =>
+        approvalResult(ctx.userId, input, wrapUntrusted),
+      );
+    case batchResultOperation.operation_id:
+      return withInputErrors(operationId, () =>
+        batchResult(ctx.userId, input, wrapUntrusted),
+      );
+    // The batch itself is never gated: each item is evaluated (and gated)
+    // individually, and all of them share one approval.
+    case executeBatchOperation.operation_id:
+      return executeBatch(s, input);
+    case explainApprovalOperation.operation_id:
+      return explainApproval(s, input);
+    case listApprovalsOperation.operation_id:
+      return withInputErrors(operationId, async () =>
+        jsonResult(await listApprovals(ctx.userId, input)),
+      );
+    default:
+      return null;
+  }
+}
+
+/** Whether a gateway:* change from this call must be held for a passkey approval. */
+function manageChangeHeld(
+  s: GatewayState,
+  operationId: string,
+  input: Record<string, unknown> | undefined,
+): boolean {
+  if (isAutoApprovedManageChange(operationId, input)) return false;
+  // Turning on a loosened mode is always passkey-held, for every token
+  // (a real manage token included): no session can loosen itself.
+  if (!s.manageGated) return operationId === "set_approval_mode";
+  return isManageChange(operationId);
+}
+
+/** A gateway:* configuration operation: held, gated by policy, or run. */
+async function executeGatewayManage(
+  s: GatewayState,
+  operationId: string,
+  prepared: PreparedCall,
+  input: Record<string, unknown> | undefined,
+): Promise<ToolResult> {
+  const { ctx, manageGated } = s;
+  if (prepared.known && manageChangeHeld(s, operationId, input))
+    return holdManageChange(s, operationId, input);
+  if (
+    prepared.known &&
+    !(
+      (manageGated || operationId === "set_approval_mode") &&
+      isAutoApprovedManageChange(operationId, input)
+    )
+  ) {
+    const approval = await applyApproval(
+      s,
+      "gateway",
+      operationId,
+      prepared.readOnly,
+      input,
+      undefined,
+    );
+    if ("held" in approval) return approval.held;
+  }
+  try {
+    return jsonResult(await executeGatewayOp(ctx.userId, operationId, input));
+  } catch (err) {
+    if (err instanceof UpstreamServiceError) return errorResult(err.message);
+    const reference = crypto.randomUUID();
+    console.error(`[gateway-manage:${reference}] ${operationId} failed`, err);
+    return errorResult(`Gateway operation failed (reference ${reference}).`);
+  }
+}
+
+/** The text content of an upstream result, wrapped as untrusted, plus notices. */
+function upstreamContent(
+  result: Awaited<ReturnType<GatewayState["executeFor"]>>,
+  prepared: PreparedCall,
+  up: UpstreamConn,
+) {
+  const { slug } = prepared;
+  const content = (result.content ?? [])
+    .filter(
+      (
+        c,
+      ): c is { type: string; text?: string } & {
+        type: "text";
+        text: string;
+      } => c.type === "text" && typeof c.text === "string",
+    )
+    .map((c) => ({
+      type: "text" as const,
+      text: untrustedText(`upstream:${slug}:result`, c.text, 1_000_000),
+    }));
+  if (prepared.warning)
+    content.push({
+      type: "text",
+      text: `Gateway validation notice: ${prepared.warning}`,
+    });
+  // A failed call is exactly when curated quirks pay off — append the
+  // server's notes so the caller can self-correct without re-searching.
+  if (result.isError && up.notes) {
+    content.push({
+      type: "text" as const,
+      text: untrustedText(`upstream:${slug}:notes`, up.notes),
+    });
+  }
+  return content.length > 0
+    ? content
+    : [{ type: "text" as const, text: "(empty response)" }];
+}
+
+/** Gate, run and wrap one call to a connected upstream. */
+async function forwardToUpstream(
+  s: GatewayState,
+  prepared: PreparedCall,
+  input: Record<string, unknown> | undefined,
+): Promise<ToolResult> {
+  const { slug, operationId } = prepared;
+  const up = prepared.up as UpstreamConn;
+  try {
+    const approval = await applyApproval(
+      s,
+      slug,
+      operationId,
+      prepared.readOnly,
+      input,
+      prepared.context,
+    );
+    if ("held" in approval) return approval.held;
+    const result = await s.executeFor(
+      up,
+      operationId,
+      input,
+      prepared.context as Record<string, unknown> | undefined,
+    );
+    // A send that passed (or, in shadow mode, would have needed) a
+    // new_recipient check: its recipients are known from now on.
+    if (!result.isError && approval.recipientKeys)
+      await recordRecipients(
+        s.ctx.userId,
+        slug,
+        approval.recipientKeys,
+        config.APPROVALS_MODE === "enforce" ? "sent" : "shadow",
+      );
+    return {
+      ...(result.isError ? { isError: true } : {}),
+      content: upstreamContent(result, prepared, up),
+    };
+  } catch (err) {
+    return upstreamFailure(up, slug, err);
+  }
 }

@@ -30,6 +30,12 @@ import {
   type UpstreamConn,
 } from "./upstream.js";
 
+/** The gateway:* configuration operations this credential may see. */
+function manageOperations(ctx: GatewayContext) {
+  if (ctx.canManage) return gatewayOpsCatalog;
+  return ctx.canManageGated ? gatedGatewayOpsCatalog : [];
+}
+
 export function createGatewayServer(
   allUpstreams: UpstreamConn[],
   ctx: GatewayContext,
@@ -82,11 +88,7 @@ export function createGatewayServer(
       batchResultOperation,
       explainApprovalOperation,
       listApprovalsOperation,
-      ...(ctx.canManage
-        ? gatewayOpsCatalog
-        : ctx.canManageGated
-          ? gatedGatewayOpsCatalog
-          : []),
+      ...manageOperations(ctx),
     ],
     /** Changes from this token are held for approval whatever the policies say. */
     manageGated: !ctx.canManage && ctx.canManageGated === true,

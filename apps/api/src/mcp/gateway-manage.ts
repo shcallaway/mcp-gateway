@@ -40,8 +40,44 @@ import {
   explainApprovalInputSchema,
   type ToolResult,
   jsonResult,
-  errorResult,type GatewayState,wrapUntrusted
+  errorResult,
+  type GatewayState,
+  wrapUntrusted,
 } from "./gateway-core.js";
+
+type ModeVerdict = ReturnType<typeof applyMode> | null;
+
+function modeEffect(verdict: ModeVerdict): string {
+  if (verdict?.action === "pass")
+    return `runs without approval (${verdict.via})`;
+  if (verdict?.action === "judge") return "sent to the judge model first";
+  return "mode does not apply: normal approval";
+}
+
+/** The explanation for a gateway change from a manage_gated token, or null when no special rule applies. */
+function explainManageGated(
+  operation: string,
+  mode: string,
+  operationId: string,
+  input: Record<string, unknown>,
+): ToolResult | null {
+  if (isAutoApprovedManageChange(operationId, input))
+    return jsonResult({
+      operation,
+      mode,
+      gated: false,
+      would_hold: false,
+      rule: MANAGE_AUTO_DECISION.rule,
+    });
+  if (isManageChange(operationId))
+    return jsonResult({
+      operation,
+      mode,
+      gated: true,
+      rule: "manage_gated: every gateway change from this token waits for approval",
+    });
+  return null;
+}
 
 /** gateway:explain_approval: the policy decision for a call, without running it. */
 export async function explainApproval(
@@ -68,30 +104,15 @@ export async function explainApproval(
   );
   if ("error" in prepared) return prepared.error;
   const mode = ctx.approvalGate ? await effectiveMode(ctx.userId) : "off";
-  if (
-    slug === "gateway" &&
-    manageGated &&
-    isManageChange(operationId) &&
-    !isAutoApprovedManageChange(operationId, input)
-  )
-    return jsonResult({
-      operation: parsed.data.operation_id,
+  if (slug === "gateway" && manageGated) {
+    const held = explainManageGated(
+      parsed.data.operation_id,
       mode,
-      gated: true,
-      rule: "manage_gated: every gateway change from this token waits for approval",
-    });
-  if (
-    slug === "gateway" &&
-    manageGated &&
-    isAutoApprovedManageChange(operationId, input)
-  )
-    return jsonResult({
-      operation: parsed.data.operation_id,
-      mode,
-      gated: false,
-      would_hold: false,
-      rule: MANAGE_AUTO_DECISION.rule,
-    });
+      operationId,
+      input,
+    );
+    if (held) return held;
+  }
   const policy = await getPolicy(ctx.userId, slug);
   const { decision, values, unknown } = await decideCall(
     {
@@ -130,12 +151,7 @@ export async function explainApproval(
             mode: active.mode,
             server: active.serverSlug || null,
             expires_at: active.expiresAt.toISOString(),
-            effect:
-              verdict?.action === "pass"
-                ? `runs without approval (${verdict.via})`
-                : verdict?.action === "judge"
-                  ? "sent to the judge model first"
-                  : "mode does not apply: normal approval",
+            effect: modeEffect(verdict),
           },
         }
       : {}),
@@ -236,12 +252,120 @@ export async function holdManageChange(
   return holdForDecision(ctx.userId, outcome, wrapUntrusted);
 }
 
+function forcedDecision(
+  gatedHold: ManageHold | undefined,
+  autoApproved: boolean,
+) {
+  if (gatedHold)
+    return { forced: gatedHold.decision, preview: gatedHold.preview };
+  return autoApproved ? { forced: MANAGE_AUTO_DECISION } : {};
+}
+
+type BatchItemArg = z.infer<typeof executeBatchInputSchema>["items"][number];
+
+/** Validate one batch item and describe how it is gated, or the rejection to return. */
+async function prepareBatchItem(
+  s: GatewayState,
+  item: BatchItemArg,
+  i: number,
+  pendingAdds: PendingAdds,
+): Promise<BatchItemInput | ToolResult> {
+  const { manageGated } = s;
+  const label = `item ${i + 1} (${item.operation_id})`;
+  const split = splitNamespacedId(item.operation_id);
+  if (!split)
+    return errorResult(
+      `Batch rejected, nothing created: ${label}: operation ID must be "<server>:<operation>".`,
+    );
+  if (
+    split.slug === "gateway" &&
+    BATCH_EXCLUDED_GATEWAY_OPS.has(split.operationId)
+  )
+    return errorResult(
+      `Batch rejected, nothing created: ${label} can't be part of a batch.`,
+    );
+  const prepared = await prepareCall(
+    s,
+    split.slug,
+    split.operationId,
+    item.input,
+    item.context
+      ? { [split.slug]: item.context as Record<string, unknown> }
+      : undefined,
+  );
+  if ("error" in prepared) {
+    const reason = prepared.error.content.map((c) => c.text).join(" ");
+    return errorResult(`Batch rejected, nothing created: ${label}: ${reason}`);
+  }
+  if (!prepared.known)
+    return errorResult(
+      `Batch rejected, nothing created: ${label}: unknown operation.`,
+    );
+  let gatedHold: ManageHold | undefined;
+  if (
+    manageGated &&
+    split.slug === "gateway" &&
+    isManageChange(split.operationId) &&
+    !isAutoApprovedManageChange(split.operationId, item.input)
+  ) {
+    const described = await describeManageChange(
+      s,
+      split.operationId,
+      item.input,
+      pendingAdds,
+    );
+    if ("error" in described) {
+      const reason = described.error.content.map((c) => c.text).join(" ");
+      return errorResult(
+        `Batch rejected, nothing created: ${label}: ${reason}`,
+      );
+    }
+    gatedHold = described;
+  }
+  if (
+    manageGated &&
+    split.slug === "gateway" &&
+    split.operationId === "add_server"
+  ) {
+    const added = item.input as {
+      slug: string;
+      name: string;
+      url: string;
+      authType?: string;
+      network?: UpstreamNetwork;
+      useTailnet?: boolean;
+    };
+    pendingAdds.set(added.slug, {
+      name: added.name,
+      url: added.url,
+      authType: added.authType ?? "bearer",
+      network: networkOfInput(added) ?? "public",
+    });
+  }
+  const autoApproved =
+    manageGated &&
+    split.slug === "gateway" &&
+    isAutoApprovedManageChange(split.operationId, item.input);
+  return {
+    ...forcedDecision(gatedHold, autoApproved),
+    slug: split.slug,
+    operationId: split.operationId,
+    readOnly: prepared.readOnly,
+    input: item.input,
+    context: prepared.context,
+    ...(item.note ? { note: item.note } : {}),
+    ...(split.slug !== "gateway"
+      ? { lookup: recipientLookupFor(s, split.slug, prepared.context) }
+      : {}),
+  };
+}
+
 /** gateway:execute_batch (approvals/batch.ts). */
 export async function executeBatch(
   s: GatewayState,
   rawInput: unknown,
 ): Promise<ToolResult> {
-  const { ctx, manageGated } = s;
+  const { ctx } = s;
   const parsed = executeBatchInputSchema.safeParse(rawInput ?? {});
   if (!parsed.success)
     return errorResult(
@@ -250,99 +374,9 @@ export async function executeBatch(
   const items: BatchItemInput[] = [];
   const pendingAdds: PendingAdds = new Map();
   for (const [i, item] of parsed.data.items.entries()) {
-    const label = `item ${i + 1} (${item.operation_id})`;
-    const split = splitNamespacedId(item.operation_id);
-    if (!split)
-      return errorResult(
-        `Batch rejected, nothing created: ${label}: operation ID must be "<server>:<operation>".`,
-      );
-    if (
-      split.slug === "gateway" &&
-      BATCH_EXCLUDED_GATEWAY_OPS.has(split.operationId)
-    )
-      return errorResult(
-        `Batch rejected, nothing created: ${label} can't be part of a batch.`,
-      );
-    const prepared = await prepareCall(
-      s,
-      split.slug,
-      split.operationId,
-      item.input,
-      item.context
-        ? { [split.slug]: item.context as Record<string, unknown> }
-        : undefined,
-    );
-    if ("error" in prepared) {
-      const reason = prepared.error.content.map((c) => c.text).join(" ");
-      return errorResult(
-        `Batch rejected, nothing created: ${label}: ${reason}`,
-      );
-    }
-    if (!prepared.known)
-      return errorResult(
-        `Batch rejected, nothing created: ${label}: unknown operation.`,
-      );
-    let gatedHold: ManageHold | undefined;
-    if (
-      manageGated &&
-      split.slug === "gateway" &&
-      isManageChange(split.operationId) &&
-      !isAutoApprovedManageChange(split.operationId, item.input)
-    ) {
-      const described = await describeManageChange(
-        s,
-        split.operationId,
-        item.input,
-        pendingAdds,
-      );
-      if ("error" in described) {
-        const reason = described.error.content.map((c) => c.text).join(" ");
-        return errorResult(
-          `Batch rejected, nothing created: ${label}: ${reason}`,
-        );
-      }
-      gatedHold = described;
-    }
-    if (
-      manageGated &&
-      split.slug === "gateway" &&
-      split.operationId === "add_server"
-    ) {
-      const added = item.input as {
-        slug: string;
-        name: string;
-        url: string;
-        authType?: string;
-        network?: UpstreamNetwork;
-        useTailnet?: boolean;
-      };
-      pendingAdds.set(added.slug, {
-        name: added.name,
-        url: added.url,
-        authType: added.authType ?? "bearer",
-        network: networkOfInput(added) ?? "public",
-      });
-    }
-    const autoApproved =
-      manageGated &&
-      split.slug === "gateway" &&
-      isAutoApprovedManageChange(split.operationId, item.input);
-    items.push({
-      ...(gatedHold
-        ? { forced: gatedHold.decision, preview: gatedHold.preview }
-        : autoApproved
-          ? { forced: MANAGE_AUTO_DECISION }
-          : {}),
-      slug: split.slug,
-      operationId: split.operationId,
-      readOnly: prepared.readOnly,
-      input: item.input,
-      context: prepared.context,
-      ...(item.note ? { note: item.note } : {}),
-      ...(split.slug !== "gateway"
-        ? { lookup: recipientLookupFor(s, split.slug, prepared.context) }
-        : {}),
-    });
+    const prepared = await prepareBatchItem(s, item, i, pendingAdds);
+    if ("content" in prepared) return prepared;
+    items.push(prepared);
   }
   if (items.some((item) => item.forced?.gated)) {
     const refusal = await manageUnavailable(s);
