@@ -5,10 +5,9 @@ import {
   Code,
   Facts,
   ActionMessage,
+  Field,
   Inline,
-  Label,
   LoadingState,
-  Stack,
   TextLink,
 } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
@@ -65,7 +64,7 @@ export function OAuthConsent() {
     enabled: Boolean(oauthQuery) && Boolean(session),
     retry: false,
   });
-  if (isPending) return <LoadingState className="min-h-dvh" />;
+  if (isPending) return <LoadingState />;
 
   if (!session) {
     return (
@@ -111,7 +110,6 @@ export function OAuthConsent() {
         }
       >
         <Button
-          className="w-full"
           loading={clientFetching}
           onClick={() => void retryClient()}
         >
@@ -196,12 +194,11 @@ function ConsentForm({
         </>
       }
     >
-      <p className="mb-4 text-sm text-muted-foreground">
+      <p>
         It can search and execute operations on your connected servers within
         the policy below. It can&apos;t add, remove or reconfigure servers.
       </p>
       <Facts
-        className="mb-5"
         items={[
           ...(client.redirectHosts.length
             ? [
@@ -213,63 +210,48 @@ function ConsentForm({
             : []),
           {
             label: "Client ID",
-            value: <Code className="break-all">{client.clientId}</Code>,
+            value: <Code>{client.clientId}</Code>,
           },
         ]}
       />
-      <Stack gap="sm" className="mb-5">
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id="oauth-read-only"
-            checked={readOnly}
-            onCheckedChange={(value) => {
-              setReadOnly(value === true);
-            }}
-          />
-          <Label htmlFor="oauth-read-only" className="font-normal">
-            Read-only: block operations unless the upstream explicitly marks
-            them read-only
-          </Label>
-        </div>
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id="oauth-limit-servers"
-            checked={selectedSlugs !== null}
-            onCheckedChange={(value) => {
-              setSelectedSlugs(
-                value === true ? client.upstreams.map((up) => up.slug) : null,
-              );
-            }}
-          />
-          <Label htmlFor="oauth-limit-servers" className="font-normal">
-            Limit this client to selected servers
-          </Label>
-        </div>
-        {selectedSlugs !== null &&
-          client.upstreams.map((upstream) => (
-            <div className="ml-6 flex items-start gap-2" key={upstream.slug}>
-              <Checkbox
-                id={`oauth-server-${upstream.slug}`}
-                checked={selectedSlugs.includes(upstream.slug)}
-                onCheckedChange={(value) => {
-                  setSelectedSlugs((current) => {
-                    const list = current ?? [];
-                    return value === true
-                      ? [...new Set([...list, upstream.slug])]
-                      : list.filter((slug) => slug !== upstream.slug);
-                  });
-                }}
-              />
-              <Label
-                htmlFor={`oauth-server-${upstream.slug}`}
-                className="font-normal"
-              >
-                {upstream.name} ({upstream.slug})
-              </Label>
-            </div>
-          ))}
-      </Stack>
-      <Inline className="[&>*]:flex-1">
+      <Field
+        label="Read-only"
+        hint="Block operations unless the upstream explicitly marks them read-only."
+      >
+        <Checkbox
+          checked={readOnly}
+          onCheckedChange={(value) => {
+            setReadOnly(value === true);
+          }}
+        />
+      </Field>
+      <Field label="Limit to servers">
+        <Checkbox
+          checked={selectedSlugs !== null}
+          onCheckedChange={(value) => {
+            setSelectedSlugs(
+              value === true ? client.upstreams.map((u) => u.slug) : null,
+            );
+          }}
+        />
+      </Field>
+      {selectedSlugs !== null &&
+        client.upstreams.map((upstream) => (
+          <Field label={upstream.name} key={upstream.slug}>
+            <Checkbox
+              checked={selectedSlugs.includes(upstream.slug)}
+              onCheckedChange={(value) => {
+                setSelectedSlugs((current) => {
+                  const list = current ?? [];
+                  return value === true
+                    ? [...new Set([...list, upstream.slug])]
+                    : list.filter((slug) => slug !== upstream.slug);
+                });
+              }}
+            />
+          </Field>
+        ))}
+      <Inline>
         <Button
           variant="outline"
           onClick={() => void decide(false)}
@@ -286,7 +268,7 @@ function ConsentForm({
           {busy === "approve" ? "Authorizing…" : "Authorize"}
         </Button>
       </Inline>
-      <ActionMessage tone="error" className="mt-3">
+      <ActionMessage tone="error">
         {error}
       </ActionMessage>
     </AuthScreen>

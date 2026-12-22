@@ -1,7 +1,10 @@
 import {
+  Inline,
   Alert,
   AlertDescription,
   SettingsPage,
+  StatusBadge,
+  type Status,
   Badge,
   Button,
   Code,
@@ -22,19 +25,12 @@ import { APPROVALS_URL, apiTyped } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
 import { isNonEmpty } from "../lib/strings";
 
-const STATUS_LABEL: Record<TailnetView["status"], string> = {
-  disabled: "Disabled",
-  starting: "Starting…",
-  connected: "Connected",
-  error: "Error",
-};
-
-const STATUS_TONE = {
-  disabled: "neutral",
-  starting: "warning",
-  connected: "success",
-  error: "danger",
-} as const satisfies Record<TailnetView["status"], string>;
+const STATUS_OF = {
+  disabled: "off",
+  starting: "pending",
+  connected: "ok",
+  error: "failing",
+} as const satisfies Record<TailnetView["status"], Status>;
 
 function ipsSuffix(ips: readonly string[] | undefined): string {
   return ips !== undefined && ips.length > 0 ? ` (${ips.join(", ")})` : "";
@@ -97,18 +93,7 @@ export function Settings() {
               items={[
                 {
                   label: "Organization tailnet",
-                  value: (
-                    <Badge
-                      tone={STATUS_TONE[tailnet.status]}
-                      title={
-                        tailnet.status === "error"
-                          ? (tailnet.error ?? undefined)
-                          : undefined
-                      }
-                    >
-                      {STATUS_LABEL[tailnet.status]}
-                    </Badge>
-                  ),
+                  value: <StatusBadge status={STATUS_OF[tailnet.status]} />,
                 },
                 ...(tailnet.status === "connected" &&
                 isNonEmpty(tailnet.dnsName)
@@ -116,22 +101,20 @@ export function Settings() {
                       {
                         label: "Device",
                         value: (
-                          <span className="break-all">
+                          <>
                             <Code>{tailnet.dnsName}</Code>
                             {ipsSuffix(tailnet.ips)}
-                          </span>
+                          </>
                         ),
                       },
                     ]
                   : []),
                 {
                   label: "Personal tailnet",
-                  value: (
-                    <Badge tone={STATUS_TONE[tailnet.networks.personal.status]}>
-                      {tailnet.networks.personal.configured
-                        ? STATUS_LABEL[tailnet.networks.personal.status]
-                        : "Not configured"}
-                    </Badge>
+                  value: tailnet.networks.personal.configured ? (
+                    <StatusBadge status={STATUS_OF[tailnet.networks.personal.status]} />
+                  ) : (
+                    <Badge>Not configured</Badge>
                   ),
                 },
               ]}
@@ -151,7 +134,6 @@ export function Settings() {
               )}
 
             <form
-              className="max-w-md"
               onSubmit={(e) => {
                 e.preventDefault();
                 const body: { authKey?: string; hostname?: string } = {};
@@ -191,7 +173,7 @@ export function Settings() {
                   />
                 </Field>
                 <ActionMessage tone="error">{error}</ActionMessage>
-                <div className="flex flex-wrap gap-2">
+                <Inline>
                   <Button
                     type="submit"
                     loading={save.isPending}
@@ -216,7 +198,7 @@ export function Settings() {
                       ? "Disable Organization tailnet"
                       : "Enable Organization tailnet"}
                   </Button>
-                </div>
+                </Inline>
               </Stack>
             </form>
           </Stack>
@@ -226,20 +208,18 @@ export function Settings() {
         title="Tool approvals"
         description="Manage server policies, gated calls and passkeys."
       >
-        <div className="flex flex-wrap gap-2">
+        <Inline>
           {isNonEmpty(APPROVALS_URL) ? (
             <Button asChild variant="outline">
               <a href={APPROVALS_URL}>Open approvals</a>
             </Button>
           ) : (
-            <span className="self-center text-sm text-muted-foreground">
-              Approvals UI not configured
-            </span>
+            <p>Approvals UI not configured</p>
           )}
-          <Button asChild variant="ghost">
+          <Button asChild variant="outline">
             <Link to="/approver-clients">Approver clients</Link>
           </Button>
-        </div>
+        </Inline>
       </SettingsSection>
     </SettingsPage>
   );

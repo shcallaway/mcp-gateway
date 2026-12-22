@@ -78,7 +78,6 @@ export function Login() {
           loading={redirecting}
           disabled={redirecting}
           onClick={() => void oidcSignIn()}
-          className="w-full"
         >
           {redirecting ? "Redirecting…" : oidcLabel}
         </Button>
@@ -88,7 +87,7 @@ export function Login() {
           Dashboard sign-in is not configured.
         </ActionMessage>
       )}
-      <ActionMessage tone="error" className="mt-3">
+      <ActionMessage tone="error">
         {error}
       </ActionMessage>
     </AuthScreen>
