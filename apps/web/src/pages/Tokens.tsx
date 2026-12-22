@@ -6,6 +6,7 @@ import {
   Code,
   CodeBlock,
   ConfirmDialog,
+  FormActions,
   Dialog,
   EmptyState,
   Field,
@@ -289,14 +290,12 @@ function CreateTokenFlow({
       onOpenChange={onOpenChange}
       title="Create token"
       footer={
-        <Button
-          type="submit"
+        <FormActions
           form="create-token"
-          loading={create.isPending}
-          disabled={name.length === 0}
-        >
-          {create.isPending ? "Creating…" : "Create token"}
-        </Button>
+          submitLabel={create.isPending ? "Creating…" : "Create token"}
+          submitting={create.isPending}
+          submitDisabled={name.length === 0}
+        />
       }
     >
       <form
@@ -456,9 +455,11 @@ function EditTokenFlow({
       }}
       title={`Edit "${token?.name ?? ""}"`}
       footer={
-        <Button type="submit" form="edit-token" loading={updateIps.isPending}>
-          Save
-        </Button>
+        <FormActions
+          form="edit-token"
+          submitLabel="Save"
+          submitting={updateIps.isPending}
+        />
       }
     >
       <form

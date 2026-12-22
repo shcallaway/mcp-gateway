@@ -7,6 +7,7 @@ import {
   type Status,
   Badge,
   Button,
+  FormActions,
   Code,
   Facts,
   Field,
@@ -175,32 +176,42 @@ export function Settings() {
                   />
                 </Field>
                 <ActionMessage tone="error">{error}</ActionMessage>
-                <Inline>
-                  <Button
-                    type="submit"
-                    loading={save.isPending}
-                    disabled={
-                      !authKey &&
-                      (hostname === null || hostname === tailnet.hostname)
-                    }
-                  >
-                    {save.isPending ? "Saving…" : "Save"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    loading={save.isPending}
-                    disabled={!tailnet.enabled && !tailnet.authKeySet}
-                    onClick={() => {
-                      setError(null);
-                      save.mutate({ enabled: !tailnet.enabled });
-                    }}
-                  >
-                    {tailnet.enabled
-                      ? "Disable Organization tailnet"
-                      : "Enable Organization tailnet"}
-                  </Button>
-                </Inline>
+                <FormActions
+                  submitLabel={save.isPending ? "Saving…" : "Save"}
+                  submitting={save.isPending}
+                  submitDisabled={
+                    !authKey &&
+                    (hostname === null || hostname === tailnet.hostname)
+                  }
+                  menuLabel="the Organization tailnet"
+                  {...(!tailnet.enabled && !tailnet.authKeySet
+                    ? {}
+                    : {
+                        menu: [
+                          tailnet.enabled
+                            ? {
+                                label: "Disable Organization tailnet",
+                                onSelect: () => {
+                                  setError(null);
+                                  save.mutate({ enabled: false });
+                                },
+                                confirm: {
+                                  title: "Disable the Organization tailnet?",
+                                  description:
+                                    "Servers on that network stop connecting until you enable it again.",
+                                  confirmLabel: "Disable",
+                                },
+                              }
+                            : {
+                                label: "Enable Organization tailnet",
+                                onSelect: () => {
+                                  setError(null);
+                                  save.mutate({ enabled: true });
+                                },
+                              },
+                        ],
+                      })}
+                />
               </Stack>
             </form>
           </Stack>
