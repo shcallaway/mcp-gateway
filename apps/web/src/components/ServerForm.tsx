@@ -2,7 +2,6 @@
 import {
   ChoiceGroup,
   Checkbox,
-  Code,
   DetailSheet,
   Field,
   ActionMessage,
@@ -125,15 +124,16 @@ function AuthFields({
 }) {
   if (form.authType === "bearer") {
     return (
-      <Field label="Bearer token">
+      <Field
+        label="Bearer token"
+        {...(upstream
+          ? { hint: "Leave blank to keep the current token." }
+          : {})}
+      >
         <Input
           type="password"
           required={!upstream}
-          placeholder={
-            upstream
-              ? "leave blank to keep current token"
-              : "the server's MCP_AUTH_TOKEN"
-          }
+          placeholder="the server's MCP_AUTH_TOKEN"
           value={form.authToken}
           onChange={set("authToken")}
         />
@@ -145,13 +145,9 @@ function AuthFields({
       <>
         <Field
           label="OAuth client ID (optional)"
-          hint="After saving, click Connect on the server to authorize."
+          hint="Leave blank to auto-register with the server. After saving, click Connect on the server to authorize."
         >
-          <Input
-            placeholder="leave blank to auto-register with the server"
-            value={form.oauthClientId}
-            onChange={set("oauthClientId")}
-          />
+          <Input value={form.oauthClientId} onChange={set("oauthClientId")} />
         </Field>
         {form.oauthClientId && (
           <Field label="OAuth client secret (optional)">
@@ -265,12 +261,7 @@ export function ServerForm({
           </Field>
           <Field
             label="Slug"
-            hint={
-              <>
-                Prefixes every operation ID, e.g. <Code>spotify:playMusic</Code>
-                . Lowercase letters, digits, dashes.
-              </>
-            }
+            hint="Prefixes every operation ID, for example spotify:playMusic. Lowercase letters, digits, dashes."
           >
             <Input
               required
@@ -281,15 +272,11 @@ export function ServerForm({
           </Field>
           <Field
             label="Description (optional)"
-            hint={
-              <>
-                Tells agents what this server does — shown in the{" "}
-                <Code>search</Code> tool's server list.
-              </>
-            }
+            hint="Tells agents what this server does. Shown in the search tool's server list."
           >
-            <Input
+            <Textarea
               maxLength={200}
+              rows={4}
               placeholder="Music playback and playlist management"
               value={form.description}
               onChange={set("description")}
@@ -297,13 +284,7 @@ export function ServerForm({
           </Field>
           <Field
             label="Usage notes (optional)"
-            hint={
-              <>
-                How to use this server well — shown to agents in{" "}
-                <Code>search</Code> results and on failed calls. Agents can
-                update it via <Code>gateway:set_notes</Code>.
-              </>
-            }
+            hint="How to use this server well. Shown to agents in search results and on failed calls. Agents can update it with gateway:set_notes."
           >
             <Textarea
               maxLength={4000}

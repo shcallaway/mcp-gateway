@@ -213,15 +213,11 @@ export function Settings() {
               <Stack>
                 <Field
                   label="Auth key"
-                  hint="Generate a reusable + ephemeral key in the Tailscale admin console. Stored encrypted; never shown again."
+                  hint={`${tailnet.authKeySet ? "A key is stored; leave blank to keep it. " : ""}Generate a reusable + ephemeral key in the Tailscale admin console. Stored encrypted; never shown again.`}
                 >
                   <Input
                     type="password"
-                    placeholder={
-                      tailnet.authKeySet
-                        ? "a key is stored — leave blank to keep it"
-                        : "tskey-auth-…"
-                    }
+                    placeholder="tskey-auth-…"
                     value={authKey}
                     onChange={(e) => {
                       setAuthKey(e.target.value);
