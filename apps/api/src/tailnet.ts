@@ -33,6 +33,7 @@ import type {
   TailnetView,
 } from "shared";
 
+import { ignoreError, sleep } from "./async-utils.js";
 import { config } from "./config.js";
 import { open, seal } from "./crypto.js";
 import { db } from "./db/client.js";
@@ -198,7 +199,7 @@ async function upWithRetry(authKey: string, hostname: string) {
       `--hostname=${hostname}`,
     ]);
     for (let attempt = 1; !last.ok && attempt <= 4; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+      await sleep(500 * attempt);
       last = await run([
         "tailscale",
         `--socket=${SOCKET}`,
@@ -209,8 +210,8 @@ async function upWithRetry(authKey: string, hostname: string) {
     }
     return last;
   } finally {
-    await unlink(authKeyPath).catch(() => {});
-    await rmdir(directory).catch(() => {});
+    await unlink(authKeyPath).catch(ignoreError);
+    await rmdir(directory).catch(ignoreError);
   }
 }
 
@@ -236,9 +237,9 @@ async function stop(): Promise<void> {
   const child = daemon;
   daemon = null;
   if (child) {
-    await run(["tailscale", `--socket=${SOCKET}`, "down"]).catch(() => {});
+    await run(["tailscale", `--socket=${SOCKET}`, "down"]).catch(ignoreError);
     child.kill();
-    await child.exited.catch(() => {});
+    await child.exited.catch(ignoreError);
   }
   dnsResolver.clear();
   state = { phase: "disabled" };

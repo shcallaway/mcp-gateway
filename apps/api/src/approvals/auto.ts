@@ -122,13 +122,14 @@ export async function checkBreakers(
   return null;
 }
 
+const escalate = (reason: string, model: string | null = null) =>
+  ({ approve: false, reason, model }) as const;
+
 export async function autoJudge(
   call: GateInput,
   decision: GateDecision,
   scope: JudgeScope = credentialScope(call),
 ): Promise<AutoOutcome> {
-  const escalate = (reason: string, model: string | null = null) =>
-    ({ approve: false, reason, model }) as const;
   if (!config.APPROVAL_JUDGE_API_KEY)
     return escalate("no judge key configured");
 
@@ -206,7 +207,7 @@ async function pool<T, R>(
   limit: number,
   fn: (item: T) => Promise<R>,
 ): Promise<R[]> {
-  const out = new Array<R>(items.length);
+  const out: R[] = [];
   let next = 0;
   const worker = async () => {
     for (;;) {

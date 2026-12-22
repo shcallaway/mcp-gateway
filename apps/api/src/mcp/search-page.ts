@@ -43,7 +43,7 @@ export function searchPage(
         Buffer.from(args.cursor, "base64url").toString(),
       );
       if (cursor.signature !== signature || typeof cursor.after !== "string")
-        throw new Error();
+        throw new Error("stale cursor");
       after = cursor.after;
     } catch {
       throw new Error(
@@ -73,7 +73,7 @@ export function searchPage(
   let last = after;
   for (const op of remaining) {
     if (page.length >= (args.limit ?? 25)) break;
-    const { input_schema, ...compact } = op;
+    const { input_schema: _inputSchema, ...compact } = op;
     const include =
       args.includeInputSchema === true ||
       sorted.length === 1 ||

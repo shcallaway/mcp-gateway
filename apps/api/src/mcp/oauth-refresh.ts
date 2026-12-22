@@ -25,6 +25,7 @@ import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { eq } from "drizzle-orm";
 
+import { ignoreError } from "../async-utils.js";
 import { open, seal } from "../crypto.js";
 import { db, pool } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
@@ -37,24 +38,22 @@ async function withRefreshLock<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   const previous = inProcess.get(upstreamId) ?? Promise.resolve();
-  const run = previous
-    .catch(() => {})
-    .then(async () => {
-      const client = await pool.connect();
-      const key = `oauth-refresh:${upstreamId}`;
+  const run = previous.catch(ignoreError).then(async () => {
+    const client = await pool.connect();
+    const key = `oauth-refresh:${upstreamId}`;
+    try {
+      await client.query("select pg_advisory_lock(hashtext($1))", [key]);
       try {
-        await client.query("select pg_advisory_lock(hashtext($1))", [key]);
-        try {
-          return await fn();
-        } finally {
-          await client
-            .query("select pg_advisory_unlock(hashtext($1))", [key])
-            .catch(() => {});
-        }
+        return await fn();
       } finally {
-        client.release();
+        await client
+          .query("select pg_advisory_unlock(hashtext($1))", [key])
+          .catch(ignoreError);
       }
-    });
+    } finally {
+      client.release();
+    }
+  });
   inProcess.set(upstreamId, run);
   try {
     return await run;

@@ -101,7 +101,7 @@ export function previewUrl(raw: string): string {
   try {
     const url = new URL(raw);
     if (url.password) url.password = "masked";
-    for (const [key, value] of [...url.searchParams.entries()]) {
+    for (const [key, value] of Array.from(url.searchParams.entries())) {
       if (SECRET_KEY.test(key) || looksSecret(value))
         url.searchParams.set(key, "masked");
     }

@@ -52,6 +52,7 @@ import {
   type AutoApproveWindowV1,
 } from "shared";
 
+import { ignoreError } from "../async-utils.js";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import {
@@ -527,7 +528,7 @@ async function announceEnd(
       via: "gateway",
     },
     null,
-  ).catch(() => {});
+  ).catch(ignoreError);
   // Lazy: notifier.ts imports store.ts, which imports this module.
   if (reason === "expired") {
     const { notifyWindowEnded } = await import("./notifier.js");
@@ -587,11 +588,12 @@ export async function sweepExpiredWindows(): Promise<void> {
     );
 }
 
+const sweepWindowsTick = () =>
+  sweepExpiredWindows().catch((err) =>
+    console.error("[approvals] window sweep failed", describeError(err)),
+  );
+
 export function startAutoApproveSweeper(): void {
-  const tick = () =>
-    sweepExpiredWindows().catch((err) =>
-      console.error("[approvals] window sweep failed", describeError(err)),
-    );
-  setTimeout(tick, 10_000);
-  setInterval(tick, 30_000).unref?.();
+  setTimeout(sweepWindowsTick, 10_000);
+  setInterval(sweepWindowsTick, 30_000).unref?.();
 }

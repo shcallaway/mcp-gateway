@@ -13,6 +13,8 @@
 
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
+import { sleep } from "../async-utils.js";
+
 /** Concurrent background catalog fetches (the health sweep already used 4). */
 export const CATALOG_DIAL_CONCURRENCY = 4;
 
@@ -52,7 +54,9 @@ export class Semaphore {
 
   async run<T>(fn: () => Promise<T>): Promise<T> {
     if (this.active >= this.max) {
-      await new Promise<void>((resolve) => this.waiting.push(resolve));
+      await new Promise<void>((resolve) => {
+        this.waiting.push(resolve);
+      });
     } else {
       this.active += 1;
     }
@@ -97,7 +101,7 @@ export class DialThrottle {
 
   async wait(): Promise<void> {
     const ms = this.remainingMs();
-    if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+    if (ms > 0) await sleep(ms);
   }
 }
 

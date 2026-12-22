@@ -320,8 +320,12 @@ export const webpushNotifier: ApprovalNotifier = {
     return false;
   },
   // iOS needs every push to be visible, so decisions send nothing (see header).
-  async decided() {},
-  async expired() {},
+  async decided() {
+    // Nothing to send: see the header.
+  },
+  async expired() {
+    // Nothing to send: see the header.
+  },
   async windowEnded(event) {
     const o = await sendPush(event.userId, windowEndedMessage(event));
     console.log(

@@ -6,6 +6,7 @@
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
 
+import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
 import {
   type BatchItemView,
@@ -202,8 +203,6 @@ async function finalBatchResult(
       batch.status === "failed",
   );
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Hold once for the whole batch; inline results when it finishes in time. */
 export async function holdBatch(

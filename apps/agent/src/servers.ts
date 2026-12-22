@@ -30,17 +30,16 @@ class ServerHandle {
       stderr: "inherit",
     });
     const client = new Client({ name: "mcp-gateway-agent", version: "1.0.0" });
-    transport.onclose = () => {
-      // Process died (or was never approved) — respawn on the next call.
-      if (this.client === client) this.client = null;
-    };
     await client.connect(transport);
     this.client = client;
     return client;
   }
 
   private ensureClient(): Promise<Client> {
-    if (this.client) return Promise.resolve(this.client);
+    // The SDK clears `transport` when the process dies (or was never
+    // approved); respawn on the next call.
+    if (this.client?.transport) return Promise.resolve(this.client);
+    this.client = null;
     if (!this.connecting) {
       this.connecting = this.connect().finally(() => {
         this.connecting = null;
@@ -65,7 +64,9 @@ class ServerHandle {
   }
 
   async close(): Promise<void> {
-    await this.client?.close().catch(() => {});
+    await this.client?.close().catch(() => {
+      // Best-effort: the process may already be gone.
+    });
     this.client = null;
   }
 }

@@ -58,6 +58,12 @@ export function baseRule(rule: string): string {
   return dash >= 0 ? rule.slice(0, dash) : rule;
 }
 
+const median = (xs: number[]) => {
+  if (xs.length === 0) return null;
+  const sorted = xs.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? null;
+};
+
 export async function listApprovals(userId: string, input: unknown) {
   const args = listApprovalsInputSchema.parse(input ?? {});
   await expireStale();
@@ -122,11 +128,6 @@ export async function listApprovals(userId: string, input: unknown) {
         Math.round((r.decidedAt.getTime() - r.createdAt.getTime()) / 1000),
       );
   }
-  const median = (xs: number[]) => {
-    if (xs.length === 0) return null;
-    const sorted = [...xs].toSorted((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)] ?? null;
-  };
   return {
     since: since.toISOString(),
     total: rows.length,

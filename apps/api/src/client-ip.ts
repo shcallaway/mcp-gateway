@@ -46,13 +46,16 @@ export function withTrustedClientIp(req: Request): Request {
   // Built from parts: Bun's `new Request(req, { headers })` can keep the
   // original headers instead of the replacement set.
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
-  return new Request(req.url, {
+  const init: RequestInit & { duplex?: "half" } = {
     method: req.method,
     headers,
-    body: hasBody ? req.body : undefined,
     redirect: req.redirect,
     signal: req.signal,
+  };
+  if (hasBody) {
+    init.body = req.body;
     // Required by fetch when streaming a request body.
-    ...(hasBody ? { duplex: "half" } : {}),
-  } as RequestInit);
+    init.duplex = "half";
+  }
+  return new Request(req.url, init);
 }

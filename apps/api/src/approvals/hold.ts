@@ -6,6 +6,7 @@
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
 
+import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
 import { runApproved } from "./execute.js";
 import { notifyRequest } from "./methods.js";
@@ -121,8 +122,6 @@ function pendingResult(row: RequestRow): McpToolResult {
     }),
   );
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Notify, then hold the call until decided/executed or the hold elapses. */
 export async function holdForDecision(

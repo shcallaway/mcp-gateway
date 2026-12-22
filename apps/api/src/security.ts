@@ -278,13 +278,14 @@ export async function pruneAudit(now = new Date()): Promise<void> {
   await db.delete(auditEvents).where(and(lt(auditEvents.createdAt, cutoff)));
 }
 
+const pruneAuditTick = () =>
+  pruneAudit().catch((err) =>
+    console.error("[audit] prune failed", describeError(err)),
+  );
+
 export function startAuditPruner(): void {
-  const run = () =>
-    pruneAudit().catch((err) =>
-      console.error("[audit] prune failed", describeError(err)),
-    );
-  setTimeout(run, 60_000).unref?.();
-  setInterval(run, 6 * 60 * 60_000).unref?.();
+  setTimeout(pruneAuditTick, 60_000).unref?.();
+  setInterval(pruneAuditTick, 6 * 60 * 60_000).unref?.();
 }
 
 /**

@@ -137,6 +137,7 @@ import {
   TEST_MESSAGE,
   vapidPublicKey,
 } from "../approvals/webpush.js";
+import { ignoreError } from "../async-utils.js";
 import { auth } from "../auth.js";
 import { config } from "../config.js";
 import { describeError } from "../log.js";
@@ -350,7 +351,7 @@ function auditSession(
       ip: requestIp(c.req.raw.headers),
       userAgent: c.req.header("user-agent") ?? null,
     },
-  ).catch(() => {});
+  ).catch(ignoreError);
 }
 
 async function verifyOrFalse(

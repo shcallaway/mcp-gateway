@@ -21,6 +21,7 @@ import {
   parseModeTtl,
 } from "shared";
 
+import { ignoreError } from "../async-utils.js";
 import { db } from "../db/client.js";
 import { approvalModes, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
@@ -108,7 +109,7 @@ const resolveCache = new Map<string, { at: number; rows: ActiveMode[] }>();
 export function forgetModes(userId: string, credentialId?: string): void {
   if (credentialId) resolveCache.delete(`${userId}:${credentialId}`);
   else
-    for (const key of [...resolveCache.keys()])
+    for (const key of Array.from(resolveCache.keys()))
       if (key.startsWith(`${userId}:`)) resolveCache.delete(key);
 }
 
@@ -406,7 +407,7 @@ export async function endModes(p: {
         via: "gateway",
       },
       null,
-    ).catch(() => {});
+    ).catch(ignoreError);
     void announceEnd(row, p.reason).catch((err) =>
       console.error("[approvals] mode end alert failed", describeError(err)),
     );
@@ -477,11 +478,12 @@ export async function sweepExpiredModes(): Promise<void> {
   }
 }
 
+const sweepModesTick = () =>
+  sweepExpiredModes().catch((err) =>
+    console.error("[approvals] mode sweep failed", describeError(err)),
+  );
+
 export function startModeSweeper(): void {
-  const tick = () =>
-    sweepExpiredModes().catch((err) =>
-      console.error("[approvals] mode sweep failed", describeError(err)),
-    );
-  setTimeout(tick, 10_000);
-  setInterval(tick, 30_000).unref?.();
+  setTimeout(sweepModesTick, 10_000);
+  setInterval(sweepModesTick, 30_000).unref?.();
 }

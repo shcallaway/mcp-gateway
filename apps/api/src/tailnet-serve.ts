@@ -18,6 +18,7 @@ import { join } from "node:path";
 import type { Subprocess } from "bun";
 import type { TailnetNetworkState } from "shared";
 
+import { ignoreError } from "./async-utils.js";
 import { config } from "./config.js";
 import { hostSuffixesFor, normalizeSuffixes } from "./network-hosts.js";
 import {
@@ -229,8 +230,8 @@ async function up(cfg: TailnetServeConfig) {
     }
     return last;
   } finally {
-    await unlink(keyPath).catch(() => {});
-    await rmdir(dir).catch(() => {});
+    await unlink(keyPath).catch(ignoreError);
+    await rmdir(dir).catch(ignoreError);
   }
 }
 
@@ -258,7 +259,9 @@ async function refreshSelf(cfg: TailnetServeConfig): Promise<void> {
 async function runOnce(cfg: TailnetServeConfig, port: number): Promise<string> {
   phase = "starting";
   servedOrigin = null;
-  await mkdir(cfg.stateDir, { recursive: true, mode: 0o700 }).catch(() => {});
+  await mkdir(cfg.stateDir, { recursive: true, mode: 0o700 }).catch(
+    ignoreError,
+  );
   const child: Subprocess = Bun.spawn(serveDaemonArgs(cfg), {
     env: serveDaemonEnv(process.env),
     stdout: "pipe",
@@ -306,7 +309,7 @@ async function runOnce(cfg: TailnetServeConfig, port: number): Promise<string> {
     dnsResolver.clear();
     if (child.exitCode === null && child.signalCode === null) {
       child.kill();
-      await child.exited.catch(() => {});
+      await child.exited.catch(ignoreError);
     }
   }
 }

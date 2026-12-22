@@ -19,6 +19,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { MAX_BATCH_ITEMS } from "shared";
 
+import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
@@ -1104,7 +1105,6 @@ export async function denyBatch(
 // ---- running ----------------------------------------------------------------------
 
 const active = new Set<string>();
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** How long to wait on an item another process is running before giving up. */
 const EXECUTING_WAIT_MS = 3 * 60_000;
 const INTERRUPTED =

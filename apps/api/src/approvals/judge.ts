@@ -328,13 +328,19 @@ export async function decisionHistory(
     knownUnits,
     history: [...picked]
       .toSorted((x, y) => x - y)
-      .map((i) => ({
-        decision: entries[i]!.denied
-          ? ("denied" as const)
-          : ("approved" as const),
-        when: entries[i]!.at.toISOString().slice(0, 10),
-        args: cutArgs(entries[i]!.args, 400),
-      })),
+      .flatMap((i) => {
+        const entry = entries[i];
+        if (!entry) return [];
+        return [
+          {
+            decision: entry.denied
+              ? ("denied" as const)
+              : ("approved" as const),
+            when: entry.at.toISOString().slice(0, 10),
+            args: cutArgs(entry.args, 400),
+          },
+        ];
+      }),
   };
 }
 

@@ -26,7 +26,7 @@ const NESTED_QUANTIFIER = /\((?:[^()\\]|\\.)*[+*}|](?:[^()\\]|\\.)*\)\s*[+*{]/;
 export function isSafeMatchPattern(pattern: string): boolean {
   if (pattern.length > 500) return false;
   try {
-    new RegExp(pattern);
+    RegExp(pattern);
   } catch {
     return false;
   }

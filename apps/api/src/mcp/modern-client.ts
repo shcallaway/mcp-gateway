@@ -33,6 +33,7 @@ import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamable
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 
+import { ignoreError } from "../async-utils.js";
 import { VERSION } from "../version.js";
 
 /** First revision of the modern era; revision ids are ISO dates, so they sort as strings. */
@@ -145,7 +146,7 @@ export async function openModernSession(opts: {
   try {
     await translated(() => client.connect(transport));
   } catch (err) {
-    await client.close().catch(() => {});
+    await client.close().catch(ignoreError);
     throw err;
   }
   return {

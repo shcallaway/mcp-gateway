@@ -26,6 +26,7 @@ import {
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
 
+import { ignoreError, sleep } from "../async-utils.js";
 import { fetchForNetwork } from "../network-dial.js";
 import { observeCall } from "../telemetry.js";
 import { VERSION } from "../version.js";
@@ -147,9 +148,7 @@ async function withClient<T>(
         `[upstream] ${up.slug} answered 429 while connecting; background dials paused ${Math.round(pause / 1000)}s`,
       );
       if (attempt > CONNECT_THROTTLE_RETRIES) throw err;
-      await new Promise((resolve) =>
-        setTimeout(resolve, connectRetryDelayMs(attempt)),
-      );
+      await sleep(connectRetryDelayMs(attempt));
     }
   }
 }
@@ -204,7 +203,7 @@ async function openLegacySession(
   try {
     await client.connect(transport);
   } catch (err) {
-    await client.close().catch(() => {});
+    await client.close().catch(ignoreError);
     throw err;
   }
   return {
@@ -282,7 +281,7 @@ async function withHttpClient<T>(
     if (authFailure) throw authFailure;
     throw err;
   } finally {
-    await session?.close().catch(() => {});
+    await session?.close().catch(ignoreError);
   }
 }
 
@@ -612,7 +611,7 @@ export async function getCatalog(
   const age = hit ? Date.now() - hit.at : Number.POSITIVE_INFINITY;
   if (!force && hit && age < CATALOG_TTL_MS) return hit.catalog;
   if (!force && hit && age < CATALOG_MAX_STALE_MS) {
-    if (!recentFailure(up.id)) refreshCatalog(up, true).catch(() => {});
+    if (!recentFailure(up.id)) refreshCatalog(up, true).catch(ignoreError);
     return hit.catalog;
   }
   if (!force) {

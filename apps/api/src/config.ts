@@ -227,92 +227,51 @@ export function isDeployedEnvironment(
   );
 }
 
-export function loadConfig(source: Record<string, string | undefined>) {
-  const deployed = isDeployedEnvironment(source);
-  const parsed = envSchema.safeParse(cleanEnv(source));
-  if (!parsed.success) {
-    const fields = [
-      ...new Set(parsed.error.issues.map((issue) => issue.path[0])),
-    ]
+type Env = z.infer<typeof envSchema>;
+type Tailnet = ReturnType<typeof tailnetOriginsFor>;
+
+const list = (raw: string) =>
+  raw
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+const trimSlash = (url: string) => url.replace(/\/+$/, "");
+
+/** Deduplicated origins of the trimmed, non-empty URLs. */
+const originsOf = (urls: string[]) => [
+  ...new Set(
+    urls
+      .map((origin) => origin.trim())
       .filter(Boolean)
-      .join(", ");
-    throw new Error(`Invalid server configuration: ${fields}`);
-  }
-  const value = parsed.data;
+      .map((origin) => new URL(origin).origin),
+  ),
+];
+
+/** A deployed server must not run on the development defaults. */
+function assertSafeDeployed(value: Env) {
   const invalid: string[] = [];
-  if (deployed) {
-    if (
-      value.DATABASE_URL === DEV_DATABASE_URL ||
-      !value.DATABASE_URL.startsWith("postgres")
-    )
-      invalid.push("DATABASE_URL");
-    if (
-      value.BETTER_AUTH_SECRET === DEV_AUTH_SECRET ||
-      value.BETTER_AUTH_SECRET.length < 32
-    )
-      invalid.push("BETTER_AUTH_SECRET");
-    if (!value.API_URL.startsWith("https://")) invalid.push("API_URL");
-    if (!value.APP_URL.startsWith("https://")) invalid.push("APP_URL");
-    if (value.EMAIL_TRANSPORT !== "resend" || !value.RESEND_API_KEY)
-      invalid.push("EMAIL_TRANSPORT/RESEND_API_KEY");
-  }
+  if (
+    value.DATABASE_URL === DEV_DATABASE_URL ||
+    !value.DATABASE_URL.startsWith("postgres")
+  )
+    invalid.push("DATABASE_URL");
+  if (
+    value.BETTER_AUTH_SECRET === DEV_AUTH_SECRET ||
+    value.BETTER_AUTH_SECRET.length < 32
+  )
+    invalid.push("BETTER_AUTH_SECRET");
+  if (!value.API_URL.startsWith("https://")) invalid.push("API_URL");
+  if (!value.APP_URL.startsWith("https://")) invalid.push("APP_URL");
+  if (value.EMAIL_TRANSPORT !== "resend" || !value.RESEND_API_KEY)
+    invalid.push("EMAIL_TRANSPORT/RESEND_API_KEY");
   if (invalid.length > 0) {
     throw new Error(`Unsafe production configuration: ${invalid.join(", ")}`);
   }
-  const tailnetAdminEmails = new Set(
-    value.TAILNET_ADMIN_EMAILS.split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  const personalHostSuffixes = normalizeSuffixes(
-    value.TAILNET_PERSONAL_HOST_SUFFIXES.split(","),
-  );
-  const tailnet = tailnetOriginsFor(value.TS_TAILNET_SUFFIX);
-  const appOrigins = [
-    ...new Set(
-      [
-        value.APP_URL,
-        ...value.EXTRA_APP_ORIGINS.split(","),
-        ...(tailnet ? [tailnet.ui] : []),
-      ]
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-        .map((origin) => new URL(origin).origin),
-    ),
-  ];
-  const apiOrigins = [
-    ...new Set(
-      [
-        value.API_URL,
-        ...value.EXTRA_API_ORIGINS.split(","),
-        ...(tailnet ? [tailnet.api] : []),
-      ]
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-        .map((origin) => new URL(origin).origin),
-    ),
-  ];
-  const list = (raw: string) =>
-    raw
-      .split(",")
-      .map((v) => v.trim())
-      .filter(Boolean);
-  const webauthnRpId = value.WEBAUTHN_RP_ID ?? new URL(value.API_URL).hostname;
-  const webauthnRpIds = [
-    ...new Set([
-      webauthnRpId,
-      ...list(value.WEBAUTHN_RP_IDS),
-      // ts.net is a public suffix: the RP id is the full node host.
-      ...(tailnet ? [new URL(tailnet.approvals).hostname] : []),
-    ]),
-  ];
-  const webauthnOrigins = [
-    ...new Set([
-      new URL(value.API_URL).origin,
-      ...list(value.WEBAUTHN_ORIGINS).map((o) => new URL(o).origin),
-      ...(tailnet ? [tailnet.approvals] : []),
-    ]),
-  ];
+}
+
+/** The OIDC sign-in settings (all three secrets together, or none). */
+function oidcSettings(value: Env, deployed: boolean) {
   const issuer = value.OIDC_ISSUER ?? value.SHERWOOD_AUTH_ISSUER;
   const clientId = value.OIDC_CLIENT_ID ?? value.SHERWOOD_AUTH_CLIENT_ID;
   const clientSecret =
@@ -335,32 +294,36 @@ export function loadConfig(source: Record<string, string | undefined>) {
           authentication: value.OIDC_TOKEN_AUTH_METHOD,
         }
       : null;
-  if (
-    deployed &&
-    value.APPROVALS_APP_URL &&
-    !value.APPROVALS_APP_URL.startsWith("https://")
-  )
-    throw new Error("Unsafe production configuration: APPROVALS_APP_URL");
-  const trimSlash = (url: string) => url.replace(/\/+$/, "");
+  return { issuer, oidc };
+}
+
+/** Verification of approver JWTs, when an issuer and JWKS URL are configured. */
+function approvalsJwtSettings(
+  value: Env,
+  issuer: string | undefined,
+  tailnet: Tailnet,
+) {
   const approvalsJwtIssuer = value.APPROVALS_JWT_ISSUER ?? issuer;
-  const approvalsJwt =
-    approvalsJwtIssuer && value.APPROVALS_JWT_JWKS_URL
-      ? {
-          issuer: approvalsJwtIssuer,
-          jwksUrl: value.APPROVALS_JWT_JWKS_URL,
-          // Every API origin's /approvals resource (the token is bound to the one
-          // the approvals app requests), or an explicit comma-separated list.
-          audience: value.APPROVALS_JWT_AUDIENCE
-            ? list(value.APPROVALS_JWT_AUDIENCE)
-            : [
-                ...new Set(
-                  [value.API_URL, ...(tailnet ? [tailnet.api] : [])].map(
-                    (url) => `${trimSlash(url)}/approvals`,
-                  ),
-                ),
-              ],
-        }
-      : null;
+  if (!approvalsJwtIssuer || !value.APPROVALS_JWT_JWKS_URL) return null;
+  return {
+    issuer: approvalsJwtIssuer,
+    jwksUrl: value.APPROVALS_JWT_JWKS_URL,
+    // Every API origin's /approvals resource (the token is bound to the one
+    // the approvals app requests), or an explicit comma-separated list.
+    audience: value.APPROVALS_JWT_AUDIENCE
+      ? list(value.APPROVALS_JWT_AUDIENCE)
+      : [
+          ...new Set(
+            [value.API_URL, ...(tailnet ? [tailnet.api] : [])].map(
+              (url) => `${trimSlash(url)}/approvals`,
+            ),
+          ),
+        ],
+  };
+}
+
+/** Web Push (VAPID) keys: both or neither. */
+function vapidSettings(value: Env) {
   if (Boolean(value.VAPID_PUBLIC_KEY) !== Boolean(value.VAPID_PRIVATE_KEY))
     throw new Error(
       "Invalid server configuration: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY go together",
@@ -376,6 +339,66 @@ export function loadConfig(source: Record<string, string | undefined>) {
   // Push services reject any other subject, so fail at boot, not at first send.
   if (vapid && !/^(https:|mailto:)/.test(vapid.subject))
     throw new Error("Invalid server configuration: VAPID_SUBJECT");
+  return vapid;
+}
+
+export function loadConfig(source: Record<string, string | undefined>) {
+  const deployed = isDeployedEnvironment(source);
+  const parsed = envSchema.safeParse(cleanEnv(source));
+  if (!parsed.success) {
+    const fields = [
+      ...new Set(parsed.error.issues.map((issue) => issue.path[0])),
+    ]
+      .filter(Boolean)
+      .join(", ");
+    throw new Error(`Invalid server configuration: ${fields}`);
+  }
+  const value = parsed.data;
+  if (deployed) assertSafeDeployed(value);
+  const tailnetAdminEmails = new Set(
+    value.TAILNET_ADMIN_EMAILS.split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const personalHostSuffixes = normalizeSuffixes(
+    value.TAILNET_PERSONAL_HOST_SUFFIXES.split(","),
+  );
+  const tailnet = tailnetOriginsFor(value.TS_TAILNET_SUFFIX);
+  const appOrigins = originsOf([
+    value.APP_URL,
+    ...value.EXTRA_APP_ORIGINS.split(","),
+    ...(tailnet ? [tailnet.ui] : []),
+  ]);
+  const apiOrigins = originsOf([
+    value.API_URL,
+    ...value.EXTRA_API_ORIGINS.split(","),
+    ...(tailnet ? [tailnet.api] : []),
+  ]);
+  const webauthnRpId = value.WEBAUTHN_RP_ID ?? new URL(value.API_URL).hostname;
+  const webauthnRpIds = [
+    ...new Set([
+      webauthnRpId,
+      ...list(value.WEBAUTHN_RP_IDS),
+      // ts.net is a public suffix: the RP id is the full node host.
+      ...(tailnet ? [new URL(tailnet.approvals).hostname] : []),
+    ]),
+  ];
+  const webauthnOrigins = [
+    ...new Set([
+      new URL(value.API_URL).origin,
+      ...list(value.WEBAUTHN_ORIGINS).map((o) => new URL(o).origin),
+      ...(tailnet ? [tailnet.approvals] : []),
+    ]),
+  ];
+  const { issuer, oidc } = oidcSettings(value, deployed);
+  if (
+    deployed &&
+    value.APPROVALS_APP_URL &&
+    !value.APPROVALS_APP_URL.startsWith("https://")
+  )
+    throw new Error("Unsafe production configuration: APPROVALS_APP_URL");
+  const approvalsJwt = approvalsJwtSettings(value, issuer, tailnet);
+  const vapid = vapidSettings(value);
   warnIfCookieDomainMisses(value.COOKIE_DOMAIN, [value.API_URL, value.APP_URL]);
   return {
     ...value,

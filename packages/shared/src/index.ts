@@ -1,14 +1,14 @@
 import { z } from "zod";
 
+import { approvalPolicySchema } from "./approvals.js";
+import { upstreamSlugSchema } from "./slug.js";
+
 export * from "./agent-protocol.js";
 export { upstreamSlugSchema } from "./slug.js";
 export * from "./approvals.js";
 export * from "./approvals-api.js";
 
 // ---- upstreams ---------------------------------------------------------------
-
-import { approvalPolicySchema } from "./approvals.js";
-import { upstreamSlugSchema } from "./slug.js";
 
 export const upstreamAuthTypeSchema = z.enum(["none", "bearer", "oauth"]);
 export type UpstreamAuthType = z.infer<typeof upstreamAuthTypeSchema>;
@@ -397,12 +397,7 @@ function ipFamily(address: string): "ipv4" | "ipv6" | null {
       : null;
   }
   if (address.includes(":") && /^[0-9a-fA-F:.]+$/.test(address)) {
-    try {
-      new URL(`http://[${address}]/`);
-      return "ipv6";
-    } catch {
-      return null;
-    }
+    return URL.canParse(`http://[${address}]/`) ? "ipv6" : null;
   }
   return null;
 }

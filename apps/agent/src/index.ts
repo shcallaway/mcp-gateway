@@ -67,7 +67,7 @@ function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
   let sawReady = false;
   let lastHeardAt = 0;
 
-  ws.onopen = () => {
+  ws.addEventListener("open", () => {
     const hello: AgentHello = {
       type: "hello",
       agent: { name: config.agentName, version: "1.0.0" },
@@ -92,9 +92,9 @@ function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
       }
       send(ws, { type: "ping" });
     }, PING_INTERVAL_MS);
-  };
+  });
 
-  ws.onmessage = (evt) => {
+  ws.addEventListener("message", (evt) => {
     const parsed = gatewayMessageSchema.safeParse(
       (() => {
         try {
@@ -123,20 +123,20 @@ function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
       log(`gateway error: ${msg.message}`);
     }
     // pong: nothing to do
-  };
+  });
 
-  ws.onclose = (evt) => {
+  ws.addEventListener("close", (evt) => {
     if (pingTimer) clearInterval(pingTimer);
     const delay = Math.min(RECONNECT_MIN_MS * 2 ** attempt, RECONNECT_MAX_MS);
     log(
       `disconnected (${evt.code}${evt.reason ? ` ${evt.reason}` : ""}) — retrying in ${Math.round(delay / 1000)}s`,
     );
     setTimeout(() => connect(config, pool, sawReady ? 0 : attempt + 1), delay);
-  };
+  });
 
-  ws.onerror = () => {
-    // onclose fires next and handles the retry; nothing useful in the event.
-  };
+  ws.addEventListener("error", () => {
+    // close fires next and handles the retry; nothing useful in the event.
+  });
 }
 
 const { values } = parseArgs({

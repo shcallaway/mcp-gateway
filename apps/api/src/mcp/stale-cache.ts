@@ -13,6 +13,7 @@
  * - A null result (unknown/revoked token) is never cached and evicts the key.
  */
 
+import { ignoreError } from "../async-utils.js";
 import { describeError } from "../log.js";
 
 export interface StaleCacheOptions<V> {
@@ -70,7 +71,7 @@ export class StaleCache<V> {
       clearTimeout(timer);
     }
     // The background load may still land; don't let its rejection go unhandled.
-    pending.catch(() => {});
+    pending.catch(ignoreError);
     return entry.value;
   }
 
