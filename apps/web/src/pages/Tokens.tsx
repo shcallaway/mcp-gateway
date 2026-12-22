@@ -121,7 +121,6 @@ export function Tokens() {
             <CodeBlock
               label="Connect Claude Code"
               value={connectCommand(created.token)}
-              wrap
             />
           </SecretReveal>
         )}
@@ -200,18 +199,15 @@ function TokenRows({
       items={rows.map((t) => ({
         id: t.id,
         title: t.name,
-        description: [
-          `${t.prefix}…`,
-          t.scopes.includes("manage") ? "Full management" : null,
+        description: `${t.prefix}…`,
+        // At most three facts; the rest (IP limits, creation date) is in Edit.
+        meta: [
           accessSummary(t),
-          `Created ${fmtDate(t.createdAt)}`,
           `Last used ${isNonEmpty(t.lastUsedAt) ? fmtDate(t.lastUsedAt) : "never"}`,
           isNonEmpty(t.expiresAt)
             ? `Expires ${fmtDate(t.expiresAt)}`
             : "No expiry",
-        ]
-          .filter((part) => part !== null)
-          .join(" · "),
+        ],
         menu: [
           {
             label: "Edit",
@@ -555,7 +551,5 @@ function accessSummary(t: GatewayTokenView): string {
     );
   if (t.scopes.includes("agent") && level !== "Local agent only")
     parts.push("local agent");
-  if (t.allowedCidrs !== null)
-    parts.push(`only from ${t.allowedCidrs.join(", ")}`);
   return parts.join(" · ");
 }
