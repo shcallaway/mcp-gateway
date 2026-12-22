@@ -21,10 +21,16 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalRequests, auditEvents } from "../db/schema.js";
-import { prop } from "../guards.js";
+import { prop, readJson } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
+
+const judgeReplySchema = z.object({
+  content: z
+    .array(z.object({ type: z.string(), text: z.string().optional() }))
+    .optional(),
+});
 
 const JUDGE_VERDICT_SCHEMA = z.strictObject({
   verdict: z.enum(["approve", "escalate"]),
@@ -166,10 +172,8 @@ export async function askJudge(input: JudgeInput): Promise<JudgeResult> {
       const body = truncate(await response.text().catch(() => ""), 200);
       return { ok: false, error: `judge API ${response.status}: ${body}` };
     }
-    const data = (await response.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-    };
-    const text = (data.content ?? [])
+    const data = judgeReplySchema.safeParse(await readJson(response));
+    const text = (data.success ? (data.data.content ?? []) : [])
       .filter((c) => c.type === "text")
       .map((c) => c.text ?? "")
       .join("");

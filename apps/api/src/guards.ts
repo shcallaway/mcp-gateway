@@ -34,3 +34,9 @@ export function parseJsonWith<S extends z.ZodType>(
 export function recordOf(value: unknown): Record<string, unknown> {
   return isObject(value) ? value : {};
 }
+
+/** A response body as `unknown`, to be validated before use. */
+export async function readJson(response: Response): Promise<unknown> {
+  const body: unknown = await response.json();
+  return body;
+}

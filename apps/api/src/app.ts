@@ -16,7 +16,7 @@ import { copyClientIp, withTrustedClientIp } from "./client-ip.js";
 import { config } from "./config.js";
 import { db } from "./db/client.js";
 import { oauthClient } from "./db/schema.js";
-import { prop } from "./guards.js";
+import { prop, readJson, recordOf } from "./guards.js";
 import { dashboardMutationRejection } from "./http-policy.js";
 import { describeError } from "./log.js";
 import { handleMcpRequest } from "./mcp/handler.js";
@@ -138,8 +138,9 @@ async function discovery(
 ): Promise<Response> {
   const response = await source(request);
   if (!response.ok) return response;
-  const body = (await response.json()) as Record<string, unknown>;
-  delete body.dpop_signing_alg_values_supported;
+  const { dpop_signing_alg_values_supported: _dpop, ...body } = recordOf(
+    await readJson(response),
+  );
   return Response.json(body, {
     headers: { "Cache-Control": "public, max-age=300" },
   });

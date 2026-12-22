@@ -104,7 +104,7 @@ function registrationRpIdFor(origin: string | null | undefined): string | null {
   return expectedRpIds.find((rp) => rpIdFits(rp, origin)) ?? null;
 }
 
-const TRANSPORTS: ReadonlySet<string> = new Set([
+const TRANSPORT_LIST = [
   "ble",
   "cable",
   "hybrid",
@@ -112,7 +112,23 @@ const TRANSPORTS: ReadonlySet<string> = new Set([
   "nfc",
   "smart-card",
   "usb",
-]);
+] as const;
+const TRANSPORTS: ReadonlySet<string> = new Set(TRANSPORT_LIST);
+
+const registrationSchema = z.object({
+  id: z.string(),
+  rawId: z.string(),
+  response: z.object({
+    clientDataJSON: z.string(),
+    attestationObject: z.string(),
+    authenticatorData: z.string().optional(),
+    transports: z.array(z.enum(TRANSPORT_LIST)).optional(),
+    publicKeyAlgorithm: z.number().optional(),
+    publicKey: z.string().optional(),
+  }),
+  clientExtensionResults: z.object({}),
+  type: z.literal("public-key"),
+});
 
 function isTransport(value: string): value is AuthenticatorTransport {
   return TRANSPORTS.has(value);
@@ -159,9 +175,27 @@ export async function registrationOptions(
 
 export async function registerPasskey(
   userId: string,
-  response: RegistrationResponseJSON,
+  rawResponse: unknown,
   name: string,
 ): Promise<boolean> {
+  const parsedResponse = registrationSchema.safeParse(rawResponse);
+  if (!parsedResponse.success) return false;
+  const reg = parsedResponse.data.response;
+  const response: RegistrationResponseJSON = {
+    ...parsedResponse.data,
+    response: {
+      clientDataJSON: reg.clientDataJSON,
+      attestationObject: reg.attestationObject,
+      ...(reg.authenticatorData === undefined
+        ? {}
+        : { authenticatorData: reg.authenticatorData }),
+      ...(reg.transports === undefined ? {} : { transports: reg.transports }),
+      ...(reg.publicKeyAlgorithm === undefined
+        ? {}
+        : { publicKeyAlgorithm: reg.publicKeyAlgorithm }),
+      ...(reg.publicKey === undefined ? {} : { publicKey: reg.publicKey }),
+    },
+  };
   const pending = takeEntry(`reg:${userId}`);
   if (!pending) return false;
   // The RP id the options were issued for (the page's), not always WEBAUTHN_RP_ID.

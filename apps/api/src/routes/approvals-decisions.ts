@@ -2,7 +2,6 @@ import type {
   BulkDecisionResult,
   DecisionResult,
 } from "@shcallaway/approvals-protocol";
-import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import type { Hono } from "hono";
 import {
   approvalPolicySchema,
@@ -49,6 +48,7 @@ import {
   webhookAllowedBy,
   webhookMethod,
 } from "../approvals/webhook-config.js";
+import { recordOf } from "../guards.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
 import {
@@ -83,7 +83,7 @@ function registerPasskeyAndRequestRoutes(app: App): void {
   // Adding a passkey once one exists needs a step-up with an existing one, so a
   // stolen session can't enroll the attacker's authenticator.
   app.post(`${prefix}/passkeys/options`, async (c) => {
-    const body = (await json(c)) as { assertion?: unknown };
+    const body = recordOf(await json(c));
     const denied = await requireStepUp(c, "passkey-add", body);
     if (denied) return denied;
     const options = await registrationOptions(
@@ -98,16 +98,14 @@ function registerPasskeyAndRequestRoutes(app: App): void {
 
   app.post(`${prefix}/passkeys`, async (c) => {
     const userId = c.get("userId");
-    const body = (await json(c)) as {
-      response?: RegistrationResponseJSON;
-      name?: string;
-    };
-    if (!body.response) return c.json({ error: "missing response" }, 400);
+    const body = recordOf(await json(c));
+    if (body.response === undefined || body.response === null)
+      return c.json({ error: "missing response" }, 400);
     try {
       const ok = await registerPasskey(
         userId,
         body.response,
-        body.name ?? "Passkey",
+        typeof body.name === "string" ? body.name : "Passkey",
       );
       if (!ok) return c.json({ error: "passkey verification failed" }, 400);
     } catch (err) {
@@ -122,7 +120,7 @@ function registerPasskeyAndRequestRoutes(app: App): void {
   });
 
   app.post(`${prefix}/passkeys/:id/delete`, async (c) => {
-    const body = (await json(c)) as { assertion?: unknown };
+    const body = recordOf(await json(c));
     const denied = await requireStepUp(c, "passkey-delete", body);
     if (denied) return denied;
     await deletePasskey(c.get("userId"), c.req.param("id"));
@@ -466,7 +464,7 @@ function registerBulkRoutes(app: App): void {
     const slug = c.req.param("slug");
     if (slug !== "gateway" && !upstreamSlugSchema.safeParse(slug).success)
       return c.json({ error: "invalid slug" }, 400);
-    const body = (await json(c)) as { policy?: unknown; assertion?: unknown };
+    const body = recordOf(await json(c));
     const parsed =
       body.policy === null ? null : approvalPolicySchema.safeParse(body.policy);
     if (parsed && !parsed.success)

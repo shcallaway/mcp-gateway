@@ -1,12 +1,19 @@
 // Dashboard OIDC sign-in. MCP bearer auth is independent.
 import { genericOAuth } from "better-auth/plugins";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { z } from "zod";
 
 import { config } from "./config";
+import { readJson } from "./guards.js";
 import { isNonEmpty } from "./strings.js";
 
 // This is both the callback suffix and the stored account namespace.
 export const OIDC_PROVIDER_ID = config.OIDC_PROVIDER_ID;
+
+const discoverySchema = z.object({
+  issuer: z.string().optional(),
+  jwks_uri: z.string().optional(),
+});
 
 const allowedEmails = new Set(
   config.OIDC_ALLOWED_EMAILS.split(",")
@@ -128,10 +135,7 @@ export function oidcPlugin(opts: {
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new Error("OIDC discovery failed");
-    const metadata = (await response.json()) as {
-      issuer?: string;
-      jwks_uri?: string;
-    };
+    const metadata = discoverySchema.parse(await readJson(response));
     if (metadata.issuer !== issuer || !isNonEmpty(metadata.jwks_uri))
       throw new Error("OIDC discovery issuer or JWKS URI mismatch");
     const url = new URL(metadata.jwks_uri);

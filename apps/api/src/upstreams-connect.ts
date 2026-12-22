@@ -10,6 +10,7 @@ import { config } from "./config.js";
 import { seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { upstreams } from "./db/schema.js";
+import { readJson, recordOf } from "./guards.js";
 import { describeError } from "./log.js";
 import { connFromRow, healthOfRow } from "./mcp/conn.js";
 import {
@@ -103,10 +104,7 @@ function watchRedirectRejection(base: FetchLike): {
       init.body.includes('"redirect_uris"');
     if (isRegistration && !response.ok) {
       try {
-        const body = (await response.clone().json()) as {
-          error?: unknown;
-          error_description?: unknown;
-        };
+        const body = recordOf(await readJson(response.clone()));
         const description =
           typeof body.error_description === "string"
             ? body.error_description
