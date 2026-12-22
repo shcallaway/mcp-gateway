@@ -1,7 +1,8 @@
 import type { ApprovalPolicy } from "shared";
+
 import { describeError } from "../log.js";
 import { sendSecurityAlert } from "../security.js";
-import type { BatchRow } from "./batch.js";
+import type { BatchRow } from "./batch-core.js";
 import { approvalUrl, batchUrl, onExpired, type RequestRow } from "./store.js";
 import { webhookNotifiers } from "./webhook.js";
 import { webpushNotifier } from "./webpush.js";
@@ -76,7 +77,7 @@ export async function notifyPending(item: PendingApproval): Promise<void> {
   const notifiers = active();
   await Promise.all(
     notifiers.map((n) =>
-      n.pending(item).catch((err) => {
+      n.pending(item).catch((err: unknown) => {
         console.error(
           `[approvals] ${n.id} pending notification failed`,
           describeError(err),
@@ -84,7 +85,7 @@ export async function notifyPending(item: PendingApproval): Promise<void> {
       }),
     ),
   );
-  await fallbackAlert(item).catch((err) =>
+  await fallbackAlert(item).catch((err: unknown) =>
     console.error("[approvals] web alert failed", describeError(err)),
   );
 }
@@ -94,7 +95,7 @@ export function notifyDecided(event: DecidedApproval): void {
   for (const n of active())
     void n
       .decided(event)
-      .catch((err) =>
+      .catch((err: unknown) =>
         console.error(
           `[approvals] ${n.id} decided notification failed`,
           describeError(err),
@@ -108,7 +109,7 @@ export function notifyWindowEnded(event: WindowEndedEvent): void {
     if (n.windowEnded)
       void n
         .windowEnded(event)
-        .catch((err) =>
+        .catch((err: unknown) =>
           console.error(
             `[approvals] ${n.id} window-ended notification failed`,
             describeError(err),
@@ -116,11 +117,11 @@ export function notifyWindowEnded(event: WindowEndedEvent): void {
         );
 }
 
-export function notifyExpired(id: string): void {
+function notifyExpired(id: string): void {
   for (const n of active())
     void n
       .expired(id)
-      .catch((err) =>
+      .catch((err: unknown) =>
         console.error(
           `[approvals] ${n.id} expired notification failed`,
           describeError(err),

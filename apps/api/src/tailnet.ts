@@ -21,26 +21,29 @@
  * forever would hammer Tailscale with a credential only the owner can fix.
  */
 
-import type { Subprocess, TCPSocketListener } from "bun";
-import { and, eq, isNull, or } from "drizzle-orm";
 import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import type { Subprocess, TCPSocketListener } from "bun";
+import { and, eq, isNull, or } from "drizzle-orm";
 import type {
   TailnetNetworkState,
   TailnetSettingsUpdate,
   TailnetView,
 } from "shared";
+
+import { ignoreError, sleep } from "./async-utils.js";
 import { config } from "./config.js";
 import { open, seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { tailnetSettings, user } from "./db/schema.js";
 import { hostSuffixesFor } from "./network-hosts.js";
-import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   currentPersonalSuffixes,
   personalTailnetState,
 } from "./tailnet-serve.js";
+import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   describeExit,
   OutputRing,
@@ -130,7 +133,7 @@ type SettingsRow = typeof tailnetSettings.$inferSelect;
  *  - Unset locally: anyone signed in (single-user dev).
  * Ownership (first write claims) still applies on top of this.
  */
-export function tailnetAdminAllowed(input: {
+function tailnetAdminAllowed(input: {
   email: string | null;
   allowlist: ReadonlySet<string>;
   deployed: boolean;
@@ -196,7 +199,7 @@ async function upWithRetry(authKey: string, hostname: string) {
       `--hostname=${hostname}`,
     ]);
     for (let attempt = 1; !last.ok && attempt <= 4; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+      await sleep(500 * attempt);
       last = await run([
         "tailscale",
         `--socket=${SOCKET}`,
@@ -207,14 +210,14 @@ async function upWithRetry(authKey: string, hostname: string) {
     }
     return last;
   } finally {
-    await unlink(authKeyPath).catch(() => {});
-    await rmdir(directory).catch(() => {});
+    await unlink(authKeyPath).catch(ignoreError);
+    await rmdir(directory).catch(ignoreError);
   }
 }
 
 const dnsResolver = dnsQueryResolver(SOCKET);
 
-let shim: TCPSocketListener<unknown> | null = null;
+let shim: TCPSocketListener | null = null;
 
 function ensureShim(): void {
   if (shim) return;
@@ -234,9 +237,9 @@ async function stop(): Promise<void> {
   const child = daemon;
   daemon = null;
   if (child) {
-    await run(["tailscale", `--socket=${SOCKET}`, "down"]).catch(() => {});
+    await run(["tailscale", `--socket=${SOCKET}`, "down"]).catch(ignoreError);
     child.kill();
-    await child.exited.catch(() => {});
+    await child.exited.catch(ignoreError);
   }
   dnsResolver.clear();
   state = { phase: "disabled" };
@@ -258,7 +261,10 @@ async function drainInto(
 }
 
 /** The daemon of an established connection died — log why and come back up. */
-function onDaemonCrash(code: number | null, signal: string | null): void {
+function onDaemonCrash(
+  code: number | null,
+  signal: string | number | null,
+): void {
   const detail = describeExit(code, signal);
   const output = daemonOutput.snapshot();
   restartAttempts++;
@@ -294,8 +300,8 @@ async function start(authKey: string, hostname: string): Promise<void> {
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
-  void drainInto(child.stdout as ReadableStream<Uint8Array>, daemonOutput);
-  void drainInto(child.stderr as ReadableStream<Uint8Array>, daemonOutput);
+  void drainInto(child.stdout, daemonOutput);
+  void drainInto(child.stderr, daemonOutput);
   ensureShim();
   daemon = child;
   void child.exited.then((code) => {
@@ -337,7 +343,7 @@ async function reconcile(): Promise<void> {
 }
 
 function queueReconcile(): Promise<void> {
-  transition = transition.then(reconcile).catch((err) => {
+  transition = transition.then(reconcile).catch((err: unknown) => {
     state = {
       phase: "error",
       message: err instanceof Error ? err.message : String(err),

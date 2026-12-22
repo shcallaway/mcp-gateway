@@ -5,13 +5,13 @@
  */
 
 import { describeError } from "../log.js";
-import { UpstreamAuthError } from "../mcp/errors.js";
-import { type Credential, recordAudit } from "../security.js";
-import { isManageChange } from "./manage.js";
-import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { connFromRow } from "../mcp/conn.js";
+import { UpstreamAuthError } from "../mcp/errors.js";
+import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
+import { type Credential, recordAudit } from "../security.js";
 import { getOwnedUpstreamBySlug } from "../upstreams-service.js";
+import { isManageChange } from "./manage.js";
 import { recordRecipients } from "./recipients.js";
 import {
   claimForExecution,
@@ -56,7 +56,7 @@ export async function runCall(call: {
       };
     }
     const upstream = await getOwnedUpstreamBySlug(call.userId, call.slug);
-    if (!upstream || upstream.enabled === false)
+    if (!upstream?.enabled)
       return {
         isError: true,
         content: [
@@ -164,7 +164,7 @@ export async function runApproved(id: string): Promise<void> {
         approvalRequestId: row.id,
       },
       null,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[approvals] manage audit failed", describeError(err)),
     );
 }

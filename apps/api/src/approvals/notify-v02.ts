@@ -1,8 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { request } from "node:https";
+
 import type { CreatedSubscription } from "@shcallaway/approvals-protocol";
 import { and, eq, sql } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
@@ -42,24 +44,21 @@ export function callbackUrl(input: string): URL | null {
 function publicIpv4(ip: string): boolean {
   const [a, b, c] = ip.split(".").map(Number);
   if (a === undefined || b === undefined || c === undefined) return false;
-  return (
-    a > 0 &&
-    a < 224 &&
-    !(
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 &&
-        (b === 168 ||
-          (b === 0 && (c === 0 || c === 2)) ||
-          (b === 88 && c === 99))) ||
-      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
-      (a === 203 && b === 0 && c === 113) ||
-      ip === "168.63.129.16"
-    )
-  );
+  return a > 0 && a < 224 && !reservedIpv4(a, b, c) && ip !== "168.63.129.16";
+}
+
+/** IANA special-use blocks (private, loopback, link-local, CGNAT, test nets). */
+function reservedIpv4(a: number, b: number, c: number): boolean {
+  if (a === 10 || a === 127) return true;
+  if (a === 100) return b >= 64 && b <= 127;
+  if (a === 169) return b === 254;
+  if (a === 172) return b >= 16 && b <= 31;
+  if (a === 192)
+    return (
+      b === 168 || (b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99)
+    );
+  if (a === 198) return b === 18 || b === 19 || (b === 51 && c === 100);
+  return a === 203 && b === 0 && c === 113;
 }
 
 export async function callbackAddress(url: URL): Promise<string | null> {
@@ -288,9 +287,14 @@ export function startApprovalNotify(): void {
       await sendDue();
     } catch {
       console.error("[approvals] protocol notification worker failed");
-    } finally {
-      setTimeout(tick, 2_000).unref();
     }
   }
-  void tick();
+  const schedule = (): void => {
+    setTimeout(runTick, 2_000).unref();
+  };
+  // tick() reports its own failures, so the next run is always scheduled.
+  function runTick(): void {
+    tick().then(schedule, schedule);
+  }
+  runTick();
 }

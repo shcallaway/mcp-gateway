@@ -1,7 +1,7 @@
 import Ajv, { type ValidateFunction } from "ajv";
+import addFormats from "ajv-formats";
 import Ajv2019 from "ajv/dist/2019.js";
 import Ajv2020 from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
 
 const options = {
   strict: false,
@@ -15,6 +15,11 @@ const validators = [
   new Ajv2020(options),
 ] as const;
 for (const validator of validators) addFormats(validator);
+
+function validatorForDialect(dialect: string) {
+  if (dialect.includes("2020-12")) return validators[2];
+  return dialect.includes("2019-09") ? validators[1] : validators[0];
+}
 const cache = new Map<string, ValidateFunction | null>();
 
 /** No coercion, defaults, field stripping, remote refs, or execution of async schemas. */
@@ -36,16 +41,13 @@ export function validateOperationInput(
   let validate = cache.get(key);
   if (validate === undefined) {
     try {
-      const dialect =
-        typeof schema === "object" && schema
-          ? String((schema as Record<string, unknown>).$schema ?? "")
-          : "";
-      const ajv = dialect.includes("2020-12")
-        ? validators[2]
-        : dialect.includes("2019-09")
-          ? validators[1]
-          : validators[0];
-      validate = ajv.compile(schema as object | boolean);
+      const declared =
+        typeof schema === "object"
+          ? (schema as Record<string, unknown>).$schema
+          : undefined;
+      const dialect = typeof declared === "string" ? declared : "";
+      const ajv = validatorForDialect(dialect);
+      validate = ajv.compile(schema);
       if ("$async" in validate && validate.$async) validate = null;
     } catch {
       validate = null;

@@ -1,3 +1,5 @@
+import { nonEmpty } from "./text.js";
+
 /**
  * Pure configuration for the PERSONAL-tailnet Tailscale instance
  * (tailnet-serve.ts), env-configured via TS_SERVE_*.
@@ -12,9 +14,9 @@
  */
 
 export const SERVE_SOCKET = "/tmp/tailscaled-serve.sock";
-export const SERVE_STATE_DIR = "/tmp/tailscaled-serve";
+const SERVE_STATE_DIR = "/tmp/tailscaled-serve";
 /** Own WireGuard UDP port: the organization instance keeps tailscaled's default 41641. */
-export const SERVE_WG_PORT = 41642;
+const SERVE_WG_PORT = 41642;
 /** tailscaled's outbound HTTP proxy for this node (the organization’s is 1055). */
 export const SERVE_PROXY_PORT = 1057;
 /** Resolving CONNECT shim that personal upstream dials go through (the organization’s is 1056). */
@@ -28,7 +30,7 @@ export const SERVE_SHIM_PORT = 1058;
  * It lives in code, not only in a Railway variable, so a variable cleanup can't
  * regress it. An explicit TS_DEBUG_MTU env value still wins.
  */
-export const SERVE_DEBUG_MTU = "1200";
+const SERVE_DEBUG_MTU = "1200";
 
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TAG = /^tag:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -46,7 +48,7 @@ export interface TailnetServeConfig {
  * plain auth key is passed through untouched. Query params the operator
  * already set win.
  */
-export function normalizeAuthKey(raw: string): string {
+function normalizeAuthKey(raw: string): string {
   const key = raw.trim();
   if (!key.startsWith("tskey-client-") || key.includes("?")) return key;
   return `${key}?ephemeral=true&preauthorized=true`;
@@ -59,9 +61,9 @@ export function serveConfigFromEnv(
   const raw = env.TS_SERVE_AUTHKEY?.trim();
   if (!raw) return null;
   const hostname = (
-    env.TS_SERVE_HOSTNAME?.trim() || "mcp-gateway"
+    nonEmpty(env.TS_SERVE_HOSTNAME?.trim()) ?? "mcp-gateway"
   ).toLowerCase();
-  const tag = env.TS_SERVE_TAG?.trim() || "tag:mcp";
+  const tag = nonEmpty(env.TS_SERVE_TAG?.trim()) ?? "tag:mcp";
   if (!HOSTNAME.test(hostname)) {
     throw new Error("TS_SERVE_HOSTNAME must be a DNS label (a-z, 0-9, -)");
   }
@@ -93,7 +95,10 @@ export function serveDaemonArgs(cfg: TailnetServeConfig): string[] {
 export function serveDaemonEnv(
   env: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
-  return { ...env, TS_DEBUG_MTU: env.TS_DEBUG_MTU?.trim() || SERVE_DEBUG_MTU };
+  return {
+    ...env,
+    TS_DEBUG_MTU: nonEmpty(env.TS_DEBUG_MTU?.trim()) ?? SERVE_DEBUG_MTU,
+  };
 }
 
 export function serveUpArgs(

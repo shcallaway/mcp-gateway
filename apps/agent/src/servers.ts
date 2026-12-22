@@ -8,6 +8,7 @@ import {
   getDefaultEnvironment,
   StdioClientTransport,
 } from "@modelcontextprotocol/sdk/client/stdio.js";
+
 import type { ServerConfig } from "./config.js";
 
 // Slightly under the gateway's 120s rpc timeout so the server's own error
@@ -29,22 +30,19 @@ class ServerHandle {
       stderr: "inherit",
     });
     const client = new Client({ name: "mcp-gateway-agent", version: "1.0.0" });
-    transport.onclose = () => {
-      // Process died (or was never approved) — respawn on the next call.
-      if (this.client === client) this.client = null;
-    };
     await client.connect(transport);
     this.client = client;
     return client;
   }
 
   private ensureClient(): Promise<Client> {
-    if (this.client) return Promise.resolve(this.client);
-    if (!this.connecting) {
-      this.connecting = this.connect().finally(() => {
-        this.connecting = null;
-      });
-    }
+    // The SDK clears `transport` when the process dies (or was never
+    // approved); respawn on the next call.
+    if (this.client?.transport) return Promise.resolve(this.client);
+    this.client = null;
+    this.connecting ??= this.connect().finally(() => {
+      this.connecting = null;
+    });
     return this.connecting;
   }
 
@@ -64,7 +62,9 @@ class ServerHandle {
   }
 
   async close(): Promise<void> {
-    await this.client?.close().catch(() => {});
+    await this.client?.close().catch(() => {
+      // Best-effort: the process may already be gone.
+    });
     this.client = null;
   }
 }
@@ -112,7 +112,7 @@ export class ServerPool {
           console.log(`[agent] "${slug}" up (${tools.length} tools)`);
         } catch (err) {
           console.error(
-            `[agent] "${slug}" failed to start (will retry on use): ${err instanceof Error ? err.message : err}`,
+            `[agent] "${slug}" failed to start (will retry on use): ${err instanceof Error ? err.message : String(err)}`,
           );
         }
       }),

@@ -1,14 +1,14 @@
 import { z } from "zod";
 
+import { approvalPolicySchema } from "./approvals.js";
+import { upstreamSlugSchema } from "./slug.js";
+
 export * from "./agent-protocol.js";
 export { upstreamSlugSchema } from "./slug.js";
 export * from "./approvals.js";
 export * from "./approvals-api.js";
 
 // ---- upstreams ---------------------------------------------------------------
-
-import { approvalPolicySchema } from "./approvals.js";
-import { upstreamSlugSchema } from "./slug.js";
 
 export const upstreamAuthTypeSchema = z.enum(["none", "bearer", "oauth"]);
 export type UpstreamAuthType = z.infer<typeof upstreamAuthTypeSchema>;
@@ -75,7 +75,7 @@ export const upstreamCreateSchema = z
     authType: upstreamAuthTypeSchema.default("bearer"),
     /** Which network to dial this server through (default public). */
     network: upstreamNetworkSchema.optional(),
-    /** @deprecated Use `network`. true = "org", false = "public". */
+    /** Legacy input: use `network`. true = "org", false = "public". */
     useTailnet: z.boolean().optional(),
     /** Required for bearer upstreams; ignored for oauth. */
     authToken: z.string().min(1).optional(),
@@ -94,10 +94,10 @@ export const upstreamCreateSchema = z
     approval: approvalPolicySchema.nullable().optional(),
   })
   .refine((v) => v.authType !== "bearer" || Boolean(v.authToken), {
-    message: "authToken is required for bearer upstreams",
+    error: "authToken is required for bearer upstreams",
   })
   .refine(networkInputConsistent, {
-    message: "network and useTailnet disagree — send only network",
+    error: "network and useTailnet disagree — send only network",
   });
 
 export const upstreamUpdateSchema = z
@@ -117,7 +117,7 @@ export const upstreamUpdateSchema = z
     oauthLoopbackPort: oauthLoopbackPortSchema.nullable().optional(),
     /** Which network to dial this server through. */
     network: upstreamNetworkSchema.optional(),
-    /** @deprecated Use `network`. true = "org", false = "public". */
+    /** Legacy input: use `network`. true = "org", false = "public". */
     useTailnet: z.boolean().optional(),
     enabled: z.boolean().optional(),
     /** Tool-approval policy; null removes it. */
@@ -132,7 +132,7 @@ export const upstreamUpdateSchema = z
     keepCredentials: z.boolean().optional(),
   })
   .refine(networkInputConsistent, {
-    message: "network and useTailnet disagree — send only network",
+    error: "network and useTailnet disagree — send only network",
   });
 
 export type UpstreamCreate = z.infer<typeof upstreamCreateSchema>;
@@ -397,12 +397,7 @@ function ipFamily(address: string): "ipv4" | "ipv6" | null {
       : null;
   }
   if (address.includes(":") && /^[0-9a-fA-F:.]+$/.test(address)) {
-    try {
-      new URL(`http://[${address}]/`);
-      return "ipv6";
-    } catch {
-      return null;
-    }
+    return URL.canParse(`http://[${address}]/`) ? "ipv6" : null;
   }
   return null;
 }
@@ -411,8 +406,7 @@ export const cidrSchema = z
   .string()
   .max(64)
   .refine((value) => parseCidr(value) !== null, {
-    message:
-      "must be an IP address or CIDR (e.g. 203.0.113.7 or 203.0.113.0/24)",
+    error: "must be an IP address or CIDR (e.g. 203.0.113.7 or 203.0.113.0/24)",
   })
   .transform((value) => value.trim());
 
@@ -477,7 +471,7 @@ export const tokenUpdateSchema = z
   .refine(
     (value) =>
       value.allowedCidrs !== undefined || value.manageGated !== undefined,
-    { message: "nothing to update" },
+    { error: "nothing to update" },
   );
 
 /** Default expiry for a token with the given scopes (the maximum allowed). */

@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import {
   Alert,
   AlertDescription,
@@ -15,8 +14,11 @@ import {
 } from "@shcallaway/gui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import type { TailnetView } from "shared";
+
 import { APPROVALS_URL, api } from "../lib/api";
+import { pageStatus } from "../lib/page-status";
 
 const STATUS_LABEL: Record<TailnetView["status"], string> = {
   disabled: "Disabled",
@@ -73,7 +75,7 @@ export function Settings() {
   return (
     <SettingsPage
       title="Settings"
-      status={isPending ? "loading" : isError ? "error" : "ready"}
+      status={pageStatus(isPending, isError)}
       error="Couldn't load tailnet settings."
       onRetry={() => void refetch()}
     >

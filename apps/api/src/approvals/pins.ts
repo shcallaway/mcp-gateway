@@ -17,17 +17,18 @@
 
 import { and, eq } from "drizzle-orm";
 import {
-  type ApprovalPolicy,
+  type ApprovalPolicyInput,
   approvalPolicySchema,
   type PinsListV1,
   type PinsServerDetailV1,
 } from "shared";
+
 import { db } from "../db/client.js";
 import { approvalPolicies, upstreams } from "../db/schema.js";
 import { connFromRow } from "../mcp/conn.js";
 import { getCatalog, peekCatalog } from "../mcp/upstream.js";
+import { forgetPolicies, loadPolicies } from "./policy-store.js";
 import { isPinnedTool, matchToolRule } from "./policy.js";
-import { forgetPolicies, loadPolicies } from "./store.js";
 
 export class PinError extends Error {
   constructor(
@@ -49,7 +50,7 @@ const DESCRIPTION_MAX = 200;
 const isGlob = (entry: string) => entry.includes("*");
 
 /** Servers whose policy can hold a call, or already carries pins. */
-function relevant(policy: ApprovalPolicy): boolean {
+function relevant(policy: ApprovalPolicyInput): boolean {
   return (
     policy.strength === "strong" ||
     policy.default !== "none" ||
@@ -59,7 +60,7 @@ function relevant(policy: ApprovalPolicy): boolean {
 }
 
 /** First sentence of an upstream description, as plain text. */
-export function plainDescription(text: string): string {
+function plainDescription(text: string): string {
   const flat = text
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/[`*_#>]/g, "")
@@ -86,7 +87,7 @@ function rulesOf(
 
 /** Whether the policy holds a tool today, ignoring argument conditions. */
 function heldBy(
-  policy: ApprovalPolicy,
+  policy: ApprovalPolicyInput,
   tool: string,
   readOnly: boolean | undefined,
 ): Tool["held"] {
@@ -115,12 +116,21 @@ async function serverRows(userId: string) {
       const policy = policies.get(row.slug);
       return policy && relevant(policy) ? [{ row, policy }] : [];
     })
-    .sort((a, b) => a.row.slug.localeCompare(b.row.slug));
+    .toSorted((a, b) => a.row.slug.localeCompare(b.row.slug));
+}
+
+function pinnedCount(
+  names: readonly string[],
+  pinned: readonly string[],
+  strong: boolean,
+): number {
+  if (strong) return names.length;
+  return names.filter((n) => isPinnedTool(pinned, n)).length;
 }
 
 function summaryOf(
   slug: string,
-  policy: ApprovalPolicy,
+  policy: ApprovalPolicyInput,
   names: readonly string[] | null,
 ): PinsListV1["servers"][number] {
   const strong = policy.strength === "strong";
@@ -130,11 +140,7 @@ function summaryOf(
     strong,
     rules: rulesOf(pinned, names),
     tool_count: names ? names.length : null,
-    pinned_count: names
-      ? strong
-        ? names.length
-        : names.filter((n) => isPinnedTool(pinned, n)).length
-      : null,
+    pinned_count: names ? pinnedCount(names, pinned, strong) : null,
   };
 }
 
@@ -159,9 +165,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
         clearTimeout(timer);
         resolve(v);
       },
-      (e) => {
+      (e: unknown) => {
         clearTimeout(timer);
-        reject(e);
+        reject(e instanceof Error ? e : new Error(String(e)));
       },
     );
   });
@@ -192,7 +198,7 @@ export async function pinServer(
   }
   const ops = catalog.operations;
   const strong = policy.strength === "strong";
-  const pinned = policy.pinned ?? [];
+  const pinned = policy.pinned;
   const tools: Tool[] = ops.map((op) => {
     const by = strong
       ? []
@@ -228,7 +234,7 @@ export interface SetPinInput {
   slug: string;
   tool: string;
   pinned: boolean;
-  removePatterns?: string[];
+  removePatterns?: string[] | undefined;
 }
 
 export interface SetPinResult {
@@ -259,7 +265,7 @@ export async function setPin(
       )
       .for("update");
     if (!row) throw new PinError("no such server", 404, "not_found");
-    const stored = row.policy as ApprovalPolicy;
+    const stored = row.policy;
     if (stored.strength === "strong")
       throw new PinError(
         "This server asks for every approval with a passkey, so all its tools are pinned as a whole.",

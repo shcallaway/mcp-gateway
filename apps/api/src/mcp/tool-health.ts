@@ -20,7 +20,7 @@ const MAX_ENVELOPE_BYTES = 64 * 1024;
 
 /** Whether a successful tool result carries a server-side failure envelope. */
 export function envelopeFault(result: unknown): boolean {
-  const content = (result as { content?: unknown })?.content;
+  const content = (result as { content?: unknown } | null | undefined)?.content;
   if (!Array.isArray(content)) return false;
   const first = content[0] as { type?: unknown; text?: unknown } | undefined;
   if (first?.type !== "text" || typeof first.text !== "string") return false;
@@ -30,7 +30,7 @@ export function envelopeFault(result: unknown): boolean {
     const parsed = JSON.parse(text) as {
       ok?: unknown;
       error?: { code?: unknown };
-    };
+    } | null;
     return (
       parsed?.ok === false &&
       typeof parsed.error?.code === "string" &&

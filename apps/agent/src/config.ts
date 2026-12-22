@@ -20,6 +20,7 @@
 
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+
 import { upstreamSlugSchema } from "shared";
 import { z } from "zod";
 
@@ -77,7 +78,7 @@ function expandDeep<T>(value: T): T {
 }
 
 /** Gateway base URL → the /agent/ws WebSocket URL. */
-export function toWsUrl(gatewayUrl: string): string {
+function toWsUrl(gatewayUrl: string): string {
   const url = new URL(gatewayUrl);
   if (url.protocol === "http:") url.protocol = "ws:";
   if (url.protocol === "https:") url.protocol = "wss:";

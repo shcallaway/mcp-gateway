@@ -1,9 +1,10 @@
 import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { Pool } from "pg";
+
 import { config } from "../config";
 import * as schema from "./schema";
 
-export const pool = new pg.Pool({
+export const pool = new Pool({
   connectionString: config.DATABASE_URL,
   max: 10,
   // Railway's proxy silently kills idle connections; retire ours first so we

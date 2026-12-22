@@ -13,6 +13,7 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
+
 import { signOut, useSession } from "./lib/auth";
 import { attentionRows, useUpstreams } from "./lib/upstreams";
 import { ApproverClients } from "./pages/ApproverClients";
@@ -89,7 +90,7 @@ function Shell() {
         },
       ]}
       user={{
-        name: session.user.name ?? undefined,
+        name: session.user.name,
         email: session.user.email,
         onSignOut: () => void signOut(),
       }}

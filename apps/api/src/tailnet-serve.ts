@@ -11,14 +11,16 @@
  * straight to stdout with a [tailnet-serve] prefix (secrets redacted).
  */
 
-import type { Subprocess } from "bun";
-import type { TailnetNetworkState } from "shared";
 import { mkdir, mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import type { Subprocess } from "bun";
+import type { TailnetNetworkState } from "shared";
+
+import { ignoreError } from "./async-utils.js";
 import { config } from "./config.js";
 import { hostSuffixesFor, normalizeSuffixes } from "./network-hosts.js";
-import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   redactSecrets,
   servedOriginFromStatus,
@@ -33,6 +35,7 @@ import {
   serveUpArgs,
   type TailnetServeConfig,
 } from "./tailnet-serve-config.js";
+import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
 import {
   describeExit,
   RESTART_STABLE_MS,
@@ -53,14 +56,6 @@ let selfIps: string[] = [];
 
 const log = (msg: string) =>
   console.log(`[tailnet-serve] ${redactSecrets(msg)}`);
-
-/** Status for logs / status endpoints. Never includes the auth key. */
-export function tailnetServeStatus(): {
-  phase: Phase;
-  origin: string | null;
-} {
-  return { phase, origin: servedOrigin };
-}
 
 /** https://<host>.<tailnet>.ts.net once serving, else null. */
 export function tailnetServeOrigin(): string | null {
@@ -135,7 +130,7 @@ export function personalTailnetState(
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/;
 
 /** 100.64.0.0/10 — the only space a tailnet node can have. Anything else is refused. */
-export function isTailscaleIPv4(ip: string): boolean {
+function isTailscaleIPv4(ip: string): boolean {
   const m = IPV4.exec(ip);
   if (!m) return false;
   const a = Number(m[1]);
@@ -227,8 +222,8 @@ async function up(cfg: TailnetServeConfig) {
     }
     return last;
   } finally {
-    await unlink(keyPath).catch(() => {});
-    await rmdir(dir).catch(() => {});
+    await unlink(keyPath).catch(ignoreError);
+    await rmdir(dir).catch(ignoreError);
   }
 }
 
@@ -256,7 +251,9 @@ async function refreshSelf(cfg: TailnetServeConfig): Promise<void> {
 async function runOnce(cfg: TailnetServeConfig, port: number): Promise<string> {
   phase = "starting";
   servedOrigin = null;
-  await mkdir(cfg.stateDir, { recursive: true, mode: 0o700 }).catch(() => {});
+  await mkdir(cfg.stateDir, { recursive: true, mode: 0o700 }).catch(
+    ignoreError,
+  );
   const child: Subprocess = Bun.spawn(serveDaemonArgs(cfg), {
     env: serveDaemonEnv(process.env),
     stdout: "pipe",
@@ -304,7 +301,7 @@ async function runOnce(cfg: TailnetServeConfig, port: number): Promise<string> {
     dnsResolver.clear();
     if (child.exitCode === null && child.signalCode === null) {
       child.kill();
-      await child.exited.catch(() => {});
+      await child.exited.catch(ignoreError);
     }
   }
 }

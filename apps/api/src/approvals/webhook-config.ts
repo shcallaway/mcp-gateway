@@ -9,8 +9,9 @@
  * nothing else (see routes/approvals.ts).
  */
 
-import { z } from "zod";
 import type { ApprovalPolicy } from "shared";
+import { z } from "zod";
+
 import { config } from "../config.js";
 
 const webhookSchema = z.strictObject({
@@ -82,7 +83,7 @@ export const webhookMethod = (name: string) => `webhook:${name}`;
  */
 export function webhookAllowedBy(policy: ApprovalPolicy | null): boolean {
   return !(
-    policy?.methods.includes("no-webhook") ||
-    policy?.methods.includes("no-discord")
+    policy?.methods.includes("no-webhook") === true ||
+    policy?.methods.includes("no-discord") === true
   );
 }

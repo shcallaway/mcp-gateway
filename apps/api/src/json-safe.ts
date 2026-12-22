@@ -48,9 +48,16 @@ const SURROGATE_ESCAPE = /\\\\|\\u[dD][89a-fA-F][0-9a-fA-F]{2}/g;
  * JSON.stringify whose output is always valid for Postgres json/jsonb:
  * orphan surrogates (in values or keys, at any depth) become U+FFFD.
  */
+/** JSON.stringify returns undefined (not a string) for undefined, functions and symbols. */
+function stringify(value: unknown): string | undefined {
+  return JSON.stringify(value);
+}
+
 export function safeJsonStringify(value: unknown): string {
-  const text = JSON.stringify(value);
-  if (text === undefined) return text as unknown as string;
+  // JSON.stringify returns undefined for undefined/functions/symbols; a
+  // json column gets JSON null for those.
+  const text = stringify(value);
+  if (text === undefined) return "null";
   return text.replace(SURROGATE_ESCAPE, (m) => (m === "\\\\" ? m : "\\ufffd"));
 }
 

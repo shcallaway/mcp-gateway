@@ -20,6 +20,7 @@ import type {
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { eq } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
@@ -30,14 +31,7 @@ import { currentRefreshToken } from "./oauth-refresh.js";
 
 type UpstreamRow = typeof upstreams.$inferSelect;
 
-export type OauthRedirectMode = "gateway" | "loopback";
 export type LoopbackHost = "127.0.0.1" | "localhost";
-
-/** Hosts a loopback redirect may use, in the order registration tries them. */
-export const LOOPBACK_HOSTS: readonly LoopbackHost[] = [
-  "127.0.0.1",
-  "localhost",
-];
 
 export function loopbackPortOf(
   row: Pick<UpstreamRow, "oauthLoopbackPort">,
@@ -45,7 +39,7 @@ export function loopbackPortOf(
   return row.oauthLoopbackPort ?? config.OAUTH_LOOPBACK_PORT;
 }
 
-export function loopbackRedirectUrl(
+function loopbackRedirectUrl(
   host: LoopbackHost,
   port: number = config.OAUTH_LOOPBACK_PORT,
 ): string {
@@ -64,7 +58,7 @@ export const CLIENT_METADATA_PATH = "/oauth/client-metadata.json";
  * Undefined when API_URL isn't HTTPS (local dev), because authorization
  * servers can't fetch it and the MCP SDK rejects non-HTTPS client ids.
  */
-export function clientMetadataDocumentUrl(): string | undefined {
+function clientMetadataDocumentUrl(): string | undefined {
   if (!config.API_URL.startsWith("https://")) return undefined;
   return `${config.API_URL}${CLIENT_METADATA_PATH}`;
 }
@@ -105,7 +99,7 @@ function openJson<T>(sealed: string | null): T | undefined {
  * include `redirectUrl` (registered under an older gateway URL). Clients with
  * no recorded redirect_uris (pre-registered/static) are kept.
  */
-export function clientMatchesRedirect(
+function clientMatchesRedirect(
   info: OAuthClientInformationMixed | undefined,
   redirectUrl: string,
 ): boolean {
@@ -138,7 +132,9 @@ export class DbOAuthProvider implements OAuthClientProvider {
     private allowFlowInitiation = false,
     /** Force a loopback host while registering (startOauth's localhost retry). */
     private loopbackHost?: LoopbackHost,
-  ) {}
+  ) {
+    this.syncClientMetadataUrl();
+  }
 
   get redirectUrl(): string {
     if (redirectModeOf(this.row) === "loopback") {
@@ -186,14 +182,25 @@ export class DbOAuthProvider implements OAuthClientProvider {
    * as the fallback. The document lists only the gateway callback, so
    * loopback mode never uses it.
    */
-  get clientMetadataUrl(): string | undefined {
-    if (redirectModeOf(this.row) !== "gateway") return undefined;
-    if (this.discoveredMetadata?.registration_endpoint) return undefined;
-    return clientMetadataDocumentUrl();
+  clientMetadataUrl?: string;
+
+  /** Recompute `clientMetadataUrl`; call whenever the row or discovery state changes. */
+  private syncClientMetadataUrl(): void {
+    if (
+      redirectModeOf(this.row) !== "gateway" ||
+      this.discoveredMetadata?.registration_endpoint
+    ) {
+      delete this.clientMetadataUrl;
+      return;
+    }
+    const url = clientMetadataDocumentUrl();
+    if (url === undefined) delete this.clientMetadataUrl;
+    else this.clientMetadataUrl = url;
   }
 
   saveDiscoveryState(state: OAuthDiscoveryState): void {
     this.discoveredMetadata = state.authorizationServerMetadata;
+    this.syncClientMetadataUrl();
   }
 
   state(): string {
@@ -268,6 +275,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
         ...this.row,
         oauthTokensCiphertext: seal(JSON.stringify(merged)),
       };
+      this.syncClientMetadataUrl();
       return;
     }
     await this.persist({ oauthTokensCiphertext: seal(JSON.stringify(merged)) });
@@ -304,7 +312,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
   async invalidateCredentials(
     scope: "all" | "client" | "tokens" | "verifier" | "discovery",
   ): Promise<void> {
-    const patch: Partial<typeof upstreams.$inferInsert> = {};
+    const patch: Partial<UpstreamRow> = {};
     if (scope === "all" || scope === "tokens")
       patch.oauthTokensCiphertext = null;
     // The SDK calls this after invalid_grant on a refresh. If the stored grant
@@ -355,11 +363,10 @@ export class DbOAuthProvider implements OAuthClientProvider {
     );
   }
 
-  private async persist(
-    patch: Partial<typeof upstreams.$inferInsert>,
-  ): Promise<void> {
+  private async persist(patch: Partial<UpstreamRow>): Promise<void> {
     await db.update(upstreams).set(patch).where(eq(upstreams.id, this.row.id));
-    this.row = { ...this.row, ...patch } as UpstreamRow;
+    this.row = { ...this.row, ...patch };
+    this.syncClientMetadataUrl();
   }
 }
 

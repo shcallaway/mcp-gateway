@@ -20,34 +20,25 @@
  */
 
 import { createHash } from "node:crypto";
+
 import { and, eq, inArray } from "drizzle-orm";
 import { MAX_BULK_DECISION_ITEMS } from "shared";
+
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
-import {
-  type BatchRow,
-  BatchError,
-  approveBatch,
-  checkSelection,
-  denyBatch,
-  previewsOf,
-  runBatch,
-  runSequentially,
-} from "./batch.js";
+import { type BatchRow, BatchError, previewsOf } from "./batch-core.js";
+import { runSequentially } from "./batch-multi.js";
+import { runBatch } from "./batch-run.js";
+import { approveBatch, checkSelection, denyBatch } from "./batch.js";
 import { notifyDecided } from "./notifier.js";
-import { webhookAllowedBy } from "./webhook-config.js";
+import { loadPolicies } from "./policy-store.js";
 import { canonicalJson } from "./redact.js";
-import {
-  decide,
-  expireStale,
-  loadPolicies,
-  type RequestRow,
-  viaOf,
-} from "./store.js";
+import { decide, expireStale, type RequestRow, viaOf } from "./store.js";
+import { webhookAllowedBy } from "./webhook-config.js";
 
-export type BulkKind = "request" | "batch";
+type BulkKind = "request" | "batch";
 export interface BulkItem {
   kind: BulkKind;
   id: string;
@@ -72,20 +63,20 @@ export class BulkError extends Error {
 }
 
 /** What one assertion is bound to: the decision plus the sorted stored items. */
-export function bulkDigest(
+function bulkDigest(
   decision: BulkDecision,
   rows: Array<{ kind: BulkKind; id: string; hash: string }>,
 ): string {
   const items = rows
     .map((r) => [r.kind, r.id, r.hash] as const)
-    .sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
+    .toSorted((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
   return createHash("sha256")
     .update(canonicalJson({ bulk: true, decision, items }))
     .digest("hex");
 }
 
 /** The challenge key under which a bulk selection's assertion is issued and checked. */
-export const bulkKey = (digest: string) => `bulk:${digest}`;
+const bulkKey = (digest: string) => `bulk:${digest}`;
 
 interface Loaded {
   items: BulkItem[];
@@ -167,8 +158,14 @@ export async function bulkChallengeKey(
 
 type Plan =
   | { done: BulkResult }
-  | { kind: "request"; row: RequestRow }
-  | { kind: "batch"; batch: BatchRow; ids: string[]; digest: string };
+  | { kind: "request"; row: RequestRow; passkey: boolean }
+  | {
+      kind: "batch";
+      batch: BatchRow;
+      ids: string[];
+      digest: string;
+      passkey: boolean;
+    };
 
 /** A result for an item that is no longer pending, or null while it still is. */
 function settled(
@@ -194,6 +191,161 @@ const failed = (
   message: string,
 ): BulkResult => ({ kind, id, outcome: "failed", status, message });
 
+interface PlanContext {
+  userId: string;
+  decision: BulkDecision;
+  approverLabel: string | undefined;
+  allows: (slug: string) => boolean;
+}
+
+function planRequest(row: RequestRow, c: PlanContext): Plan {
+  const fail = (message: string): Plan => ({
+    done: failed("request", row.id, row.status, message),
+  });
+  const done = settled("request", row.id, row.status, row.expiresAt);
+  if (c.approverLabel && row.strength === "strong")
+    return fail("passkey_required");
+  if (done) return { done };
+  if (!c.allows(row.upstreamSlug)) return fail("method_not_allowed");
+  if (row.batchId) return fail("part of a batch; decide the batch");
+  if (row.mode !== "enforce") return fail("not an enforced request");
+  return { kind: "request", row, passkey: row.strength === "strong" };
+}
+
+async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
+  const fail = (message: string): Plan => ({
+    done: failed("batch", batch.id, batch.status, message),
+  });
+  if (c.approverLabel && batch.strength === "strong")
+    return fail("passkey_required");
+  const done = settled("batch", batch.id, batch.status, batch.expiresAt);
+  if (done) return { done };
+  if (
+    c.approverLabel &&
+    !previewsOf(batch)
+      .filter((p) => p.gated)
+      .every((p) => c.allows(p.slug))
+  )
+    return fail("method_not_allowed");
+  if (c.decision === "denied")
+    return { kind: "batch", batch, ids: [], digest: "", passkey: false };
+  try {
+    const ids = previewsOf(batch)
+      .filter((p) => p.request_id)
+      .map((p) => p.request_id as string);
+    const sel = await checkSelection(c.userId, batch.id, ids);
+    if (c.approverLabel && sel.strong) return fail("passkey_required");
+    return {
+      kind: "batch",
+      batch,
+      ids,
+      digest: sel.digest,
+      passkey: sel.strong || batch.strength === "strong",
+    };
+  } catch (err) {
+    if (!(err instanceof BatchError)) throw err;
+    return fail(err.message);
+  }
+}
+
+/** Decide a single request; a request that lost a race reports its current status. */
+async function decideRequest(
+  userId: string,
+  row: RequestRow,
+  decision: BulkDecision,
+  method: string,
+  approvedRows: RequestRow[],
+): Promise<BulkResult> {
+  const decided = await decide(userId, row.id, decision, { userId, method });
+  if (!decided) {
+    const now = await db
+      .select({ status: approvalRequests.status })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, row.id))
+      .limit(1);
+    const status = now[0]?.status ?? "decided";
+    return {
+      kind: "request",
+      id: row.id,
+      outcome: status === "expired" ? "expired" : "already_decided",
+      status,
+    };
+  }
+  notifyDecided({ id: decided.id, status: decision, via: viaOf(method) });
+  if (decision === "approved") approvedRows.push(decided);
+  return {
+    kind: "request",
+    id: decided.id,
+    outcome: "decided",
+    status: decision,
+  };
+}
+
+async function decideBatchPlan(
+  userId: string,
+  plan: Extract<Plan, { kind: "batch" }>,
+  decision: BulkDecision,
+  method: string,
+): Promise<BulkResult> {
+  const id = plan.batch.id;
+  if (decision === "denied") {
+    const ok = await denyBatch(userId, id, method);
+    if (!ok)
+      return {
+        kind: "batch",
+        id,
+        outcome: "already_decided",
+        status: "decided",
+      };
+    notifyDecided({ id, status: "denied", via: viaOf(method) });
+    return { kind: "batch", id, outcome: "decided", status: "denied" };
+  }
+  await approveBatch(userId, id, plan.ids, plan.digest, method);
+  void runBatch(id);
+  notifyDecided({ id, status: "approved", via: viaOf(method) });
+  return { kind: "batch", id, outcome: "decided", status: "running" };
+}
+
+/** Apply one planned decision, turning a failure into that item's result. */
+async function applyPlan(
+  userId: string,
+  item: BulkItem,
+  plan: Plan,
+  decision: BulkDecision,
+  method: string,
+  approvedRows: RequestRow[],
+): Promise<BulkResult> {
+  if ("done" in plan) return plan.done;
+  try {
+    if (plan.kind === "request")
+      return await decideRequest(
+        userId,
+        plan.row,
+        decision,
+        method,
+        approvedRows,
+      );
+    return await decideBatchPlan(userId, plan, decision, method);
+  } catch (err) {
+    if (!(err instanceof BatchError)) {
+      console.error("[approvals] bulk item failed", describeError(err));
+      return failed(
+        item.kind,
+        item.id,
+        "pending",
+        "unexpected error; try again",
+      );
+    }
+    return {
+      kind: item.kind,
+      id: item.id,
+      outcome: err.status === 409 ? "already_decided" : "failed",
+      status: "pending",
+      message: err.message,
+    };
+  }
+}
+
 /**
  * Decide every item independently. `verify(key, assertion)` is called once,
  * only when approving and any pending item needs a passkey (or an assertion
@@ -209,96 +361,25 @@ export async function decideBulk(
 ): Promise<{ results: BulkResult[]; method: string }> {
   const loaded = await load(userId, decision, rawItems);
   const policies = approverLabel ? await loadPolicies(userId) : null;
-  const allows = (slug: string) =>
-    !policies || webhookAllowedBy(policies.get(slug) ?? null);
+  const context: PlanContext = {
+    userId,
+    decision,
+    approverLabel,
+    allows: (slug) => !policies || webhookAllowedBy(policies.get(slug) ?? null),
+  };
 
   const plans = new Map<string, Plan>();
-  let needsPasskey = false;
   for (const item of loaded.items) {
-    const key = `${item.kind}:${item.id}`;
-    if (item.kind === "request") {
-      const row = loaded.requests.get(item.id) as RequestRow;
-      const done = settled("request", row.id, row.status, row.expiresAt);
-      if (approverLabel && row.strength === "strong")
-        plans.set(key, {
-          done: failed("request", row.id, row.status, "passkey_required"),
-        });
-      else if (done) plans.set(key, { done });
-      else if (!allows(row.upstreamSlug))
-        plans.set(key, {
-          done: failed("request", row.id, row.status, "method_not_allowed"),
-        });
-      else if (row.batchId)
-        plans.set(key, {
-          done: failed(
-            "request",
-            row.id,
-            row.status,
-            "part of a batch; decide the batch",
-          ),
-        });
-      else if (row.mode !== "enforce")
-        plans.set(key, {
-          done: failed(
-            "request",
-            row.id,
-            row.status,
-            "not an enforced request",
-          ),
-        });
-      else {
-        if (row.strength === "strong") needsPasskey = true;
-        plans.set(key, { kind: "request", row });
-      }
-      continue;
-    }
-    const batch = loaded.batches.get(item.id) as BatchRow;
-    if (approverLabel && batch.strength === "strong") {
-      plans.set(key, {
-        done: failed("batch", batch.id, batch.status, "passkey_required"),
-      });
-      continue;
-    }
-    const done = settled("batch", batch.id, batch.status, batch.expiresAt);
-    if (done) {
-      plans.set(key, { done });
-      continue;
-    }
-    if (
-      approverLabel &&
-      !previewsOf(batch)
-        .filter((p) => p.gated)
-        .every((p) => allows(p.slug))
-    ) {
-      plans.set(key, {
-        done: failed("batch", batch.id, batch.status, "method_not_allowed"),
-      });
-      continue;
-    }
-    if (decision === "denied") {
-      plans.set(key, { kind: "batch", batch, ids: [], digest: "" });
-      continue;
-    }
-    try {
-      const ids = previewsOf(batch)
-        .filter((p) => p.request_id)
-        .map((p) => p.request_id as string);
-      const sel = await checkSelection(userId, batch.id, ids);
-      if (approverLabel && sel.strong) {
-        plans.set(key, {
-          done: failed("batch", batch.id, batch.status, "passkey_required"),
-        });
-        continue;
-      }
-      if (sel.strong || batch.strength === "strong") needsPasskey = true;
-      plans.set(key, { kind: "batch", batch, ids, digest: sel.digest });
-    } catch (err) {
-      if (!(err instanceof BatchError)) throw err;
-      plans.set(key, {
-        done: failed("batch", batch.id, batch.status, err.message),
-      });
-    }
+    plans.set(
+      `${item.kind}:${item.id}`,
+      item.kind === "request"
+        ? planRequest(loaded.requests.get(item.id) as RequestRow, context)
+        : await planBatch(loaded.batches.get(item.id) as BatchRow, context),
+    );
   }
+  const needsPasskey = [...plans.values()].some(
+    (plan) => !("done" in plan) && plan.passkey,
+  );
 
   // One step-up for the whole selection. Deny never needs one.
   let method = approverLabel ?? "web";
@@ -316,98 +397,9 @@ export async function decideBulk(
   const approvedRows: RequestRow[] = [];
   for (const item of loaded.items) {
     const plan = plans.get(`${item.kind}:${item.id}`) as Plan;
-    if ("done" in plan) {
-      results.push(plan.done);
-      continue;
-    }
-    try {
-      if (plan.kind === "request") {
-        const decided = await decide(userId, plan.row.id, decision, {
-          userId,
-          method,
-        });
-        if (!decided) {
-          const now = await db
-            .select({ status: approvalRequests.status })
-            .from(approvalRequests)
-            .where(eq(approvalRequests.id, plan.row.id))
-            .limit(1);
-          const status = now[0]?.status ?? "decided";
-          results.push({
-            kind: "request",
-            id: plan.row.id,
-            outcome: status === "expired" ? "expired" : "already_decided",
-            status,
-          });
-          continue;
-        }
-        notifyDecided({ id: decided.id, status: decision, via: viaOf(method) });
-        if (decision === "approved") approvedRows.push(decided);
-        results.push({
-          kind: "request",
-          id: decided.id,
-          outcome: "decided",
-          status: decision,
-        });
-      } else if (decision === "denied") {
-        const ok = await denyBatch(userId, plan.batch.id, method);
-        if (!ok) {
-          results.push({
-            kind: "batch",
-            id: plan.batch.id,
-            outcome: "already_decided",
-            status: "decided",
-          });
-          continue;
-        }
-        notifyDecided({
-          id: plan.batch.id,
-          status: "denied",
-          via: viaOf(method),
-        });
-        results.push({
-          kind: "batch",
-          id: plan.batch.id,
-          outcome: "decided",
-          status: "denied",
-        });
-      } else {
-        await approveBatch(
-          userId,
-          plan.batch.id,
-          plan.ids,
-          plan.digest,
-          method,
-        );
-        void runBatch(plan.batch.id);
-        notifyDecided({
-          id: plan.batch.id,
-          status: "approved",
-          via: viaOf(method),
-        });
-        results.push({
-          kind: "batch",
-          id: plan.batch.id,
-          outcome: "decided",
-          status: "running",
-        });
-      }
-    } catch (err) {
-      if (!(err instanceof BatchError)) {
-        console.error("[approvals] bulk item failed", describeError(err));
-        results.push(
-          failed(item.kind, item.id, "pending", "unexpected error; try again"),
-        );
-        continue;
-      }
-      results.push({
-        kind: item.kind,
-        id: item.id,
-        outcome: err.status === 409 ? "already_decided" : "failed",
-        status: "pending",
-        message: err.message,
-      });
-    }
+    results.push(
+      await applyPlan(userId, item, plan, decision, method, approvedRows),
+    );
   }
   approvedRows.sort(
     (a, b) =>
@@ -428,7 +420,7 @@ export async function decideBulk(
         via: viaOf(method),
       },
       null,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[approvals] audit failed", describeError(err)),
     );
   return { results, method };

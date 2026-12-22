@@ -61,7 +61,7 @@ export function firstText(result: ToolResult): string {
  * When `preferName`, the `name` field is the id so it round-trips back through
  * the { name, arguments } execute dialect.
  */
-export function normalizeOperation(
+function normalizeOperation(
   raw: Record<string, unknown>,
   preferName: boolean,
 ): CatalogOperation | null {
@@ -82,7 +82,7 @@ export function normalizeOperation(
 }
 
 /** Plain MCP server: every tool is an operation. */
-export function toolToOperation(tool: UpstreamTool): CatalogOperation {
+function toolToOperation(tool: UpstreamTool): CatalogOperation {
   const op: CatalogOperation = {
     operation_id: tool.name,
     description: tool.description ?? "",
@@ -161,8 +161,11 @@ export function buildToolsCatalog(
 /** Which execute arg-shape the upstream's `execute` tool declares. */
 export function detectExecArgStyle(execTool: UpstreamTool): ExecArgStyle {
   const props =
-    (execTool.inputSchema as { properties?: Record<string, unknown> })
-      ?.properties ?? {};
+    (
+      execTool.inputSchema as
+        | { properties?: Record<string, unknown> }
+        | undefined
+    )?.properties ?? {};
   // Prefer the { name, arguments } dialect when offered — it is the current
   // contract on qualified-name servers (operationId/input there is deprecated).
   if ("name" in props) return "name";
@@ -194,10 +197,10 @@ export function parseSearchPage(
   const rawOps = Array.isArray(parsed)
     ? (parsed as Array<Record<string, unknown>>)
     : [
-        ...((parsed as { operations?: Array<Record<string, unknown>> })
+        ...((parsed as { operations?: Array<Record<string, unknown>> } | null)
           ?.operations ?? []),
-        ...((parsed as { tools?: Array<Record<string, unknown>> })?.tools ??
-          []),
+        ...((parsed as { tools?: Array<Record<string, unknown>> } | null)
+          ?.tools ?? []),
       ];
   const meta = (Array.isArray(parsed) ? {} : (parsed ?? {})) as Record<
     string,
@@ -241,8 +244,11 @@ export interface SearchPaging {
 
 export function detectSearchPaging(searchTool: UpstreamTool): SearchPaging {
   const props =
-    (searchTool.inputSchema as { properties?: Record<string, unknown> })
-      ?.properties ?? {};
+    (
+      searchTool.inputSchema as
+        | { properties?: Record<string, unknown> }
+        | undefined
+    )?.properties ?? {};
   const limit = props.limit as { maximum?: unknown } | undefined;
   return {
     offset: "offset" in props,
@@ -259,22 +265,20 @@ export function detectSearchPaging(searchTool: UpstreamTool): SearchPaging {
  * container (or alternate operation selector) arriving via context would
  * reach the upstream unchecked.
  */
-export const RESERVED_ENVELOPE_KEYS: readonly string[] = [
+const RESERVED_ENVELOPE_KEYS: ReadonlySet<string> = new Set([
   "name",
   "arguments",
   "input",
   "operationId",
   "operation_id",
-];
+]);
 
 /** Context keys that collide with the execute envelope (see RESERVED_ENVELOPE_KEYS). */
 export function reservedContextKeys(
   context: Record<string, unknown> | undefined,
 ): string[] {
   if (!context) return [];
-  return Object.keys(context).filter((key) =>
-    RESERVED_ENVELOPE_KEYS.includes(key),
-  );
+  return Object.keys(context).filter((key) => RESERVED_ENVELOPE_KEYS.has(key));
 }
 
 /**
@@ -303,7 +307,7 @@ export function buildExecuteEnvelope(
         };
   const siblings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(context ?? {}))
-    if (!RESERVED_ENVELOPE_KEYS.includes(key)) siblings[key] = value;
+    if (!RESERVED_ENVELOPE_KEYS.has(key)) siblings[key] = value;
   return { ...siblings, ...envelope };
 }
 

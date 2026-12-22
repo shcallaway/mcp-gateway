@@ -25,31 +25,32 @@
  */
 
 import {
-  type ApprovalPolicy,
+  type ApprovalPolicyInput,
   networkOfInput,
   type UpstreamNetwork,
   upstreamUpdateSchema,
 } from "shared";
 import { z } from "zod";
+
 import { truncate, wellFormed } from "../json-safe.js";
 import {
   gatewayOpsCatalog,
   parseGatewayOpInput,
   resolveModeToken,
 } from "../mcp/gateway-ops.js";
-import { ENABLED_MODES, isLoosening, ModeError, resolveTtl } from "./modes.js";
 import { TailnetAccessError, tailnetView } from "../tailnet.js";
-import { getPolicy } from "./store.js";
 import {
   getOwnedUpstreamBySlug,
   toView,
   UpstreamServiceError,
 } from "../upstreams-service.js";
+import { ENABLED_MODES, isLoosening, ModeError, resolveTtl } from "./modes.js";
+import { getPolicy } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { looksSecret, SECRET_KEY } from "./redact.js";
 
 /** Rule recorded on held management requests (not a policy; can't be edited). */
-export const MANAGE_GATED_RULE = "manage_gated: always (built in)";
+const MANAGE_GATED_RULE = "manage_gated: always (built in)";
 
 const MASKED_NEW = "[new value, masked]";
 const NOTES_PREVIEW = 1_500;
@@ -79,7 +80,7 @@ export function isAutoApprovedManageChange(
 }
 
 /** Rule recorded on manage_gated changes that run without approval. */
-export const MANAGE_AUTO_RULE =
+const MANAGE_AUTO_RULE =
   "manage_gated: new public server / OAuth connect runs without approval (built in)";
 
 /** Decision for an auto-approved manage change: overrides the gateway policy. */
@@ -96,11 +97,11 @@ export function isManageChange(operationId: string): boolean {
 }
 
 /** URL with its password and secret-looking query values masked. */
-export function previewUrl(raw: string): string {
+function previewUrl(raw: string): string {
   try {
     const url = new URL(raw);
     if (url.password) url.password = "masked";
-    for (const [key, value] of [...url.searchParams.entries()]) {
+    for (const [key, value] of Array.from(url.searchParams.entries())) {
       if (SECRET_KEY.test(key) || looksSecret(value))
         url.searchParams.set(key, "masked");
     }
@@ -174,6 +175,313 @@ export interface ManageHold {
   preview: Record<string, unknown>;
 }
 
+type HoldFn = (
+  strength: "any" | "strong",
+  preview: Record<string, unknown>,
+) => ManageHold;
+
+async function holdAddServer(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+  pendingAdds: PendingAdds | undefined,
+): Promise<ManageHold> {
+  const v = input as {
+    slug: string;
+    name: string;
+    url: string;
+    authType: string;
+    network?: UpstreamNetwork;
+    useTailnet?: boolean;
+    description?: string;
+    notes?: string;
+    authToken?: string;
+    oauthClientId?: string;
+    oauthClientSecret?: string;
+    oauthRedirectMode?: string;
+    oauthLoopbackPort?: number;
+    approval?: unknown;
+  };
+  if (
+    pendingAdds?.has(v.slug) ||
+    (await getOwnedUpstreamBySlug(userId, v.slug))
+  )
+    throw new UpstreamServiceError(
+      `a server with slug "${v.slug}" already exists`,
+      409,
+    );
+  return hold("any", {
+    slug: v.slug,
+    name: v.name,
+    url: previewUrl(v.url),
+    auth_type: v.authType,
+    network: networkOfInput(v) ?? "public",
+    description: v.description ?? null,
+    notes: clip(v.notes),
+    ...(v.oauthRedirectMode
+      ? { oauth_redirect_mode: v.oauthRedirectMode }
+      : {}),
+    ...(v.oauthLoopbackPort
+      ? { oauth_loopback_port: v.oauthLoopbackPort }
+      : {}),
+    ...(v.authToken ? { bearer_token: MASKED_NEW } : {}),
+    ...(v.oauthClientId ? { oauth_client_id: plain(v.oauthClientId) } : {}),
+    ...(v.oauthClientSecret ? { oauth_client_secret: MASKED_NEW } : {}),
+    ...(v.approval ? { approval_policy: v.approval } : {}),
+  });
+}
+
+const previewIfUrl = (value: unknown) =>
+  typeof value === "string" ? previewUrl(value) : value;
+
+async function holdUpdateServer(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+): Promise<ManageHold> {
+  // Parsing validates `approval` against the policy schema, so an invalid
+  // policy is rejected here and never queued.
+  const { slug, patch } = updateInput.parse(input);
+  const row = await existing(userId, slug);
+  const before = toView(row);
+  const changes: Record<string, { was: unknown; becomes: unknown }> = {};
+  let policyPreview: Record<string, unknown> | undefined;
+  if (patch.approval !== undefined) {
+    const was = await getPolicy(userId, row.slug);
+    const becomes = patch.approval ?? null;
+    const diff = policyDiff(was, becomes);
+    if (diff.length > 0) {
+      policyPreview = {
+        policy_diff: diff,
+        approval_policy: { was, becomes },
+      };
+      changes.approval_policy = {
+        was: was ? "[policy, see policy_diff]" : "[none]",
+        becomes: becomes ? "[policy, see policy_diff]" : "[removed]",
+      };
+    }
+  }
+  const compare = (
+    field: string,
+    was: unknown,
+    next: unknown,
+    show: (value: unknown) => unknown = (value) => value,
+  ) => {
+    if (next === undefined || next === was) return;
+    changes[field] = { was: show(was), becomes: show(next) };
+  };
+  compare("slug", before.slug, patch.slug);
+  compare("name", before.name, patch.name);
+  compare("description", before.description, patch.description);
+  compare("notes", before.notes, patch.notes, (value) =>
+    typeof value === "string" ? clip(value) : value,
+  );
+  compare("url", before.url, patch.url, previewIfUrl);
+  compare("network", before.network, networkOfInput(patch));
+  compare("enabled", before.enabled, patch.enabled);
+  compare(
+    "oauth_redirect_mode",
+    before.oauthRedirectMode,
+    patch.oauthRedirectMode,
+  );
+  compare(
+    "oauth_loopback_port",
+    before.oauthLoopbackPort,
+    patch.oauthLoopbackPort,
+  );
+  if (
+    patch.keepCredentials === true &&
+    (patch.url !== undefined || networkOfInput(patch) !== undefined)
+  )
+    changes.credentials = {
+      was: "[stored]",
+      becomes: "[kept across the move]",
+    };
+  if (patch.authToken !== undefined)
+    changes.bearer_token = {
+      was: row.authTokenCiphertext ? "[set]" : "[none]",
+      becomes: MASKED_NEW,
+    };
+  if (patch.oauthClientId !== undefined)
+    changes.oauth_client_id = {
+      was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
+      becomes: plain(patch.oauthClientId),
+    };
+  if (patch.oauthClientSecret !== undefined)
+    changes.oauth_client_secret = {
+      was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
+      becomes: MASKED_NEW,
+    };
+  if (Object.keys(changes).length === 0)
+    throw new UpstreamServiceError(
+      `update_server for "${slug}" changes nothing; nothing was queued.`,
+      400,
+    );
+  // Policy changes are the approval barrier itself: always passkey.
+  const strong =
+    policyPreview !== undefined ||
+    STRONG_UPDATE_FIELDS.some((field) => {
+      // `network` may arrive as the deprecated useTailnet boolean.
+      if (
+        (field === "network" ? networkOfInput(patch) : patch[field]) ===
+        undefined
+      )
+        return false;
+      if (field === "url") return patch.url !== before.url;
+      if (field === "network") return networkOfInput(patch) !== before.network;
+      if (field === "oauthRedirectMode")
+        return patch.oauthRedirectMode !== before.oauthRedirectMode;
+      if (field === "oauthLoopbackPort")
+        return patch.oauthLoopbackPort !== before.oauthLoopbackPort;
+      if (field === "keepCredentials") return patch.keepCredentials === true;
+      return true;
+    });
+  return hold(strong ? "strong" : "any", {
+    server: serverSummary(row),
+    changes,
+    ...policyPreview,
+  });
+}
+
+async function holdRemoveServer(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+): Promise<ManageHold> {
+  const { slug } = input as { slug: string };
+  return hold("strong", {
+    server: serverSummary(await existing(userId, slug)),
+  });
+}
+
+async function holdSetNotes(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+): Promise<ManageHold> {
+  const { slug, notes } = input as { slug: string; notes: string | null };
+  const row = await existing(userId, slug);
+  return hold("any", {
+    server: serverSummary(row),
+    changes: { notes: { was: clip(row.notes), becomes: clip(notes) } },
+  });
+}
+
+async function holdSetTailnet(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+): Promise<ManageHold> {
+  const v = input as {
+    enabled?: boolean;
+    authKey?: string | null;
+    hostname?: string;
+  };
+  let current: { enabled: boolean; hostname: string | null } | null = null;
+  try {
+    current = await tailnetView(userId);
+  } catch (err) {
+    if (!(err instanceof TailnetAccessError)) throw err;
+    throw new UpstreamServiceError(err.message, 403);
+  }
+  const changes: Record<string, { was: unknown; becomes: unknown }> = {};
+  if (v.enabled !== undefined)
+    changes.enabled = { was: current.enabled, becomes: v.enabled };
+  if (v.hostname !== undefined)
+    changes.hostname = { was: current.hostname, becomes: v.hostname };
+  if (v.authKey !== undefined)
+    changes.auth_key = {
+      was: "[write-only]",
+      becomes: v.authKey === null ? "[cleared]" : MASKED_NEW,
+    };
+  if (Object.keys(changes).length === 0)
+    throw new UpstreamServiceError(
+      "set_tailnet changes nothing; nothing was queued.",
+      400,
+    );
+  return hold("strong", { changes });
+}
+
+async function holdSetApprovalMode(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+): Promise<ManageHold> {
+  const v = input as {
+    token: string;
+    mode: "policy" | "read-only" | "auto" | "yolo";
+    ttl?: string;
+    server?: string;
+  };
+  const token = await resolveModeToken(userId, v.token);
+  if (v.server) await existing(userId, v.server);
+  if (!isLoosening(v.mode))
+    return hold("any", {
+      token: token.name,
+      becomes: "policy (normal approvals)",
+    });
+  if (!ENABLED_MODES.includes(v.mode))
+    throw new UpstreamServiceError(`${v.mode} mode is not enabled yet`, 400);
+  let seconds: number;
+  try {
+    seconds = resolveTtl(v.mode, v.ttl);
+  } catch (err) {
+    if (err instanceof ModeError)
+      throw new UpstreamServiceError(err.message, 400);
+    throw err;
+  }
+  return hold("strong", {
+    token: token.name,
+    becomes: v.mode,
+    server: v.server ?? "every server",
+    lasts: `${Math.round(seconds / 60)} minutes from approval, then back to normal approvals`,
+    never_applies_to: "gateway:* operations and calls held for management",
+  });
+}
+
+async function holdConnectOauth(
+  userId: string,
+  input: unknown,
+  hold: HoldFn,
+  pendingAdds: PendingAdds | undefined,
+): Promise<ManageHold> {
+  const { slug } = input as { slug: string };
+  const added = pendingAdds?.get(slug);
+  if (added && !(await getOwnedUpstreamBySlug(userId, slug))) {
+    if (added.authType !== "oauth")
+      throw new UpstreamServiceError(
+        `"${slug}" is not an oauth server; nothing was queued.`,
+        400,
+      );
+    return hold("any", {
+      server: {
+        slug,
+        name: added.name,
+        url: previewUrl(added.url),
+        auth_type: added.authType,
+        network: added.network,
+        added_earlier_in_this_batch: true,
+      },
+      after_approval:
+        "returns an authorize_url the operator opens to grant consent",
+    });
+  }
+  const row = await existing(userId, slug);
+  if (row.authType !== "oauth")
+    throw new UpstreamServiceError(
+      `"${slug}" is not an oauth server; nothing was queued.`,
+      400,
+    );
+  return hold("any", {
+    server: {
+      ...serverSummary(row),
+      oauth_redirect_mode: toView(row).oauthRedirectMode,
+    },
+    after_approval:
+      "returns an authorize_url the operator opens to grant consent",
+  });
+}
+
 /**
  * Validate one gated management change and describe it for the approval
  * card. Throws UpstreamServiceError (shown to the agent, nothing created)
@@ -187,307 +495,42 @@ export async function manageHold(
   pendingAdds?: PendingAdds,
 ): Promise<ManageHold> {
   const input = parseGatewayOpInput(operationId, rawInput);
-  const hold = (
-    strength: "any" | "strong",
-    preview: Record<string, unknown>,
-  ): ManageHold => ({
+  const hold: HoldFn = (strength, preview) => ({
     decision: { gated: true, rule: MANAGE_GATED_RULE, strength },
     preview: { change: operationId.replace(/_/g, " "), ...preview },
   });
 
   switch (operationId) {
-    case "add_server": {
-      const v = input as {
-        slug: string;
-        name: string;
-        url: string;
-        authType: string;
-        network?: UpstreamNetwork;
-        useTailnet?: boolean;
-        description?: string;
-        notes?: string;
-        authToken?: string;
-        oauthClientId?: string;
-        oauthClientSecret?: string;
-        oauthRedirectMode?: string;
-        oauthLoopbackPort?: number;
-        approval?: unknown;
-      };
-      if (
-        pendingAdds?.has(v.slug) ||
-        (await getOwnedUpstreamBySlug(userId, v.slug))
-      )
-        throw new UpstreamServiceError(
-          `a server with slug "${v.slug}" already exists`,
-          409,
-        );
-      return hold("any", {
-        slug: v.slug,
-        name: v.name,
-        url: previewUrl(v.url),
-        auth_type: v.authType,
-        network: networkOfInput(v) ?? "public",
-        description: v.description ?? null,
-        notes: clip(v.notes),
-        ...(v.oauthRedirectMode
-          ? { oauth_redirect_mode: v.oauthRedirectMode }
-          : {}),
-        ...(v.oauthLoopbackPort
-          ? { oauth_loopback_port: v.oauthLoopbackPort }
-          : {}),
-        ...(v.authToken ? { bearer_token: MASKED_NEW } : {}),
-        ...(v.oauthClientId ? { oauth_client_id: plain(v.oauthClientId) } : {}),
-        ...(v.oauthClientSecret ? { oauth_client_secret: MASKED_NEW } : {}),
-        ...(v.approval ? { approval_policy: v.approval } : {}),
-      });
-    }
-
-    case "update_server": {
-      // Parsing validates `approval` against the policy schema, so an invalid
-      // policy is rejected here and never queued.
-      const { slug, patch } = updateInput.parse(input);
-      const row = await existing(userId, slug);
-      const before = toView(row);
-      const changes: Record<string, { was: unknown; becomes: unknown }> = {};
-      let policyPreview: Record<string, unknown> | undefined;
-      if (patch.approval !== undefined) {
-        const was = await getPolicy(userId, row.slug);
-        const becomes = patch.approval ?? null;
-        const diff = policyDiff(was, becomes);
-        if (diff.length > 0) {
-          policyPreview = {
-            policy_diff: diff,
-            approval_policy: { was, becomes },
-          };
-          changes.approval_policy = {
-            was: was ? "[policy, see policy_diff]" : "[none]",
-            becomes: becomes ? "[policy, see policy_diff]" : "[removed]",
-          };
-        }
-      }
-      const compare = (
-        field: string,
-        was: unknown,
-        next: unknown,
-        show: (value: unknown) => unknown = (value) => value,
-      ) => {
-        if (next === undefined || next === was) return;
-        changes[field] = { was: show(was), becomes: show(next) };
-      };
-      const url = (value: unknown) =>
-        typeof value === "string" ? previewUrl(value) : value;
-      compare("slug", before.slug, patch.slug);
-      compare("name", before.name, patch.name);
-      compare("description", before.description, patch.description);
-      compare("notes", before.notes, patch.notes, (value) =>
-        typeof value === "string" ? clip(value) : value,
-      );
-      compare("url", before.url, patch.url, url);
-      compare("network", before.network, networkOfInput(patch));
-      compare("enabled", before.enabled, patch.enabled);
-      compare(
-        "oauth_redirect_mode",
-        before.oauthRedirectMode,
-        patch.oauthRedirectMode,
-      );
-      compare(
-        "oauth_loopback_port",
-        before.oauthLoopbackPort,
-        patch.oauthLoopbackPort,
-      );
-      if (
-        patch.keepCredentials === true &&
-        (patch.url !== undefined || networkOfInput(patch) !== undefined)
-      )
-        changes.credentials = {
-          was: "[stored]",
-          becomes: "[kept across the move]",
-        };
-      if (patch.authToken !== undefined)
-        changes.bearer_token = {
-          was: row.authTokenCiphertext ? "[set]" : "[none]",
-          becomes: MASKED_NEW,
-        };
-      if (patch.oauthClientId !== undefined)
-        changes.oauth_client_id = {
-          was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
-          becomes: plain(patch.oauthClientId),
-        };
-      if (patch.oauthClientSecret !== undefined)
-        changes.oauth_client_secret = {
-          was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
-          becomes: MASKED_NEW,
-        };
-      if (Object.keys(changes).length === 0)
-        throw new UpstreamServiceError(
-          `update_server for "${slug}" changes nothing; nothing was queued.`,
-          400,
-        );
-      // Policy changes are the approval barrier itself: always passkey.
-      const strong =
-        policyPreview !== undefined ||
-        STRONG_UPDATE_FIELDS.some((field) => {
-          // `network` may arrive as the deprecated useTailnet boolean.
-          if (
-            (field === "network" ? networkOfInput(patch) : patch[field]) ===
-            undefined
-          )
-            return false;
-          if (field === "url") return patch.url !== before.url;
-          if (field === "network")
-            return networkOfInput(patch) !== before.network;
-          if (field === "oauthRedirectMode")
-            return patch.oauthRedirectMode !== before.oauthRedirectMode;
-          if (field === "oauthLoopbackPort")
-            return patch.oauthLoopbackPort !== before.oauthLoopbackPort;
-          if (field === "keepCredentials")
-            return patch.keepCredentials === true;
-          return true;
-        });
-      return hold(strong ? "strong" : "any", {
-        server: serverSummary(row),
-        changes,
-        ...(policyPreview ?? {}),
-      });
-    }
-
-    case "remove_server": {
-      const { slug } = input as { slug: string };
-      return hold("strong", {
-        server: serverSummary(await existing(userId, slug)),
-      });
-    }
-
-    case "set_notes": {
-      const { slug, notes } = input as { slug: string; notes: string | null };
-      const row = await existing(userId, slug);
-      return hold("any", {
-        server: serverSummary(row),
-        changes: { notes: { was: clip(row.notes), becomes: clip(notes) } },
-      });
-    }
-
-    case "set_tailnet": {
-      const v = input as {
-        enabled?: boolean;
-        authKey?: string | null;
-        hostname?: string;
-      };
-      let current: { enabled: boolean; hostname: string | null } | null = null;
-      try {
-        current = await tailnetView(userId);
-      } catch (err) {
-        if (!(err instanceof TailnetAccessError)) throw err;
-        throw new UpstreamServiceError(err.message, 403);
-      }
-      const changes: Record<string, { was: unknown; becomes: unknown }> = {};
-      if (v.enabled !== undefined)
-        changes.enabled = { was: current?.enabled, becomes: v.enabled };
-      if (v.hostname !== undefined)
-        changes.hostname = { was: current?.hostname, becomes: v.hostname };
-      if (v.authKey !== undefined)
-        changes.auth_key = {
-          was: "[write-only]",
-          becomes: v.authKey === null ? "[cleared]" : MASKED_NEW,
-        };
-      if (Object.keys(changes).length === 0)
-        throw new UpstreamServiceError(
-          "set_tailnet changes nothing; nothing was queued.",
-          400,
-        );
-      return hold("strong", { changes });
-    }
-
-    case "set_approval_mode": {
-      const v = input as {
-        token: string;
-        mode: "policy" | "read-only" | "auto" | "yolo";
-        ttl?: string;
-        server?: string;
-      };
-      const token = await resolveModeToken(userId, v.token);
-      if (v.server) await existing(userId, v.server);
-      if (!isLoosening(v.mode))
-        return hold("any", {
-          token: token.name,
-          becomes: "policy (normal approvals)",
-        });
-      if (!ENABLED_MODES.includes(v.mode))
-        throw new UpstreamServiceError(
-          `${v.mode} mode is not enabled yet`,
-          400,
-        );
-      let seconds: number;
-      try {
-        seconds = resolveTtl(v.mode, v.ttl);
-      } catch (err) {
-        if (err instanceof ModeError)
-          throw new UpstreamServiceError(err.message, 400);
-        throw err;
-      }
-      return hold("strong", {
-        token: token.name,
-        becomes: v.mode,
-        server: v.server ?? "every server",
-        lasts: `${Math.round(seconds / 60)} minutes from approval, then back to normal approvals`,
-        never_applies_to: "gateway:* operations and calls held for management",
-      });
-    }
-
-    case "connect_oauth": {
-      const { slug } = input as { slug: string };
-      const added = pendingAdds?.get(slug);
-      if (added && !(await getOwnedUpstreamBySlug(userId, slug))) {
-        if (added.authType !== "oauth")
-          throw new UpstreamServiceError(
-            `"${slug}" is not an oauth server; nothing was queued.`,
-            400,
-          );
-        return hold("any", {
-          server: {
-            slug,
-            name: added.name,
-            url: previewUrl(added.url),
-            auth_type: added.authType,
-            network: added.network,
-            added_earlier_in_this_batch: true,
-          },
-          after_approval:
-            "returns an authorize_url the operator opens to grant consent",
-        });
-      }
-      const row = await existing(userId, slug);
-      if (row.authType !== "oauth")
-        throw new UpstreamServiceError(
-          `"${slug}" is not an oauth server; nothing was queued.`,
-          400,
-        );
-      return hold("any", {
-        server: {
-          ...serverSummary(row),
-          oauth_redirect_mode: toView(row).oauthRedirectMode,
-        },
-        after_approval:
-          "returns an authorize_url the operator opens to grant consent",
-      });
-    }
-
+    case "add_server":
+      return holdAddServer(userId, input, hold, pendingAdds);
+    case "update_server":
+      return holdUpdateServer(userId, input, hold);
+    case "remove_server":
+      return holdRemoveServer(userId, input, hold);
+    case "set_notes":
+      return holdSetNotes(userId, input, hold);
+    case "set_tailnet":
+      return holdSetTailnet(userId, input, hold);
+    case "set_approval_mode":
+      return holdSetApprovalMode(userId, input, hold);
+    case "connect_oauth":
+      return holdConnectOauth(userId, input, hold, pendingAdds);
     default:
       // Any future write op is gated too (fail closed), with the generic
       // strong approval until it gets a purpose-built preview.
       return hold("strong", {
-        input_keys: Object.keys((input ?? {}) as object),
+        input_keys: Object.keys(input ?? {}),
       });
   }
 }
 
 /** Flatten a policy into ordered `path: value` entries for diffing. */
-function policyEntries(policy: ApprovalPolicy | null): Map<string, string> {
+function policyEntries(
+  policy: ApprovalPolicyInput | null,
+): Map<string, string> {
   const out = new Map<string, string>();
   if (!policy) return out;
-  const { tools, ...rest } = policy as ApprovalPolicy & {
-    tools?: Record<string, unknown>;
-  };
+  const { tools, ...rest } = policy;
   for (const [key, value] of Object.entries(rest))
     if (value !== undefined) out.set(key, JSON.stringify(value));
   for (const [name, rule] of Object.entries(tools ?? {}))
@@ -500,9 +543,9 @@ function policyEntries(policy: ApprovalPolicy | null): Map<string, string> {
  * for removed/changed entries, "+ path: new" for added/changed ones. Empty
  * when the policies are equivalent (the change is a no-op).
  */
-export function policyDiff(
-  was: ApprovalPolicy | null,
-  becomes: ApprovalPolicy | null,
+function policyDiff(
+  was: ApprovalPolicyInput | null,
+  becomes: ApprovalPolicyInput | null,
 ): string[] {
   const a = policyEntries(was);
   const b = policyEntries(becomes);

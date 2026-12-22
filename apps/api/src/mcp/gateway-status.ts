@@ -1,18 +1,17 @@
-import { functionalOutcome } from "./tool-health.js";
-/**
- * Connection health as the gateway's MCP server presents it: initialize
- * `instructions`, the server list in the `search` tool description, and the
- * `gateway:status` operation (available to every credential, scoped to the
- * servers it can use).
- */
-
 import {
   HEALTH_LABEL,
   needsAttention,
   type CatalogOperation,
   type UpstreamHealth,
 } from "shared";
+/**
+ * Connection health as the gateway's MCP server presents it: initialize
+ * `instructions`, the server list in the `search` tool description, and the
+ * `gateway:status` operation (available to every credential, scoped to the
+ * servers it can use).
+ */
 import { z } from "zod";
+
 import { withTimeout } from "./errors.js";
 import {
   catalogOutcome,
@@ -22,6 +21,7 @@ import {
   type HealthOutcome,
 } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL } from "./health.js";
+import { functionalOutcome } from "./tool-health.js";
 import { getCatalog, type UpstreamConn } from "./upstream.js";
 
 const UNKNOWN: UpstreamHealth = {
@@ -45,7 +45,7 @@ export function healthOf(up: UpstreamConn): UpstreamHealth {
   return up.health ?? UNKNOWN;
 }
 
-export function attentionUpstreams(upstreams: UpstreamConn[]): UpstreamConn[] {
+function attentionUpstreams(upstreams: UpstreamConn[]): UpstreamConn[] {
   return upstreams.filter((up) => needsAttention(healthOf(up).status));
 }
 
@@ -118,7 +118,7 @@ export function buildInstructions(
   return lines.join("\n");
 }
 
-export const statusInputSchema = z.strictObject({
+const statusInputSchema = z.strictObject({
   recheck: z
     .boolean()
     .optional()
@@ -194,7 +194,9 @@ export async function connectionStatus(
 ): Promise<unknown> {
   const { recheck: doRecheck } = statusInputSchema.parse(input ?? {});
   const healths = await Promise.all(
-    upstreams.map((up) => (doRecheck ? recheck(up) : healthOf(up))),
+    upstreams.map((up) =>
+      doRecheck ? recheck(up) : Promise.resolve(healthOf(up)),
+    ),
   );
   const servers = upstreams.map((up, i) => {
     const health = healths[i] ?? UNKNOWN;

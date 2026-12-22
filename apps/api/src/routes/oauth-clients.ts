@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { and, eq, inArray } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { oauthClientPolicySchema } from "shared";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { oauthClient, oauthClientPolicies, upstreams } from "../db/schema.js";
@@ -16,9 +18,7 @@ type Env = { Variables: { userId: string } };
  * URL could otherwise show one client's name and policy while the request
  * authorizes another). Null unless the signature is valid and unexpired.
  */
-export async function consentClientId(
-  oauthQuery: string,
-): Promise<string | null> {
+async function consentClientId(oauthQuery: string): Promise<string | null> {
   if (!oauthQuery || oauthQuery.length > 8192) return null;
   try {
     if (!(await verifyOAuthQueryParams(oauthQuery, config.BETTER_AUTH_SECRET)))

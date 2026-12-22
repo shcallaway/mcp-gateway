@@ -6,12 +6,12 @@
 import { StreamableHTTPTransport } from "@hono/mcp";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
+
+import { gate } from "../approvals/store.js";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { oauthClientPolicies, upstreams } from "../db/schema.js";
 import { apiOriginForHost } from "../http-policy.js";
-import { withCaller } from "../telemetry.js";
-import { tailnetServeOrigin } from "../tailnet-serve.js";
 import {
   FixedWindowRateLimiter,
   rateLimitedResponse,
@@ -22,10 +22,11 @@ import {
   type Credential,
   passesIpLock,
 } from "../security.js";
-import { gate } from "../approvals/store.js";
+import { tailnetServeOrigin } from "../tailnet-serve.js";
+import { withCaller } from "../telemetry.js";
 import { connFromRow } from "./conn.js";
-import { resolveOAuthAccess } from "./oauth-token.js";
 import { createGatewayServer } from "./gateway.js";
+import { resolveOAuthAccess } from "./oauth-token.js";
 import { StaleCache } from "./stale-cache.js";
 import { resolveToken } from "./token-auth.js";
 import type { UpstreamConn } from "./upstream.js";
@@ -135,7 +136,7 @@ async function queryUserUpstreams(userId: string): Promise<UpstreamConn[]> {
   return rows.map(connFromRow);
 }
 
-export async function loadUserUpstreams(
+async function loadUserUpstreams(
   userId: string,
   allowedUpstreamSlugs: string[] | null = null,
 ): Promise<UpstreamConn[]> {

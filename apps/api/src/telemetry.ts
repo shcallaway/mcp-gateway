@@ -15,15 +15,17 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+
 import { context, metrics, SpanStatusCode, trace } from "@opentelemetry/api";
 import { eq } from "drizzle-orm";
+
 import { db } from "./db/client.js";
 import { upstreams } from "./db/schema.js";
 import { describeError } from "./log.js";
 import { UpstreamAuthError, UpstreamTimeoutError } from "./mcp/errors.js";
 import { isCallRejection } from "./mcp/health-core.js";
 
-export type CallOutcome =
+type CallOutcome =
   | "ok"
   | "error"
   | "timeout"
@@ -34,17 +36,16 @@ export type CallOutcome =
 type Caller = "hermes" | "claude" | "codex" | "other";
 const callerScope = new AsyncLocalStorage<Caller>();
 
+function callerOf(name: string | undefined): Caller {
+  if (name === "hermes" || name === "hermes agent") return "hermes";
+  if (name === "claude" || name === "claude desktop") return "claude";
+  return name === "codex" ? "codex" : "other";
+}
+
 /** Attribution only, never authorization. No arbitrary names enter the label. */
 export function withCaller<T>(client: string | null, call: () => T): T {
   const name = client?.trim().toLowerCase();
-  const caller =
-    name === "hermes" || name === "hermes agent"
-      ? "hermes"
-      : name === "claude" || name === "claude desktop"
-        ? "claude"
-        : name === "codex"
-          ? "codex"
-          : "other";
+  const caller = callerOf(name);
   return callerScope.run(caller, call);
 }
 
@@ -63,7 +64,7 @@ const approvals = meter.createCounter("gateway.approvals", {
 });
 
 /** How a thrown upstream error reads as a call outcome (not as connection health). */
-export function failureOutcome(err: unknown): CallOutcome {
+function failureOutcome(err: unknown): CallOutcome {
   if (err instanceof UpstreamTimeoutError)
     return err.mayAwaitApproval ? "approval_pending" : "timeout";
   if (err instanceof UpstreamAuthError)

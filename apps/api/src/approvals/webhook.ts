@@ -14,6 +14,7 @@
  */
 
 import { createHmac } from "node:crypto";
+
 import { config } from "../config.js";
 import { describeError } from "../log.js";
 import { batchV1, requestV1 } from "./frontend.js";
@@ -22,15 +23,13 @@ import type {
   DecidedApproval,
   PendingApproval,
 } from "./notifier.js";
-import { loadPolicies } from "./store.js";
+import { loadPolicies } from "./policy-store.js";
 import { parseWebhooks, type WebhookConfig } from "./webhook-config.js";
-
-export { parseWebhooks, type WebhookConfig };
 
 const TIMEOUT_MS = 5_000;
 
 /** `t=<ts>,v1=<hex>` for a body. */
-export function signWebhook(
+function signWebhook(
   secret: string,
   body: string,
   timestamp = Math.floor(Date.now() / 1000),
@@ -86,7 +85,7 @@ async function pendingView(item: PendingApproval): Promise<unknown> {
   return batchV1(item.batch, policies);
 }
 
-export function webhookNotifier(hook: WebhookConfig): ApprovalNotifier {
+function webhookNotifier(hook: WebhookConfig): ApprovalNotifier {
   return {
     id: `webhook:${hook.name}`,
     enabled: () => true,

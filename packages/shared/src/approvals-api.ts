@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { upstreamSlugSchema } from "./slug.js";
+
 import {
   approvalPolicySchema,
   approvalStrengthSchema,
   MAX_BATCH_ITEMS,
 } from "./approvals.js";
+import { upstreamSlugSchema } from "./slug.js";
 
 /**
  * Approvals Frontend API v1 (/approvals/api/v1/*): the contract every

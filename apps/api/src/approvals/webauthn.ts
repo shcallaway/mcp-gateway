@@ -14,15 +14,16 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { and, eq } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { webauthnCredentials } from "../db/schema.js";
-import { forgetPasskeyCount } from "./store.js";
+import { forgetPasskeyCount } from "./policy-store.js";
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const challenges = new Map<
   string,
-  { challenge: string; at: number; rpId?: string }
+  { challenge: string; at: number; rpId?: string | undefined }
 >();
 /** How long a passkey-add step-up on one host lets a new host enroll (see passkeyAddGrants). */
 const ENROLL_GRANT_TTL_MS = 10 * 60_000;
@@ -40,9 +41,9 @@ const passkeyAddGrants = new Map<string, number>();
 /** RP id new passkeys are registered under (WEBAUTHN_RP_ID, default the API host). */
 export const rpId = config.webauthnRpId;
 /** RP ids accepted when verifying (WEBAUTHN_RP_IDS + rpId). */
-export const expectedRpIds = config.webauthnRpIds;
+const expectedRpIds = config.webauthnRpIds;
 /** Origins a ceremony may come from (API origin + WEBAUTHN_ORIGINS). */
-export const expectedOrigins = config.webauthnOrigins;
+const expectedOrigins = config.webauthnOrigins;
 /** RP id of passkeys stored before rp_id was recorded. */
 const legacyRpId = new URL(config.API_URL).hostname;
 
@@ -92,9 +93,7 @@ function take(key: string): string | null {
  * id that fits (e.g. approvals.<tailnet>.ts.net on the tailnet host). Null
  * when none fits: the browser would refuse the ceremony anyway.
  */
-export function registrationRpIdFor(
-  origin: string | null | undefined,
-): string | null {
+function registrationRpIdFor(origin: string | null | undefined): string | null {
   if (rpIdFits(rpId, origin)) return rpId;
   return expectedRpIds.find((rp) => rpIdFits(rp, origin)) ?? null;
 }

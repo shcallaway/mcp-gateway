@@ -7,13 +7,14 @@
  * costs at most one write per COALESCE_MS.
  */
 
-import { nextToolHealth } from "./tool-health.js";
 import { eq, sql } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { type HealthOutcome, withStickyAuthFailure } from "./health-core.js";
+import { nextToolHealth } from "./tool-health.js";
 
 /** Where the dashboard lists connections needing attention. */
 export const DASHBOARD_ATTENTION_URL = `${config.APP_URL}/?attention=1`;
@@ -94,7 +95,7 @@ export function noteCallSuccess(upstreamId: string): void {
 
 /** Fire-and-forget recordHealth for hot paths. */
 export function noteHealth(upstreamId: string, outcome: HealthOutcome): void {
-  recordHealth(upstreamId, outcome).catch((err) =>
+  recordHealth(upstreamId, outcome).catch((err: unknown) =>
     console.error(
       `[health] failed to record ${outcome.status} for upstream ${upstreamId}:`,
       describeError(err),
@@ -143,7 +144,7 @@ export function noteToolResult(
   authReason?: string,
 ): Promise<void> {
   return recordToolResult(upstreamId, operation, isError, authReason).catch(
-    (err) =>
+    (err: unknown) =>
       console.error(
         `[health] failed to record tool result for ${upstreamId}:`,
         describeError(err),
@@ -151,7 +152,7 @@ export function noteToolResult(
   );
 }
 
-export async function recordToolResult(
+async function recordToolResult(
   upstreamId: string,
   operation: string,
   isError: boolean,

@@ -2,6 +2,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+
 import {
   approverLabel,
   DEFAULT_APPROVER_TTL_HOURS,
@@ -33,7 +34,7 @@ approverClientsRoute.use("*", async (c, next) => {
   if (!accountId)
     return c.json({ error: "Linked owner account required." }, 403);
   c.set("accountId", accountId);
-  await next();
+  return next();
 });
 
 approverClientsRoute.get("/", async (c) => {
@@ -123,8 +124,8 @@ const change = z
   .object({
     operation: action,
     assertion: z
-      .object({ id: z.string(), response: z.object({}).passthrough() })
-      .passthrough(),
+      .object({ id: z.string(), response: z.object({}).loose() })
+      .loose(),
   })
   .strict();
 
@@ -235,5 +236,7 @@ approverClientsRoute.post("/change", async (c) => {
         );
       return c.json({ ok: true });
     }
+    default:
+      return c.json({ error: "Unknown client change." }, 400);
   }
 });

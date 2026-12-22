@@ -37,11 +37,11 @@ function offersOnlyIdentityScopes(offered: readonly string[]): boolean {
  * email, phone, offline_access): then there is no API scope for the server's
  * defaults to lose. A server that does list API scopes is left to the SDK.
  */
-export function scopeWithOfflineAccess(
+function scopeWithOfflineAccess(
   resourceScopes: readonly string[] | undefined,
   server: {
-    scopes_supported?: readonly string[];
-    grant_types_supported?: readonly string[];
+    scopes_supported?: readonly string[] | undefined;
+    grant_types_supported?: readonly string[] | undefined;
   },
 ): string | undefined {
   const base = resourceScopes?.filter(Boolean) ?? [];

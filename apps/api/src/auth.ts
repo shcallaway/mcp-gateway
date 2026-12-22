@@ -1,7 +1,8 @@
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { oauthProvider } from "@better-auth/oauth-provider";
 import { jwt } from "better-auth/plugins/jwt";
+
 import { CLIENT_IP_HEADER } from "./client-ip";
 import { config } from "./config";
 import { db } from "./db/client";
@@ -144,5 +145,3 @@ export const auth = betterAuth({
       : {}),
   },
 });
-
-export type Session = typeof auth.$Infer.Session;

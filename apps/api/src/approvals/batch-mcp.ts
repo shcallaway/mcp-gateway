@@ -5,6 +5,8 @@
 
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
+
+import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
 import {
   type BatchItemView,
@@ -12,9 +14,9 @@ import {
   batchItems,
   FINAL_BATCH,
   getBatch,
-  MAX_BATCH_ITEMS,
-  runBatch,
-} from "./batch.js";
+} from "./batch-core.js";
+import { runBatch } from "./batch-run.js";
+import { MAX_BATCH_ITEMS } from "./batch.js";
 import type { McpToolResult } from "./hold.js";
 import { notifyPending } from "./notifier.js";
 import { batchUrl, REQUEST_TTL_LABEL } from "./store.js";
@@ -75,7 +77,7 @@ export const executeBatchInputSchema = z.strictObject({
     ),
 });
 
-export const batchResultInputSchema = z.strictObject({
+const batchResultInputSchema = z.strictObject({
   batch_id: z.string().min(1).max(100).describe("Batch id (apb_…)"),
 });
 
@@ -117,13 +119,34 @@ export async function notifyBatch(batch: BatchRow): Promise<void> {
   await notifyPending({ kind: "batch", batch });
 }
 
+/** The result or error field of one item's view; wrapped is the untrusted-wrapped text. */
+function itemOutcome(
+  item: BatchItemView,
+  plain: string,
+  wrapped: string,
+): { error: string } | { result: string } {
+  if (item.status === "skipped") return { error: plain };
+  if (item.result?.isError) return { error: wrapped };
+  return { result: wrapped };
+}
+
+/** The agent-facing note for a batch that reached a final status. */
+function batchNote(status: BatchRow["status"]): string | undefined {
+  if (status === "denied")
+    return "DENIED: the operator denied this batch. Do not retry any item; ask the operator what to do instead.";
+  if (status === "expired")
+    return `EXPIRED: nobody decided within ${REQUEST_TTL_LABEL}; nothing ran. Do not resubmit automatically; ask the operator first.`;
+  if (status === "done") return undefined;
+  return "Some items did not run (see each item's status). Do not retry failed or skipped items without asking the operator.";
+}
+
 function itemResultText(item: BatchItemView): string | null {
   if (!item.result) return null;
   return item.result.content.map((c) => c.text).join("\n");
 }
 
 /** The agent-facing view of a batch: summary + per-item status/results. */
-export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
+function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
   return {
     batch_id: batch.id,
     title: batch.title,
@@ -143,7 +166,7 @@ export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
       : {}),
     approval_url: batchUrl(batch.id),
     items: items.map((item) => {
-      const text = itemResultText(item);
+      const resultText = itemResultText(item);
       const slug = item.operation_id.split(":")[0] ?? "unknown";
       return {
         index: item.index,
@@ -152,13 +175,13 @@ export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
         ...(item.id ? { id: item.id } : {}),
         status: item.status,
         ...(item.ran_at ? { ran_at: item.ran_at } : {}),
-        ...(text !== null
-          ? item.status === "skipped"
-            ? { error: text }
-            : item.result?.isError
-              ? { error: wrap(`upstream:${slug}:result`, text) }
-              : { result: wrap(`upstream:${slug}:result`, text) }
-          : {}),
+        ...(resultText === null
+          ? {}
+          : itemOutcome(
+              item,
+              resultText,
+              wrap(`upstream:${slug}:result`, resultText),
+            )),
       };
     }),
   };
@@ -176,14 +199,7 @@ async function finalBatchResult(
   wrap: Wrap,
 ): Promise<McpToolResult> {
   const view = batchView(batch, await batchItems(batch), wrap);
-  const note =
-    batch.status === "denied"
-      ? "DENIED: the operator denied this batch. Do not retry any item; ask the operator what to do instead."
-      : batch.status === "expired"
-        ? `EXPIRED: nobody decided within ${REQUEST_TTL_LABEL}; nothing ran. Do not resubmit automatically; ask the operator first.`
-        : batch.status === "done"
-          ? undefined
-          : "Some items did not run (see each item's status). Do not retry failed or skipped items without asking the operator.";
+  const note = batchNote(batch.status);
   return text(
     note ? { ...view, note } : view,
     batch.status === "denied" ||
@@ -191,8 +207,6 @@ async function finalBatchResult(
       batch.status === "failed",
   );
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Hold once for the whole batch; inline results when it finishes in time. */
 export async function holdBatch(

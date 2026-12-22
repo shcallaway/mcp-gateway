@@ -2,6 +2,7 @@
 
 import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { MAX_MANAGE_TOKEN_DAYS } from "shared";
+
 import { db } from "../db/client.js";
 import { gatewayTokens } from "../db/schema.js";
 import { describeError } from "../log.js";
@@ -28,7 +29,7 @@ const MANAGE_MAX_LIFETIME_MS = MAX_MANAGE_TOKEN_DAYS * 86_400_000 + 3_600_000;
  * Scopes a token row actually grants. "manage" (gateway:* config ops) is only
  * honored on short-lived tokens, whatever the row says.
  */
-export function effectiveScopes(row: {
+function effectiveScopes(row: {
   scopes: string;
   createdAt: Date;
   expiresAt: Date;
@@ -80,7 +81,7 @@ export async function resolveToken(
     .update(gatewayTokens)
     .set({ lastUsedAt: new Date() })
     .where(eq(gatewayTokens.id, row.id))
-    .catch((err) =>
+    .catch((err: unknown) =>
       console.error("[mcp] last_used_at update failed:", describeError(err)),
     );
   return {

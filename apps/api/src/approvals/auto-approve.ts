@@ -29,6 +29,7 @@
  */
 
 import { randomBytes } from "node:crypto";
+
 import {
   and,
   desc,
@@ -50,6 +51,9 @@ import {
   type AutoApproveStateV1,
   type AutoApproveWindowV1,
 } from "shared";
+
+import { ignoreError } from "../async-utils.js";
+import { config } from "../config.js";
 import { db } from "../db/client.js";
 import {
   approvalBatches,
@@ -58,12 +62,12 @@ import {
   upstreams,
   user,
 } from "../db/schema.js";
-import { config } from "../config.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
-import type { ItemPreview } from "./batch.js";
+import { nonEmpty } from "../text.js";
+import type { ItemPreview } from "./batch-core.js";
+import { type GateInput, loadPolicies, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
-import { type GateInput, loadPolicies, requestValues } from "./store.js";
 
 export type WindowRow = typeof autoApproveWindows.$inferSelect;
 
@@ -93,7 +97,7 @@ const notExpired = (now: Date) =>
  * The user's window in force right now (not revoked, not expired), newest
  * first. Throws when the table can't be read: callers hold the call.
  */
-export async function activeWindow(
+async function activeWindow(
   userId: string,
   now = new Date(),
 ): Promise<WindowRow | null> {
@@ -113,7 +117,7 @@ export async function activeWindow(
 }
 
 /** Whether a window's scope names this operation (empty scope = every server). */
-export function windowCovers(
+function windowCovers(
   scope: readonly AutoApproveScopeEntry[],
   slug: string,
   operationId: string,
@@ -222,7 +226,7 @@ export async function recordWindowPass(
       via,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] window audit failed", describeError(err)),
   );
 }
@@ -295,13 +299,21 @@ async function gatedServers(userId: string): Promise<string[]> {
   return registered
     .map((r) => r.slug)
     .filter((slug) => slug !== "gateway" && gated.has(slug))
-    .sort();
+    .toSorted();
 }
 
 const RECENT_LIMIT = 50;
 const RECENT_BATCH_LIMIT = 20;
 
 /** What the app shows: the window in force, the calls windows ran, and what can be covered. */
+function lastDurationSeconds(
+  createdAt: Date,
+  expiresAt: Date | null,
+): number | null {
+  if (!expiresAt) return null;
+  return Math.round((expiresAt.getTime() - createdAt.getTime()) / 1000);
+}
+
 export async function autoApproveState(
   userId: string,
 ): Promise<AutoApproveStateV1> {
@@ -383,11 +395,7 @@ export async function autoApproveState(
     max_seconds: AUTO_APPROVE_MAX_SECONDS,
     ai_max_seconds: AUTO_APPROVE_MAX_SECONDS,
     last_duration_seconds: last
-      ? last.expiresAt
-        ? Math.round(
-            (last.expiresAt.getTime() - last.createdAt.getTime()) / 1000,
-          )
-        : null
+      ? lastDurationSeconds(last.createdAt, last.expiresAt)
       : undefined,
     ai_live:
       Boolean(config.APPROVAL_JUDGE_API_KEY) &&
@@ -473,7 +481,7 @@ export async function createWindow(p: {
             ? null
             : new Date(now.getTime() + p.durationSeconds * 1000),
         createdVia: p.via,
-        reason: p.reason?.trim() || null,
+        reason: nonEmpty(p.reason?.trim()) ?? null,
       })
       .returning();
     if (!inserted) throw new Error("window insert returned nothing");
@@ -500,7 +508,7 @@ export async function createWindow(p: {
       via: p.via,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] window audit failed", describeError(err)),
   );
   return windowView(row);
@@ -521,7 +529,7 @@ async function announceEnd(
       via: "gateway",
     },
     null,
-  ).catch(() => {});
+  ).catch(ignoreError);
   // Lazy: notifier.ts imports store.ts, which imports this module.
   if (reason === "expired") {
     const { notifyWindowEnded } = await import("./notifier.js");
@@ -553,14 +561,14 @@ export async function revokeWindow(
     )
     .returning();
   if (!row) return null;
-  return announceEnd(row, "revoked").catch((err) => {
+  return announceEnd(row, "revoked").catch((err: unknown) => {
     console.error("[approvals] window end audit failed", describeError(err));
     return 0;
   });
 }
 
 /** Announce windows that ran out. The update is the claim, so each ends once. */
-export async function sweepExpiredWindows(): Promise<void> {
+async function sweepExpiredWindows(): Promise<void> {
   const rows = await db
     .update(autoApproveWindows)
     .set({ endNotifiedAt: new Date() })
@@ -573,7 +581,7 @@ export async function sweepExpiredWindows(): Promise<void> {
     )
     .returning();
   for (const row of rows)
-    void announceEnd(row, "expired").catch((err) =>
+    void announceEnd(row, "expired").catch((err: unknown) =>
       console.error(
         "[approvals] window expiry alert failed",
         describeError(err),
@@ -581,11 +589,13 @@ export async function sweepExpiredWindows(): Promise<void> {
     );
 }
 
+const sweepWindowsTick = (): void => {
+  sweepExpiredWindows().catch((err: unknown) =>
+    console.error("[approvals] window sweep failed", describeError(err)),
+  );
+};
+
 export function startAutoApproveSweeper(): void {
-  const tick = () =>
-    sweepExpiredWindows().catch((err) =>
-      console.error("[approvals] window sweep failed", describeError(err)),
-    );
-  setTimeout(tick, 10_000);
-  setInterval(tick, 30_000).unref?.();
+  setTimeout(sweepWindowsTick, 10_000);
+  setInterval(sweepWindowsTick, 30_000).unref();
 }

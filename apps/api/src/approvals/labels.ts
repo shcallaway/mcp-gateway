@@ -1,50 +1,6 @@
 /**
- * Display labels for the Frontend API views:
- * status text, PT timestamps and plain-English policy rule labels.
+ * Plain-English policy rule labels for the Frontend API views.
  */
-
-export const STATUS_LABEL: Record<string, string> = {
-  shadow: "shadow (ran without approval)",
-  pending: "waiting for you",
-  approved: "approved",
-  executing: "running",
-  done: "approved · ran",
-  failed: "approved · failed",
-  denied: "denied",
-  expired: "expired",
-  skipped: "skipped (not run)",
-};
-
-export const BATCH_LABEL: Record<string, string> = {
-  pending: "waiting for you",
-  running: "approved · running",
-  done: "done",
-  partial: "partly done",
-  failed: "failed",
-  denied: "denied",
-  expired: "expired",
-};
-
-const PT_PARTS = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Los_Angeles",
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** "Oct 26, 8:13 AM PT" (year added when it isn't the current one). */
-export function formatPt(date: Date, now: Date = new Date()): string {
-  const parts = Object.fromEntries(
-    PT_PARTS.formatToParts(date).map((p) => [p.type, p.value]),
-  );
-  const nowYear = PT_PARTS.formatToParts(now).find(
-    (p) => p.type === "year",
-  )?.value;
-  const year = parts.year !== nowYear ? `, ${parts.year}` : "";
-  return `${parts.month} ${parts.day}${year}, ${parts.hour}:${parts.minute} ${parts.dayPeriod} PT`;
-}
 
 /**
  * Short plain-English label for a policy rule string as produced by

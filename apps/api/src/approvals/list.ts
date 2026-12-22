@@ -8,11 +8,12 @@
 import { and, desc, eq, gte } from "drizzle-orm";
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
+
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
 import { expireStale } from "./store.js";
 
-export const listApprovalsInputSchema = z.strictObject({
+const listApprovalsInputSchema = z.strictObject({
   days: z
     .number()
     .int()
@@ -52,10 +53,16 @@ export const listApprovalsOperation: CatalogOperation = {
 };
 
 /** Rule text without the per-call new_recipient outcome (which names recipients). */
-export function baseRule(rule: string): string {
+function baseRule(rule: string): string {
   const dash = rule.indexOf(" — ");
   return dash >= 0 ? rule.slice(0, dash) : rule;
 }
+
+const median = (xs: number[]) => {
+  if (xs.length === 0) return null;
+  const sorted = xs.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? null;
+};
 
 export async function listApprovals(userId: string, input: unknown) {
   const args = listApprovalsInputSchema.parse(input ?? {});
@@ -121,16 +128,11 @@ export async function listApprovals(userId: string, input: unknown) {
         Math.round((r.decidedAt.getTime() - r.createdAt.getTime()) / 1000),
       );
   }
-  const median = (xs: number[]) => {
-    if (xs.length === 0) return null;
-    const sorted = [...xs].sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)] ?? null;
-  };
   return {
     since: since.toISOString(),
     total: rows.length,
     summary: [...summary.values()]
-      .sort((a, b) => b.total - a.total)
+      .toSorted((a, b) => b.total - a.total)
       .map((s) => ({
         server: s.server,
         rule: s.rule,

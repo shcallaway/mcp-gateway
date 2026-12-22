@@ -1,0 +1,33 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "apps/api": {
+      "entry": [
+        "scripts/*.ts",
+        "vendor/mcp-kit-telemetry.mjs"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "scripts/**/*.ts",
+        "vendor/**/*.mjs"
+      ]
+    },
+    "apps/web": {
+      "entry": [
+        "server/*.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "server/**/*.ts"
+      ]
+    },
+    ".": {
+      "entry": [
+        "tools/egress-relay/relay.ts"
+      ],
+      "project": [
+        "tools/egress-relay/*.ts"
+      ]
+    }
+  }
+}

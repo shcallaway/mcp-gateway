@@ -1,37 +1,41 @@
+import { randomBytes } from "node:crypto";
+
 import { auth as oauthFlow } from "@modelcontextprotocol/sdk/client/auth.js";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { randomBytes } from "node:crypto";
 import {
   oauthCompleteSchema,
   upstreamCreateSchema,
   upstreamUpdateSchema,
   type UpstreamOperationsResult,
 } from "shared";
+
 import { auth } from "../auth.js";
 import { config } from "../config.js";
 import { open } from "../crypto.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
-import { requestIp } from "../rate-limit.js";
 import { describeError } from "../log.js";
-import { recordAudit } from "../security.js";
 import { connFromRow } from "../mcp/conn.js";
 import { DbOAuthProvider } from "../mcp/oauth.js";
 import { getCatalog } from "../mcp/upstream.js";
 import { networkAwareFetch } from "../network-dial.js";
 import { networkOfRow } from "../network-hosts.js";
+import { requestIp } from "../rate-limit.js";
+import { recordAudit } from "../security.js";
+import {
+  completeLoopbackOauth,
+  startOauth,
+  testUpstream,
+} from "../upstreams-connect.js";
 import {
   UpstreamServiceError,
-  completeLoopbackOauth,
   createUpstream,
   deleteUpstream,
   getOwnedUpstream,
   listUpstreams,
   markReconnected,
-  startOauth,
-  testUpstream,
   toView,
   updateUpstream,
   hashOauthBrowserNonce,
@@ -158,7 +162,7 @@ export const upstreamsRoute = new Hono<Env>()
         credential: {
           kind: "session",
           id: c.get("userId"),
-          label: c.get("userEmail") ?? "dashboard",
+          label: c.get("userEmail"),
         },
         event: "oauth_loopback_connected",
         operation: existing.slug,
@@ -167,7 +171,7 @@ export const upstreamsRoute = new Hono<Env>()
         ip: requestIp(c.req.raw.headers),
         userAgent: c.req.header("user-agent") ?? null,
       },
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[audit] insert failed", describeError(err)),
     );
     return c.json({ connected: true });

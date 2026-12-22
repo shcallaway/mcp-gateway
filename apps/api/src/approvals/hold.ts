@@ -5,12 +5,13 @@
 
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
+
+import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
 import { runApproved } from "./execute.js";
 import { notifyRequest } from "./methods.js";
+import { type GateOutcome, getPolicy } from "./policy-store.js";
 import {
-  type GateOutcome,
-  getPolicy,
   getRequest,
   readResult,
   type RequestRow,
@@ -35,7 +36,7 @@ const FINAL = new Set([
   "skipped",
 ]);
 
-export const approvalResultInputSchema = z.strictObject({
+const approvalResultInputSchema = z.strictObject({
   id: z.string().min(1).max(100).describe("Approval request id (apr_…)"),
 });
 
@@ -121,8 +122,6 @@ function pendingResult(row: RequestRow): McpToolResult {
   );
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** Notify, then hold the call until decided/executed or the hold elapses. */
 export async function holdForDecision(
   userId: string,
@@ -139,7 +138,7 @@ export async function holdForDecision(
   const slug = row.upstreamSlug;
   const notified = getPolicy(userId, slug)
     .then((policy) => notifyRequest(row as RequestRow, policy))
-    .catch((err) => {
+    .catch((err: unknown) => {
       console.error("[approvals] notify failed", err);
     });
   const deadline = Date.now() + holdMs;

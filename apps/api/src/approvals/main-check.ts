@@ -34,7 +34,7 @@ export type MainCheck =
     };
 
 /** Whether a gated call is a promote whose sha must be checked. */
-export const isPromoteCall = (slug: string, operationId: string): boolean =>
+const isPromoteCall = (slug: string, operationId: string): boolean =>
   slug === EXEC_SLUG && PROMOTE_OPERATIONS.has(operationId);
 
 const cache = new Map<string, { onMain: boolean; until: number }>();
@@ -53,16 +53,17 @@ function parseOnMain(text: string): boolean | null {
   }
 }
 
+const unverified = (detail: string): MainCheck => ({
+  ok: false,
+  reason: "couldn't verify",
+  detail,
+});
+
 /** Is `sha` reachable from monorepo main? Never throws; a failure is `couldn't verify`. */
 export async function checkShaOnMain(
   userId: string,
   sha: unknown,
 ): Promise<MainCheck> {
-  const unverified = (detail: string): MainCheck => ({
-    ok: false,
-    reason: "couldn't verify",
-    detail,
-  });
   if (typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha))
     return unverified("the call has no 40-character commit sha");
 
@@ -78,16 +79,16 @@ export async function checkShaOnMain(
 
   try {
     const upstream = await getOwnedUpstreamBySlug(userId, EXEC_SLUG);
-    if (!upstream || upstream.enabled === false)
+    if (!upstream?.enabled)
       return unverified("the exec server is not available");
     const result = await Promise.race([
       executeOnUpstream(connFromRow(upstream), "validateCommitSha", { sha }),
-      new Promise<never>((_, reject) =>
+      new Promise<never>((_, reject) => {
         setTimeout(
           () => reject(new Error(`timed out after ${CHECK_TIMEOUT_MS} ms`)),
           CHECK_TIMEOUT_MS,
-        ).unref(),
-      ),
+        ).unref();
+      }),
     ]);
     const text = (result.content ?? [])
       .map((c) => (c.type === "text" ? (c as { text: string }).text : ""))

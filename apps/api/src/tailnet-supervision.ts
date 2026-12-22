@@ -17,7 +17,7 @@ export function restartDelayMs(attempt: number): number {
 
 export function describeExit(
   code: number | null,
-  signal: string | null,
+  signal: string | number | null,
 ): string {
   if (signal) return `signal ${signal}`;
   if (code !== null) return `exit code ${code}`;

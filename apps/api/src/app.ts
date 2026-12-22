@@ -8,6 +8,9 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
+
+import { APPROVER_PREFIX, approverMayCall } from "./approvals/approver-keys.js";
+import { bearerToken } from "./approvals/bearer.js";
 import { API_ORIGIN, MCP_OAUTH_SCOPES, MCP_RESOURCE, auth } from "./auth.js";
 import { copyClientIp, withTrustedClientIp } from "./client-ip.js";
 import { config } from "./config.js";
@@ -16,20 +19,18 @@ import { oauthClient } from "./db/schema.js";
 import { dashboardMutationRejection } from "./http-policy.js";
 import { describeError } from "./log.js";
 import { handleMcpRequest } from "./mcp/handler.js";
+import { CLIENT_METADATA_PATH, clientMetadataDocument } from "./mcp/oauth.js";
 import {
   FixedWindowRateLimiter,
   rateLimitedResponse,
   requestIp,
 } from "./rate-limit.js";
 import { agentWsRoute } from "./routes/agent-ws.js";
-import { APPROVER_PREFIX, approverMayCall } from "./approvals/approver-keys.js";
-import { bearerToken } from "./approvals/bearer.js";
-import { approverClientsRoute } from "./routes/approver-clients.js";
 import { approvalsRoute } from "./routes/approvals.js";
+import { approverClientsRoute } from "./routes/approver-clients.js";
 import { oauthClientsRoute } from "./routes/oauth-clients.js";
 import { tailnetRoute } from "./routes/tailnet.js";
 import { tokensRoute } from "./routes/tokens.js";
-import { CLIENT_METADATA_PATH, clientMetadataDocument } from "./mcp/oauth.js";
 import { oauthCallbackRoute, upstreamsRoute } from "./routes/upstreams.js";
 
 type Variables = { userId: string; userEmail: string };
@@ -98,7 +99,7 @@ app.use("/auth/:prefix{mcp|oauth2}/register", async (c, next) => {
     const { body, headers } = rateLimitedResponse(decision);
     return c.json(body, 429, headers);
   }
-  await next();
+  return next();
 });
 app.use("/mcp", async (c, next) => {
   const decision = unauthenticatedLimiter.check(
@@ -110,7 +111,7 @@ app.use("/mcp", async (c, next) => {
     const { body, headers } = rateLimitedResponse(decision);
     return c.json(body, 429, headers);
   }
-  await next();
+  return next();
 });
 
 app.get("/api/public-config", (c) =>
@@ -185,10 +186,10 @@ function atPath(
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   return copyClientIp(
     req,
-    new Request(url, {
+    new Request(url.href, {
       method: req.method,
       headers: init?.headers ?? req.headers,
-      body: hasBody ? (init?.body ?? req.body) : undefined,
+      body: hasBody ? (init?.body ?? req.body) : null,
       redirect: req.redirect,
     }),
   );
@@ -304,7 +305,7 @@ app.use("/api/*", async (c, next) => {
   }
   c.set("userId", session.user.id);
   c.set("userEmail", session.user.email);
-  await next();
+  return next();
 });
 
 app.route("/api/upstreams", upstreamsRoute);

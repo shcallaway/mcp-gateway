@@ -1,5 +1,6 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+
 import { dashboardConfig } from "./runtime-config";
 
 export function serve(indexPath?: string) {

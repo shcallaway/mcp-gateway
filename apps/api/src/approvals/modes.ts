@@ -12,6 +12,7 @@
  */
 
 import { randomBytes } from "node:crypto";
+
 import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import {
   APPROVAL_MODE_TTL_SECONDS,
@@ -19,12 +20,14 @@ import {
   type LooseApprovalMode,
   parseModeTtl,
 } from "shared";
+
+import { ignoreError } from "../async-utils.js";
 import { db } from "../db/client.js";
 import { approvalModes, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit, sendSecurityAlert } from "../security.js";
+import { type GateInput, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
-import { type GateInput, requestValues } from "./store.js";
 
 /** Modes this gateway build lets a token enter. */
 export const ENABLED_MODES: readonly LooseApprovalMode[] = [
@@ -103,10 +106,10 @@ const RESOLVE_CACHE_MS = 5_000;
 const resolveCache = new Map<string, { at: number; rows: ActiveMode[] }>();
 
 /** Drop cached resolutions so a set/revert applies to the next call. */
-export function forgetModes(userId: string, credentialId?: string): void {
+function forgetModes(userId: string, credentialId?: string): void {
   if (credentialId) resolveCache.delete(`${userId}:${credentialId}`);
   else
-    for (const key of [...resolveCache.keys()])
+    for (const key of Array.from(resolveCache.keys()))
       if (key.startsWith(`${userId}:`)) resolveCache.delete(key);
 }
 
@@ -201,7 +204,7 @@ export async function recordModePass(
       via,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] mode audit failed", describeError(err)),
   );
 }
@@ -314,7 +317,7 @@ export async function enableMode(p: {
       via: p.via,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] mode audit failed", describeError(err)),
   );
   void sendSecurityAlert(
@@ -357,7 +360,7 @@ async function announceEnd(
   reason: string,
 ): Promise<void> {
   const calls = await passedCalls(row);
-  const total = calls.reduce((n, c) => n + Number(c.n), 0);
+  const total = calls.reduce((n, c) => n + c.n, 0);
   const top = calls
     .slice(0, 6)
     .map((c) => `${c.operationId} ×${c.n}`)
@@ -404,8 +407,8 @@ export async function endModes(p: {
         via: "gateway",
       },
       null,
-    ).catch(() => {});
-    void announceEnd(row, p.reason).catch((err) =>
+    ).catch(ignoreError);
+    void announceEnd(row, p.reason).catch((err: unknown) =>
       console.error("[approvals] mode end alert failed", describeError(err)),
     );
   }
@@ -456,7 +459,7 @@ export async function listActiveModes(userId: string): Promise<ModeView[]> {
 }
 
 /** Mark expired modes ended and post how many calls each waved through. */
-export async function sweepExpiredModes(): Promise<void> {
+async function sweepExpiredModes(): Promise<void> {
   const rows = await db
     .update(approvalModes)
     .set({ endedAt: sql`${approvalModes.expiresAt}`, endedReason: "expired" })
@@ -469,17 +472,19 @@ export async function sweepExpiredModes(): Promise<void> {
     .returning();
   for (const row of rows) {
     forgetModes(row.userId, row.credentialId);
-    void announceEnd(row, "expired").catch((err) =>
+    void announceEnd(row, "expired").catch((err: unknown) =>
       console.error("[approvals] mode expiry alert failed", describeError(err)),
     );
   }
 }
 
+const sweepModesTick = (): void => {
+  sweepExpiredModes().catch((err: unknown) =>
+    console.error("[approvals] mode sweep failed", describeError(err)),
+  );
+};
+
 export function startModeSweeper(): void {
-  const tick = () =>
-    sweepExpiredModes().catch((err) =>
-      console.error("[approvals] mode sweep failed", describeError(err)),
-    );
-  setTimeout(tick, 10_000);
-  setInterval(tick, 30_000).unref?.();
+  setTimeout(sweepModesTick, 10_000);
+  setInterval(sweepModesTick, 30_000).unref();
 }

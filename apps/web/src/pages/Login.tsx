@@ -1,7 +1,8 @@
 import { AuthScreen, Button, ActionMessage } from "@shcallaway/gui";
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
 import { Navigate, useSearchParams } from "react-router-dom";
+
+import { api } from "../lib/api";
 import {
   pendingAuthorizationURL,
   signInWithOIDC,
@@ -28,10 +29,10 @@ export function Login() {
     void api<{ oidcLabel: string | null; oidcProviderId: string | null }>(
       "/api/public-config",
     )
-      .then(({ oidcLabel, oidcProviderId }) => {
+      .then((publicConfig) => {
         if (!active) return;
-        setOIDCLabel(oidcLabel);
-        setProviderId(oidcProviderId ?? null);
+        setOIDCLabel(publicConfig.oidcLabel);
+        setProviderId(publicConfig.oidcProviderId ?? null);
       })
       .catch(() => {
         if (active)

@@ -1,17 +1,17 @@
 import { app } from "./app.js";
+import { startAutoApproveSweeper } from "./approvals/auto-approve.js";
+import { resumeBatches } from "./approvals/batch-run.js";
+import { startModeSweeper } from "./approvals/modes.js";
+import { startApprovalNotify } from "./approvals/notify-v02.js";
+import { startKnownRecipientSeed } from "./approvals/recipients-seed.js";
 import { setClientIp } from "./client-ip.js";
 import { config } from "./config.js";
-import { websocket } from "./routes/agent-ws.js";
-import { startHealthMonitor } from "./mcp/health-monitor.js";
-import { resumeBatches } from "./approvals/batch.js";
-import { startAutoApproveSweeper } from "./approvals/auto-approve.js";
-import { startApprovalNotify } from "./approvals/notify-v02.js";
-import { startModeSweeper } from "./approvals/modes.js";
-import { startKnownRecipientSeed } from "./approvals/recipients-seed.js";
 import { describeError } from "./log.js";
+import { startHealthMonitor } from "./mcp/health-monitor.js";
+import { websocket } from "./routes/agent-ws.js";
 import { startAuditPruner } from "./security.js";
-import { initTailnet } from "./tailnet.js";
 import { initTailnetServe } from "./tailnet-serve.js";
+import { initTailnet } from "./tailnet.js";
 import { startUpstreamGauges } from "./telemetry.js";
 
 // Rejoin the tailnet when stored settings say so; never blocks serving.
@@ -25,7 +25,7 @@ startAuditPruner();
 // Finish approved batches a previous process was running (per-item claims
 // keep anything from running twice).
 setTimeout(() => {
-  resumeBatches().catch((err) =>
+  resumeBatches().catch((err: unknown) =>
     console.error("[approvals] batch resume failed", describeError(err)),
   );
 }, 5_000);
@@ -41,7 +41,7 @@ startKnownRecipientSeed();
 
 Bun.serve({
   port: config.PORT,
-  hostname: config.LISTEN_HOST,
+  ...(config.LISTEN_HOST === undefined ? {} : { hostname: config.LISTEN_HOST }),
   idleTimeout: 120,
   maxRequestBodySize: 1024 * 1024,
   fetch(req, server) {

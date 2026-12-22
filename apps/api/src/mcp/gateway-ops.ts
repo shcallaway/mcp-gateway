@@ -7,6 +7,7 @@
  * the dashboard REST API.
  */
 
+import { and, eq, isNull } from "drizzle-orm";
 import type { CatalogOperation } from "shared";
 import {
   approvalModeSchema,
@@ -14,10 +15,8 @@ import {
   upstreamCreateSchema,
   upstreamUpdateSchema,
 } from "shared";
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db/client.js";
-import { gatewayTokens } from "../db/schema.js";
+
 import { backtestInputSchema, judgeBacktest } from "../approvals/backtest.js";
 import {
   enableMode,
@@ -28,25 +27,26 @@ import {
   resolveTtl,
   ENABLED_MODES,
 } from "../approvals/modes.js";
-import { loadPolicies } from "../approvals/store.js";
+import { loadPolicies } from "../approvals/policy-store.js";
+import { db } from "../db/client.js";
+import { gatewayTokens } from "../db/schema.js";
 import {
   TailnetAccessError,
   tailnetView,
   updateTailnetSettings,
 } from "../tailnet.js";
-import { connFromRow } from "./conn.js";
-import { getCatalog } from "./upstream.js";
+import { startOauth, testUpstream } from "../upstreams-connect.js";
 import {
   UpstreamServiceError,
   createUpstream,
   deleteUpstream,
   getOwnedUpstreamBySlug,
   listUpstreams,
-  startOauth,
-  testUpstream,
   toView,
   updateUpstream,
 } from "../upstreams-service.js";
+import { connFromRow } from "./conn.js";
+import { getCatalog } from "./upstream.js";
 
 export interface GatewayOpOptions {
   /**
@@ -95,7 +95,7 @@ async function tailnetAccess<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export const setApprovalModeSchema = z.strictObject({
+const setApprovalModeSchema = z.strictObject({
   token: z
     .string()
     .min(1)

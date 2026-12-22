@@ -17,15 +17,17 @@
  */
 
 import { createHash } from "node:crypto";
+
 import { and, desc, eq } from "drizzle-orm";
-import webpush from "web-push";
 import type { PushDevicesV1 } from "shared";
+import webpush from "web-push";
+
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { pushSubscriptions } from "../db/schema.js";
 import { describeError } from "../log.js";
-import type { ItemPreview } from "./batch.js";
+import type { ItemPreview } from "./batch-core.js";
 import type {
   ApprovalNotifier,
   PendingApproval,
@@ -81,7 +83,7 @@ const clip = (value: string, max = 120) =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value;
 
 /** The notification for a held request or batch. */
-export function messageFor(item: PendingApproval): PushMessage {
+function messageFor(item: PendingApproval): PushMessage {
   if (item.kind === "request") {
     const req = item.request;
     return {
@@ -118,7 +120,7 @@ export function messageFor(item: PendingApproval): PushMessage {
  * The one push an auto-approve window sends: when it ends. Calls it waved
  * through send nothing. Opens the app's inbox.
  */
-export function windowEndedMessage(event: WindowEndedEvent): PushMessage {
+function windowEndedMessage(event: WindowEndedEvent): PushMessage {
   const n = event.calls;
   return {
     title: "Auto-approve ended",
@@ -134,7 +136,7 @@ export async function saveSubscription(input: {
   endpoint: string;
   keys: PushKeys;
   origin: string | null;
-  label?: string;
+  label?: string | undefined;
 }): Promise<number> {
   const keysSealed = seal(JSON.stringify(input.keys));
   await db
@@ -300,7 +302,7 @@ export const TEST_MESSAGE: PushMessage = {
 export const webpushNotifier: ApprovalNotifier = {
   id: "webpush",
   enabled: pushEnabled,
-  async pending(item) {
+  pending(item) {
     const id = item.kind === "request" ? item.request.id : item.batch.id;
     const userId =
       item.kind === "request" ? item.request.userId : item.batch.userId;
@@ -311,15 +313,19 @@ export const webpushNotifier: ApprovalNotifier = {
           `[approvals:push] ${id} sent=${o.sent} failed=${o.failed} removed=${o.removed}`,
         ),
       )
-      .catch((err) =>
+      .catch((err: unknown) =>
         console.error("[approvals:push] pending failed", describeError(err)),
       );
     // Not an actionable card: the web alert fallback still runs.
-    return false;
+    return Promise.resolve(false);
   },
   // iOS needs every push to be visible, so decisions send nothing (see header).
-  async decided() {},
-  async expired() {},
+  async decided() {
+    // Nothing to send: see the header.
+  },
+  async expired() {
+    // Nothing to send: see the header.
+  },
   async windowEnded(event) {
     const o = await sendPush(event.userId, windowEndedMessage(event));
     console.log(

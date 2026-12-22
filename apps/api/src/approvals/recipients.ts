@@ -17,8 +17,10 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
+
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ApprovalRecipientSpec } from "shared";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { knownRecipients } from "../db/schema.js";
@@ -96,7 +98,7 @@ const MAX_VALUE_LENGTH = 1000;
 const MAX_VALUES = 100;
 
 /** Normalized recipient value, or null when it can't serve as a key. */
-export function normalizeRecipient(raw: string): string | null {
+function normalizeRecipient(raw: string): string | null {
   let v = raw.trim();
   const angle = /<([^<>\s]+@[^<>\s]+)>/.exec(v);
   if (angle?.[1]) v = angle[1];
@@ -154,13 +156,13 @@ export function recipientHash(value: string): string {
 }
 
 /** Short display form for an approval card (never a secret-looking value). */
+function shownValue(value: string): string {
+  if (looksSecret(value)) return "[masked]";
+  return value.length > 80 ? `${value.slice(0, 80)}…` : value;
+}
+
 function display(v: RecipientValue): string {
-  const shown = looksSecret(v.value)
-    ? "[masked]"
-    : v.value.length > 80
-      ? `${v.value.slice(0, 80)}…`
-      : v.value;
-  return `${v.path}=${shown}`;
+  return `${v.path}=${shownValue(v.value)}`;
 }
 
 export function describeRecipients(values: RecipientValue[]): string {
@@ -168,7 +170,7 @@ export function describeRecipients(values: RecipientValue[]): string {
   return values.length > 5 ? `${head} (+${values.length - 5} more)` : head;
 }
 
-export async function knownHashes(
+async function knownHashes(
   userId: string,
   slug: string,
   hashes: string[],

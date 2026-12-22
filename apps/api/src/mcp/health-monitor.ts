@@ -8,6 +8,7 @@
  */
 
 import { eq, inArray } from "drizzle-orm";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { upstreams, user } from "../db/schema.js";
@@ -15,10 +16,10 @@ import { healthAlertEmail, sendEmail } from "../email.js";
 import { describeError } from "../log.js";
 import { isAgentOnline } from "./agents.js";
 import { connFromRow, healthOfRow } from "./conn.js";
+import { dialThrottle } from "./dial-control.js";
 import { withTimeout } from "./errors.js";
 import { catalogOutcome, classifyError, shouldAlert } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL, recordHealth } from "./health.js";
-import { dialThrottle } from "./dial-control.js";
 import { getCatalog } from "./upstream.js";
 
 type UpstreamRow = typeof upstreams.$inferSelect;
@@ -33,7 +34,7 @@ const PROBE_CONCURRENCY = 4;
  * Check one upstream and record its health. Never throws. A catalog fetched
  * within the cache TTL counts as a recent successful check.
  */
-export async function probeRow(row: UpstreamRow): Promise<void> {
+async function probeRow(row: UpstreamRow): Promise<void> {
   try {
     if (!row.enabled) return;
     if (row.transport === "agent" && !isAgentOnline(row.userId, row.slug)) {
@@ -62,7 +63,7 @@ export async function probeRow(row: UpstreamRow): Promise<void> {
     );
     await recordHealth(row.id, catalogOutcome(catalog));
   } catch (err) {
-    await recordHealth(row.id, classifyError(err)).catch((writeErr) =>
+    await recordHealth(row.id, classifyError(err)).catch((writeErr: unknown) =>
       console.error(
         `[health] failed to record probe of ${row.slug}:`,
         describeError(writeErr),
@@ -80,7 +81,7 @@ export function probeUpstreamSoon(upstreamId: string): void {
       .where(eq(upstreams.id, upstreamId))
       .limit(1);
     if (rows[0]) await probeRow(rows[0]);
-  })().catch((err) =>
+  })().catch((err: unknown) =>
     console.error(
       `[health] probe of ${upstreamId} failed:`,
       describeError(err),
@@ -107,7 +108,7 @@ async function pool<T>(
 }
 
 /** Email each owner one digest of servers that newly need attention. */
-export async function sendHealthAlerts(now = Date.now()): Promise<number> {
+async function sendHealthAlerts(now = Date.now()): Promise<number> {
   if (config.HEALTH_ALERT_EMAILS === "off") return 0;
   const rows = await db
     .select()
@@ -160,7 +161,7 @@ export async function sendHealthAlerts(now = Date.now()): Promise<number> {
 let sweeping = false;
 
 /** Check every enabled upstream, then send alerts. */
-export async function sweep(): Promise<void> {
+async function sweep(): Promise<void> {
   if (sweeping) return;
   sweeping = true;
   try {

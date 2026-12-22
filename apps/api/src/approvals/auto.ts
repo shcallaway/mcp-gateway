@@ -10,12 +10,12 @@
  */
 
 import { type SQL, and, count, eq, gte, notLike, or, sql } from "drizzle-orm";
+
 import { config } from "../config.js";
-import { truncate } from "../json-safe.js";
-import { describeError } from "../log.js";
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
-import { canonicalJson, redactArgs } from "./redact.js";
+import { truncate } from "../json-safe.js";
+import { describeError } from "../log.js";
 import {
   type JudgeResult,
   approves,
@@ -24,8 +24,9 @@ import {
 } from "./judge.js";
 import { promoteHoldReason } from "./main-check.js";
 import { endModes } from "./modes.js";
+import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
-import type { GateInput } from "./store.js";
+import { canonicalJson, redactArgs } from "./redact.js";
 
 export type AutoOutcome =
   | { approve: true; reason: string; model: string }
@@ -72,12 +73,9 @@ const ESCALATION_WINDOW_MS = 10 * 60_000;
  * so a batch can't slip past the hourly cap by arriving as one request.
  * Returns the hold reason when a breaker tripped (the scope is already off).
  */
-export async function checkBreakers(
-  scope: JudgeScope,
-  n = 1,
-): Promise<string | null> {
+async function checkBreakers(scope: JudgeScope, n = 1): Promise<string | null> {
   const hourAgo = new Date(Date.now() - 3_600_000);
-  const [{ n: approvedLastHour = 0 } = {}] = await db
+  const [approvedRow] = await db
     .select({ n: count() })
     .from(approvalRequests)
     .where(
@@ -87,7 +85,8 @@ export async function checkBreakers(
         gte(approvalRequests.createdAt, hourAgo),
       ),
     );
-  if (Number(approvedLastHour) + n > scope.maxPerHour) {
+  const approvedLastHour = approvedRow?.n ?? 0;
+  if (approvedLastHour + n > scope.maxPerHour) {
     await scope.trip();
     return n > 1
       ? `rate cap: ${approvedLastHour} auto-approvals in the last hour plus ${n} in this batch is over ${scope.maxPerHour}, ${scope.label} turned off`
@@ -95,9 +94,11 @@ export async function checkBreakers(
   }
   // Escalation events, not rows: a held batch is one event however many of its
   // items were flagged (a 100-item post schedule is one card, not 100 signals).
-  const [{ n: escalated = 0 } = {}] = await db
+  const [escalatedRow] = await db
     .select({
-      n: sql<number>`count(distinct coalesce(${approvalRequests.batchId}, ${approvalRequests.id}))`,
+      n: sql`count(distinct coalesce(${approvalRequests.batchId}, ${approvalRequests.id}))`.mapWith(
+        Number,
+      ),
     })
     .from(approvalRequests)
     .where(
@@ -114,20 +115,22 @@ export async function checkBreakers(
         ),
       ),
     );
-  if (Number(escalated) >= ESCALATION_BURST) {
+  const escalated = escalatedRow?.n ?? 0;
+  if (escalated >= ESCALATION_BURST) {
     await scope.trip();
     return `${ESCALATION_BURST} escalations in 10 minutes, ${scope.label} turned off`;
   }
   return null;
 }
 
+const escalate = (reason: string, model: string | null = null) =>
+  ({ approve: false, reason, model }) as const;
+
 export async function autoJudge(
   call: GateInput,
   decision: GateDecision,
   scope: JudgeScope = credentialScope(call),
 ): Promise<AutoOutcome> {
-  const escalate = (reason: string, model: string | null = null) =>
-    ({ approve: false, reason, model }) as const;
   if (!config.APPROVAL_JUDGE_API_KEY)
     return escalate("no judge key configured");
 
@@ -205,7 +208,7 @@ async function pool<T, R>(
   limit: number,
   fn: (item: T) => Promise<R>,
 ): Promise<R[]> {
-  const out = new Array<R>(items.length);
+  const out: R[] = [];
   let next = 0;
   const worker = async () => {
     for (;;) {

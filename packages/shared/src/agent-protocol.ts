@@ -12,6 +12,7 @@
  */
 
 import { z } from "zod";
+
 import { upstreamSlugSchema } from "./slug.js";
 
 /** One local server the agent offers, mirrored into an `upstreams` row (transport 'agent'). */

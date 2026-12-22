@@ -1,15 +1,20 @@
 import { createHash } from "node:crypto";
+
 import type { CatalogOperation } from "shared";
 
-export const MAX_SEARCH_BYTES = 128 * 1024;
+const MAX_SEARCH_BYTES = 128 * 1024;
 type Operation = CatalogOperation & { server: string };
 interface PageInput {
-  query?: string;
-  server?: string;
-  limit?: number;
-  cursor?: string;
-  includeInputSchema?: boolean;
+  query?: string | undefined;
+  server?: string | undefined;
+  limit?: number | undefined;
+  cursor?: string | undefined;
+  includeInputSchema?: boolean | undefined;
   context?: unknown;
+}
+function compareStrings(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 }
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
@@ -38,7 +43,7 @@ export function searchPage(
         Buffer.from(args.cursor, "base64url").toString(),
       );
       if (cursor.signature !== signature || typeof cursor.after !== "string")
-        throw new Error();
+        throw new Error("stale cursor");
       after = cursor.after;
     } catch {
       throw new Error(
@@ -48,13 +53,7 @@ export function searchPage(
   }
   const allSorted = [
     ...new Map(operations.map((op) => [op.operation_id, op])).values(),
-  ].sort((a, b) =>
-    a.operation_id < b.operation_id
-      ? -1
-      : a.operation_id > b.operation_id
-        ? 1
-        : 0,
-  );
+  ].toSorted((a, b) => compareStrings(a.operation_id, b.operation_id));
   const exact = allSorted.find(
     (op) => op.operation_id.toLowerCase() === args.query?.trim().toLowerCase(),
   );
@@ -74,7 +73,7 @@ export function searchPage(
   let last = after;
   for (const op of remaining) {
     if (page.length >= (args.limit ?? 25)) break;
-    const { input_schema, ...compact } = op;
+    const { input_schema: _inputSchema, ...compact } = op;
     const include =
       args.includeInputSchema === true ||
       sorted.length === 1 ||

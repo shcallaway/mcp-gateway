@@ -9,11 +9,11 @@
  */
 
 /** Dashboard (apps/web served by its static server). */
-export const GATEWAY_UI_NODE = "gateway";
+const GATEWAY_UI_NODE = "gateway";
 /** This API: /mcp, /auth/*, /oauth/*, /approvals/api/*, /api/*. */
-export const GATEWAY_API_NODE = "gateway-api";
+const GATEWAY_API_NODE = "gateway-api";
 /** The approvals app. */
-export const APPROVALS_NODE = "approvals";
+const APPROVALS_NODE = "approvals";
 
 const SUFFIX =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;

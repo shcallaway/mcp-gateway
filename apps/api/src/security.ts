@@ -8,15 +8,17 @@
 
 import { randomUUID } from "node:crypto";
 import { BlockList, isIPv4, isIPv6 } from "node:net";
+
 import { and, lt, sql } from "drizzle-orm";
 import { parseCidr } from "shared";
+
 import { config } from "./config.js";
 import { db } from "./db/client.js";
 import { auditEvents, credentialNetworks } from "./db/schema.js";
 import { truncate } from "./json-safe.js";
 import { describeError } from "./log.js";
 
-export type CredentialKind = "pat" | "oauth" | "session";
+type CredentialKind = "pat" | "oauth" | "session";
 
 export interface Credential {
   kind: CredentialKind;
@@ -65,16 +67,21 @@ export type AuditEvent =
 const AUDIT_RETENTION_DAYS = 90;
 
 /** Strip an IPv4-mapped IPv6 prefix so "::ffff:1.2.3.4" matches 1.2.3.4 rules. */
-export function normalizeIp(ip: string): string {
+function normalizeIp(ip: string): string {
   const trimmed = ip.trim();
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(trimmed);
   return mapped?.[1] ?? trimmed;
 }
 
+function ipFamily(address: string): "ipv4" | "ipv6" | null {
+  if (isIPv4(address)) return "ipv4";
+  return isIPv6(address) ? "ipv6" : null;
+}
+
 /** True when `ip` falls inside any of `cidrs`. Unparseable inputs never match. */
-export function ipAllowed(ip: string, cidrs: readonly string[]): boolean {
+function ipAllowed(ip: string, cidrs: readonly string[]): boolean {
   const address = normalizeIp(ip);
-  const family = isIPv4(address) ? "ipv4" : isIPv6(address) ? "ipv6" : null;
+  const family = ipFamily(address);
   if (!family) return false;
   const list = new BlockList();
   let rules = 0;
@@ -102,7 +109,7 @@ function expandIpv6(address: string): string[] | null {
 }
 
 /** Coarse network bucket used for novelty alerts: /24 for IPv4, /48 for IPv6. */
-export function networkOf(ip: string): string {
+function networkOf(ip: string): string {
   const address = normalizeIp(ip);
   if (isIPv4(address)) {
     const [a, b, c] = address.split(".");
@@ -162,13 +169,14 @@ function clean(value: string, max = 120): string {
   return truncate(value.replace(/[`*_~|<>@\r\n]/g, " "), max);
 }
 
-export function describeCredential(credential: Credential): string {
-  const kind =
-    credential.kind === "pat"
-      ? "token"
-      : credential.kind === "oauth"
-        ? "OAuth client"
-        : "dashboard session";
+const KIND_LABEL: Record<CredentialKind, string> = {
+  pat: "token",
+  oauth: "OAuth client",
+  session: "dashboard session",
+};
+
+function describeCredential(credential: Credential): string {
+  const kind = KIND_LABEL[credential.kind];
   return `${kind} **${clean(credential.label, 80)}**`;
 }
 
@@ -201,8 +209,8 @@ export async function noteCredentialNetwork(
   if (rows[0]?.inserted) {
     await sendSecurityAlert(
       `🚨 **mcp-gateway**: ${describeCredential(credential)} used from a new network \`${clean(origin.ip, 60)}\` (${network})` +
-        `${operation ? ` · ${clean(operation, 100)}` : ""}` +
-        `${origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : ""}` +
+        (operation ? ` · ${clean(operation, 100)}` : "") +
+        (origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : "") +
         "\nIf this wasn't you, revoke it on the dashboard's Access tokens page.",
       { key: `net:${credential.id}`, ms: 10 * 60_000 },
     );
@@ -251,11 +259,12 @@ export function auditCredentialUse(
   },
   origin: RequestOrigin,
 ): void {
-  void recordAudit(entry, origin).catch((err) =>
+  void recordAudit(entry, origin).catch((err: unknown) =>
     console.error("[audit] insert failed", describeError(err)),
   );
   void noteCredentialNetwork(entry.credential, origin, entry.operation).catch(
-    (err) => console.error("[audit] network check failed", describeError(err)),
+    (err: unknown) =>
+      console.error("[audit] network check failed", describeError(err)),
   );
   if (entry.event === "manage") {
     void sendSecurityAlert(
@@ -265,18 +274,20 @@ export function auditCredentialUse(
 }
 
 /** Delete audit rows past retention. */
-export async function pruneAudit(now = new Date()): Promise<void> {
+async function pruneAudit(now = new Date()): Promise<void> {
   const cutoff = new Date(now.getTime() - AUDIT_RETENTION_DAYS * 86_400_000);
   await db.delete(auditEvents).where(and(lt(auditEvents.createdAt, cutoff)));
 }
 
+const pruneAuditTick = (): void => {
+  pruneAudit().catch((err: unknown) =>
+    console.error("[audit] prune failed", describeError(err)),
+  );
+};
+
 export function startAuditPruner(): void {
-  const run = () =>
-    pruneAudit().catch((err) =>
-      console.error("[audit] prune failed", describeError(err)),
-    );
-  setTimeout(run, 60_000).unref?.();
-  setInterval(run, 6 * 60 * 60_000).unref?.();
+  setTimeout(pruneAuditTick, 60_000).unref();
+  setInterval(pruneAuditTick, 6 * 60 * 60_000).unref();
 }
 
 /**
@@ -295,10 +306,12 @@ export function passesIpLock(
   void recordAudit(
     { userId, credential, event: "denied_ip", operation: null },
     origin,
-  ).catch((err) => console.error("[audit] insert failed", describeError(err)));
+  ).catch((err: unknown) =>
+    console.error("[audit] insert failed", describeError(err)),
+  );
   void sendSecurityAlert(
     `🚨 **mcp-gateway**: blocked ${describeCredential(credential)} from \`${clean(origin.ip, 60)}\`, outside its IP allowlist` +
-      `${origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : ""}` +
+      (origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : "") +
       "\nThe token may be stolen. Revoke it on the dashboard's Access tokens page if this wasn't you.",
     { key: `deny:${credential.id}`, ms: 60 * 60_000 },
   );

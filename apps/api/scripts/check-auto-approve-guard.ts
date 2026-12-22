@@ -32,11 +32,8 @@ const SRC = join(import.meta.dir, "..", "src");
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    return statSync(path).isDirectory()
-      ? walk(path)
-      : path.endsWith(".ts")
-        ? [path]
-        : [];
+    if (statSync(path).isDirectory()) return walk(path);
+    return path.endsWith(".ts") ? [path] : [];
   });
 }
 
@@ -48,7 +45,7 @@ const files = walk(SRC).map((path) => ({
 /** Modules that may import approvals/auto-approve.ts. */
 const ALLOWED_IMPORTERS = new Set([
   "approvals/store.ts", // gate(): the hold path
-  "approvals/batch.ts", // createBatch(): every item covered
+  "approvals/batch-create.ts", // createBatch(): every item covered
   "routes/approvals.ts", // Frontend API v1
   "index.ts", // sweeper
 ]);
@@ -65,7 +62,7 @@ const NAMES = /auto[-_ ]approve|approval[-_ ]window|autoApproveWindow/i;
 /** Select-all bulk decision module: Frontend API v1 only. */
 const BULK_TOKENS =
   /bulk-decide\.js|decideBulk|bulkChallengeKey|bulkDigest|BulkError|approval_bulk_decided/;
-const BULK_IMPORTERS = new Set(["routes/approvals.ts"]);
+const BULK_IMPORTERS = new Set(["routes/approvals-decisions.ts"]);
 
 /** "Always ask me" pins module: Frontend API v1 only (session or bearer, never a webhook). */
 const PIN_TOKENS =
@@ -114,10 +111,10 @@ if (!hook) problems.push("routes/approvals.ts: webhookMayCall not found");
 else if (NAMES.test(hook))
   problems.push("routes/approvals.ts: webhookMayCall allows auto-approve");
 
-if (hook && /decisions/.test(hook))
+if (hook?.includes("decisions"))
   problems.push("routes/approvals.ts: webhookMayCall allows bulk /decisions");
 
-if (hook && /pins/.test(hook))
+if (hook?.includes("pins"))
   problems.push("routes/approvals.ts: webhookMayCall allows /pins");
 
 if (problems.length > 0) {

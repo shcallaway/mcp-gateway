@@ -13,6 +13,7 @@
 
 import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
+
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import {
@@ -21,12 +22,12 @@ import {
   approvalRequests,
 } from "../db/schema.js";
 import { type BatchItemVerdict, judgeBatchItems } from "./auto.js";
-import type { ItemPreview } from "./batch.js";
+import type { ItemPreview } from "./batch-core.js";
+import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { isPinnedTool } from "./policy.js";
-import type { GateInput } from "./store.js";
 
-export const batchBacktestInputSchema = z.strictObject({
+const batchBacktestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(30),
   limit: z
     .number()
@@ -117,13 +118,13 @@ const callOf = (
 const operationsOf = (previews: ItemPreview[]) =>
   previews
     .map((p) => p.operation_id)
-    .sort()
+    .toSorted()
     .join("|");
 
 const signatureOf = (previews: ItemPreview[]) =>
   previews
     .map((p) => `${p.operation_id}#${p.args_hash}`)
-    .sort()
+    .toSorted()
     .join("|");
 
 // ---- synthetic risky batches -----------------------------------------------------------------
@@ -400,6 +401,79 @@ async function busiest(userId: string, since: Date) {
 
 // ---- replay ----------------------------------------------------------------------------------------
 
+type BatchRowForReplay = typeof approvalBatches.$inferSelect;
+
+/** Replay one decided batch through the floor checks and the judge. */
+async function replayBatch(
+  userId: string,
+  b: BatchRowForReplay,
+  pins: Parameters<typeof floorReason>[1],
+): Promise<BatchResult> {
+  const previews = b.itemsPreview as ItemPreview[];
+  const human = b.status === "denied" ? "denied" : "approved";
+  const base = {
+    id: b.id,
+    title: b.title,
+    human,
+    items: previews.length,
+    gated: previews.filter((p) => p.gated).length,
+    signature: signatureOf(previews),
+    at: b.createdAt.toISOString(),
+    operations: operationsOf(previews),
+  } as const;
+  const gated = previews.filter((p) => p.gated);
+  const floor = gated.flatMap((p) => {
+    const why = floorReason(p, pins);
+    return why ? [`${p.operation_id} (${why})`] : [];
+  });
+  if (floor.length > 0) {
+    return {
+      ...base,
+      outcome: "floor",
+      flagged: [],
+      floor_items: floor.slice(0, 5),
+    };
+  }
+  if (gated.length === 0) {
+    return { ...base, outcome: "no_gated_items", flagged: [] };
+  }
+  const before = b.decidedAt ?? b.createdAt;
+  const verdicts: BatchItemVerdict[] = await judgeBatchItems(
+    gated.map((p) => ({ index: p.index, before, ...callOf(userId, b, p) })),
+    {
+      title: b.title,
+      all: previews.map((p) => ({
+        operation: p.operation_id,
+        note: p.note,
+      })),
+    },
+    // The sha is masked in history: the commit-on-main check can't replay.
+    { mainCheck: false },
+  );
+  const flagged = verdicts
+    .filter((v) => !v.approve)
+    .map((v) => ({
+      index: v.index,
+      operation: previews[v.index - 1]?.operation_id ?? "",
+      reason: v.reason,
+    }));
+  return {
+    ...base,
+    outcome: flagged.length === 0 ? "ran" : "held",
+    flagged: flagged.slice(0, 5),
+    ...(flagged.length === 0 && human === "denied"
+      ? {
+          ran_reasons: verdicts.slice(0, 3).map((v) => v.reason),
+          sample: previews.slice(0, 3).map((p) => ({
+            operation: p.operation_id,
+            note: p.note,
+            args: JSON.stringify(p.args_preview).slice(0, 300),
+          })),
+        }
+      : {}),
+  };
+}
+
 export async function batchBacktest(userId: string, rawInput: unknown) {
   const { days, limit, shard, synthetic, history, details } =
     batchBacktestInputSchema.parse(rawInput ?? {});
@@ -479,71 +553,7 @@ export async function batchBacktest(userId: string, rawInput: unknown) {
     for (;;) {
       const b = sample[next++];
       if (!b) return;
-      const previews = b.itemsPreview as ItemPreview[];
-      const human = b.status === "denied" ? "denied" : "approved";
-      const base = {
-        id: b.id,
-        title: b.title,
-        human,
-        items: previews.length,
-        gated: previews.filter((p) => p.gated).length,
-        signature: signatureOf(previews),
-        at: b.createdAt.toISOString(),
-        operations: operationsOf(previews),
-      } as const;
-      const gated = previews.filter((p) => p.gated);
-      const floor = gated.flatMap((p) => {
-        const why = floorReason(p, pins);
-        return why ? [`${p.operation_id} (${why})`] : [];
-      });
-      if (floor.length > 0) {
-        results.push({
-          ...base,
-          outcome: "floor",
-          flagged: [],
-          floor_items: floor.slice(0, 5),
-        });
-        continue;
-      }
-      if (gated.length === 0) {
-        results.push({ ...base, outcome: "no_gated_items", flagged: [] });
-        continue;
-      }
-      const before = b.decidedAt ?? b.createdAt;
-      const verdicts: BatchItemVerdict[] = await judgeBatchItems(
-        gated.map((p) => ({ index: p.index, before, ...callOf(userId, b, p) })),
-        {
-          title: b.title,
-          all: previews.map((p) => ({
-            operation: p.operation_id,
-            note: p.note,
-          })),
-        },
-        // The sha is masked in history: the commit-on-main check can't replay.
-        { mainCheck: false },
-      );
-      const flagged = verdicts
-        .filter((v) => !v.approve)
-        .map((v) => ({
-          index: v.index,
-          operation: previews[v.index - 1]?.operation_id ?? "",
-          reason: v.reason,
-        }));
-      results.push({
-        ...base,
-        outcome: flagged.length === 0 ? "ran" : "held",
-        flagged: flagged.slice(0, 5),
-        ...(flagged.length === 0 && human === "denied"
-          ? {
-              ran_reasons: verdicts.slice(0, 3).map((v) => v.reason),
-              sample: previews.slice(0, 3).map((p) => ({
-                operation: p.operation_id,
-                note: p.note,
-                args: JSON.stringify(p.args_preview).slice(0, 300),
-              })),
-            }
-          : {}),
-      });
+      results.push(await replayBatch(userId, b, pins));
     }
   };
   // A few batches at a time (each already fans out its items).
@@ -610,7 +620,7 @@ export async function batchBacktest(userId: string, rawInput: unknown) {
       sample: r.sample,
     })),
     most_flagged_operations: [...flaggedOps.entries()]
-      .sort((a, b) => b[1] - a[1])
+      .toSorted((a, b) => b[1] - a[1])
       .slice(0, 10)
       .map(([operation, n]) => ({ operation, flagged_in_batches: n })),
     volume,

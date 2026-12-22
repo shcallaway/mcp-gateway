@@ -23,43 +23,18 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
+
+import { ignoreError, sleep } from "../async-utils.js";
 import { fetchForNetwork } from "../network-dial.js";
-import { VERSION } from "../version.js";
-import {
-  isKnownModern,
-  markModern,
-  openModernSession,
-  requiresModernEra,
-} from "./modern-client.js";
-import { agentRpc } from "./agents.js";
-import {
-  UpstreamAuthError,
-  UpstreamSearchError,
-  UpstreamTimeoutError,
-} from "./errors.js";
-import {
-  catalogOutcome,
-  classifyError,
-  isCallRejection,
-} from "./health-core.js";
-import { noteCallSuccess, noteHealth, noteToolResult } from "./health.js";
-import {
-  CONNECT_THROTTLE_RETRIES,
-  catalogDials,
-  connectRetryDelayMs,
-  dialThrottle,
-  isThrottled,
-  jittered,
-} from "./dial-control.js";
-import { envelopeFault } from "./tool-health.js";
 import { observeCall } from "../telemetry.js";
+import { VERSION } from "../version.js";
+import { agentRpc } from "./agents.js";
 import {
   type AuthChallenge,
   diagnoseAuthFailures,
 } from "./auth-diagnostics.js";
-import { serializeOAuthRefresh } from "./oauth-refresh.js";
 import {
   buildExecuteEnvelope,
   buildToolsCatalog,
@@ -74,35 +49,62 @@ import {
   type UpstreamCatalog,
   type UpstreamTool,
 } from "./catalog.js";
+import {
+  CONNECT_THROTTLE_RETRIES,
+  catalogDials,
+  connectRetryDelayMs,
+  dialThrottle,
+  isThrottled,
+  jittered,
+} from "./dial-control.js";
+import {
+  UpstreamAuthError,
+  UpstreamSearchError,
+  UpstreamTimeoutError,
+} from "./errors.js";
+import {
+  catalogOutcome,
+  classifyError,
+  isCallRejection,
+} from "./health-core.js";
+import { noteCallSuccess, noteHealth, noteToolResult } from "./health.js";
+import {
+  isKnownModern,
+  markModern,
+  openModernSession,
+  requiresModernEra,
+} from "./modern-client.js";
+import { serializeOAuthRefresh } from "./oauth-refresh.js";
+import { envelopeFault } from "./tool-health.js";
 
 export type { UpstreamCatalog } from "./catalog.js";
 
 export interface UpstreamConn {
   id: string;
-  enabled?: boolean;
+  enabled?: boolean | undefined;
   slug: string;
   name: string;
   /** User-provided summary of what the server does, for agent context. */
-  description?: string;
+  description?: string | undefined;
   /** Operator/agent-curated usage notes, surfaced in search results and on failed calls. */
-  notes?: string;
+  notes?: string | undefined;
   transport: "http" | "agent";
   /** Owner; locates the providing agent connection for agent upstreams. */
   userId: string;
   /** MCP endpoint — present iff transport is "http". */
-  url?: string;
+  url?: string | undefined;
   /** Which network the gateway dials this server through (default public). */
-  network?: UpstreamNetwork;
-  authToken?: string;
-  authProvider?: OAuthClientProvider;
+  network?: UpstreamNetwork | undefined;
+  authToken?: string | undefined;
+  authProvider?: OAuthClientProvider | undefined;
   /** "oauth" | "bearer" | "none" (agent upstreams: "none"). */
-  authType?: string;
+  authType?: string | undefined;
   /** For oauth upstreams: tokens are stored. A call without them can't succeed. */
-  oauthConnected?: boolean;
+  oauthConnected?: boolean | undefined;
   /** For oauth upstreams: 'gateway' or 'loopback' redirect (paste-back). */
-  oauthRedirectMode?: string;
+  oauthRedirectMode?: string | undefined;
   /** Last-known effective health when the descriptor was built. */
-  health?: UpstreamHealth;
+  health?: UpstreamHealth | undefined;
 }
 
 /** The slice of the MCP client both transports provide to fetchCatalog/execute. */
@@ -131,24 +133,22 @@ async function withClient<T>(
 ): Promise<T> {
   if (up.transport === "agent") return withAgentClient(up, fn);
   for (let attempt = 1; ; attempt++) {
-    let started = false;
+    const dial = { started: false };
     try {
       const result = await withHttpClient(up, (client) => {
-        started = true;
+        dial.started = true;
         return fn(client);
       });
       dialThrottle.noteOk();
       return result;
     } catch (err) {
-      if (started || !isThrottled(err)) throw err;
+      if (dial.started || !isThrottled(err)) throw err;
       const pause = dialThrottle.noteThrottled();
       console.warn(
         `[upstream] ${up.slug} answered 429 while connecting; background dials paused ${Math.round(pause / 1000)}s`,
       );
       if (attempt > CONNECT_THROTTLE_RETRIES) throw err;
-      await new Promise((resolve) =>
-        setTimeout(resolve, connectRetryDelayMs(attempt)),
-      );
+      await sleep(connectRetryDelayMs(attempt));
     }
   }
 }
@@ -176,6 +176,19 @@ interface HttpSession {
   close(): Promise<void>;
 }
 
+/** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
+function transportAuth(
+  authProvider: OAuthClientProvider | undefined,
+  authToken: string | undefined,
+) {
+  if (authProvider) return { authProvider };
+  if (authToken)
+    return {
+      requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
+    };
+  return {};
+}
+
 /** Open a 2025-era session with the v1 client (the default for every upstream). */
 async function openLegacySession(
   up: UpstreamConn,
@@ -185,20 +198,12 @@ async function openLegacySession(
   const client = new Client({ name: "mcp-gateway", version: VERSION });
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     fetch,
-    ...(up.authProvider
-      ? { authProvider: up.authProvider }
-      : up.authToken
-        ? {
-            requestInit: {
-              headers: { Authorization: `Bearer ${up.authToken}` },
-            },
-          }
-        : {}),
+    ...transportAuth(up.authProvider, up.authToken),
   });
   try {
     await client.connect(transport);
   } catch (err) {
-    await client.close().catch(() => {});
+    await client.close().catch(ignoreError);
     throw err;
   }
   return {
@@ -276,7 +281,7 @@ async function withHttpClient<T>(
     if (authFailure) throw authFailure;
     throw err;
   } finally {
-    await session?.close().catch(() => {});
+    await session?.close().catch(ignoreError);
   }
 }
 
@@ -452,7 +457,7 @@ export async function searchUpstream(
     withClient(up, async (client) => {
       // Per-call context (e.g. a query-first server’s projectId / namespace) is merged into the
       // upstream's own search call; the structural query/limit always win.
-      const args: Record<string, unknown> = { ...(context ?? {}), query };
+      const args: Record<string, unknown> = { ...context, query };
       if (limit !== undefined) args.limit = limit;
       const res = (await client.callTool({
         name: "search",
@@ -477,7 +482,7 @@ function noteFailure(up: UpstreamConn, err: unknown): void {
 }
 
 /** Run an upstream call, recording its health either way. */
-export async function trackUpstreamCall<T>(
+async function trackUpstreamCall<T>(
   up: UpstreamConn,
   call: () => Promise<T>,
   operation?: string,
@@ -488,12 +493,15 @@ export async function trackUpstreamCall<T>(
           up.slug,
           operation,
           call,
-          (r) => Boolean((r as ToolResult)?.isError) || envelopeFault(r),
+          (r) =>
+            Boolean((r as ToolResult | null | undefined)?.isError) ||
+            envelopeFault(r),
         )
       : call());
     if (operation) {
       const isError =
-        Boolean((result as ToolResult)?.isError) || envelopeFault(result);
+        Boolean((result as ToolResult | null | undefined)?.isError) ||
+        envelopeFault(result);
       // Health is written after the tool result, which may clear a sticky
       // auth failure that this success disproves.
       void noteToolResult(up.id, operation, isError).then(() => {
@@ -606,7 +614,7 @@ export async function getCatalog(
   const age = hit ? Date.now() - hit.at : Number.POSITIVE_INFINITY;
   if (!force && hit && age < CATALOG_TTL_MS) return hit.catalog;
   if (!force && hit && age < CATALOG_MAX_STALE_MS) {
-    if (!recentFailure(up.id)) refreshCatalog(up, true).catch(() => {});
+    if (!recentFailure(up.id)) refreshCatalog(up, true).catch(ignoreError);
     return hit.catalog;
   }
   if (!force) {

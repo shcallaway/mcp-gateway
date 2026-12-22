@@ -27,7 +27,7 @@ export function copyClientIp(from: Request, to: Request): Request {
 /** Header the API sets (after stripping any inbound copy) for better-auth. */
 export const CLIENT_IP_HEADER = "x-mcp-gateway-client-ip";
 
-export const UNKNOWN_IP = "unknown";
+const UNKNOWN_IP = "unknown";
 
 export function clientIp(headers: Headers): string {
   return addresses.get(headers) ?? UNKNOWN_IP;
@@ -46,13 +46,16 @@ export function withTrustedClientIp(req: Request): Request {
   // Built from parts: Bun's `new Request(req, { headers })` can keep the
   // original headers instead of the replacement set.
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
-  return new Request(req.url, {
+  const init: RequestInit & { duplex?: "half" } = {
     method: req.method,
     headers,
-    body: hasBody ? req.body : undefined,
     redirect: req.redirect,
     signal: req.signal,
+  };
+  if (hasBody) {
+    init.body = req.body;
     // Required by fetch when streaming a request body.
-    ...(hasBody ? { duplex: "half" } : {}),
-  } as RequestInit);
+    init.duplex = "half";
+  }
+  return new Request(req.url, init);
 }

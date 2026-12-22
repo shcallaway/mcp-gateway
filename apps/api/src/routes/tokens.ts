@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import {
@@ -10,11 +11,12 @@ import {
   TOKEN_SCOPES,
   type TokenScope,
 } from "shared";
+
 import { db } from "../db/client.js";
 import { gatewayTokens, upstreams } from "../db/schema.js";
+import { describeError } from "../log.js";
 import { generateToken } from "../pat.js";
 import { requestIp } from "../rate-limit.js";
-import { describeError } from "../log.js";
 import {
   type AuditEvent,
   recordAudit,
@@ -40,13 +42,15 @@ function tokenLifecycle(
       credential: {
         kind: "session",
         id: c.get("userId"),
-        label: c.get("userEmail") ?? "dashboard",
+        label: c.get("userEmail"),
       },
       event,
       operation: `${row.name} (${row.tokenPrefix})`,
     },
     origin,
-  ).catch((err) => console.error("[audit] insert failed", describeError(err)));
+  ).catch((err: unknown) =>
+    console.error("[audit] insert failed", describeError(err)),
+  );
   void sendSecurityAlert(
     `🔑 **mcp-gateway**: ${summary} · from \`${origin.ip.replace(/[`\r\n]/g, " ").slice(0, 60)}\``,
   );

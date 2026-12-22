@@ -9,9 +9,11 @@
  */
 
 import { and, eq, sql } from "drizzle-orm";
+
 import { db } from "../db/client.js";
 import { approvalRequests, knownRecipients } from "../db/schema.js";
 import { describeError } from "../log.js";
+import { loadPolicies } from "./policy-store.js";
 import { evaluatePolicy } from "./policy.js";
 import {
   builtinRecipientSpec,
@@ -19,7 +21,7 @@ import {
   recipientHash,
   recordRecipients,
 } from "./recipients.js";
-import { loadPolicies, readResult } from "./store.js";
+import { readResult } from "./store.js";
 
 const UNUSABLE = /^\[masked\]$|^\[nested\]$|… \[\d+ more chars\]$/;
 
@@ -34,7 +36,7 @@ function resultJson(text: string | undefined): unknown {
   }
 }
 
-export async function seedKnownRecipientsFromHistory(): Promise<void> {
+async function seedKnownRecipientsFromHistory(): Promise<void> {
   const rows = await db
     .select()
     .from(approvalRequests)
@@ -61,7 +63,7 @@ export async function seedKnownRecipientsFromHistory(): Promise<void> {
     const spec = decision.recipient?.spec ?? builtinRecipientSpec(slug, tool);
     if (!spec) continue;
     const source = spec.lookup
-      ? resultJson(readResult(row)?.content?.[0]?.text)
+      ? resultJson(readResult(row)?.content[0]?.text)
       : row.argsPreview;
     const { values } = extractRecipients(source, spec.keys);
     const usable = values.filter((v) => !UNUSABLE.test(v.value));
@@ -92,7 +94,7 @@ export async function seedKnownRecipientsFromHistory(): Promise<void> {
 
 export function startKnownRecipientSeed(): void {
   setTimeout(() => {
-    seedKnownRecipientsFromHistory().catch((err) =>
+    seedKnownRecipientsFromHistory().catch((err: unknown) =>
       console.error(
         "[known-recipients] history seed failed",
         describeError(err),

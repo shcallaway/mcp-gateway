@@ -32,6 +32,8 @@ import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+
+import { ignoreError } from "../async-utils.js";
 import { VERSION } from "../version.js";
 
 /** First revision of the modern era; revision ids are ISO dates, so they sort as strings. */
@@ -71,7 +73,7 @@ export function markModern(key: string): void {
 }
 
 /** Map a v2 client error onto the v1 class the gateway's classifiers expect. */
-export function toLegacyError(err: unknown): unknown {
+function toLegacyError(err: unknown): unknown {
   if (err instanceof ModernUnauthorizedError) {
     return new UnauthorizedError(err.message);
   }
@@ -115,33 +117,36 @@ export interface ModernSession {
   close(): Promise<void>;
 }
 
+/** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
+function transportAuth(authProvider: unknown, authToken: string | undefined) {
+  if (authProvider)
+    return { authProvider: authProvider as OAuthClientProvider };
+  if (authToken)
+    return {
+      requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
+    };
+  return {};
+}
+
 /** Connect to `url` with the dual-era client; the caller owns `close()`. */
 export async function openModernSession(opts: {
   url: string;
   fetch: FetchLike;
   authProvider?: unknown;
-  authToken?: string;
+  authToken?: string | undefined;
 }): Promise<ModernSession> {
   const client = new Client(
     { name: "mcp-gateway", version: VERSION },
     { versionNegotiation: { mode: "auto" } },
   );
   const transport = new StreamableHTTPClientTransport(new URL(opts.url), {
-    fetch: opts.fetch as never,
-    ...(opts.authProvider
-      ? { authProvider: opts.authProvider as OAuthClientProvider }
-      : opts.authToken
-        ? {
-            requestInit: {
-              headers: { Authorization: `Bearer ${opts.authToken}` },
-            },
-          }
-        : {}),
+    fetch: opts.fetch,
+    ...transportAuth(opts.authProvider, opts.authToken),
   });
   try {
     await translated(() => client.connect(transport));
   } catch (err) {
-    await client.close().catch(() => {});
+    await client.close().catch(ignoreError);
     throw err;
   }
   return {

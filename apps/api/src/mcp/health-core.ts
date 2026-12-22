@@ -1,14 +1,3 @@
-import { functionalOutcome } from "./tool-health.js";
-/**
- * Pure connection-health logic: classify upstream failures into a small set of
- * statuses with log-safe reasons, and derive the effective health shown to
- * users (stored health + live agent presence + OAuth state). No DB access.
- *
- * Reasons are always gateway-authored text (plus an HTTP status or a network
- * error code) — raw upstream error messages can carry URLs, tokens or
- * attacker-controlled text and only ever go to the logs.
- */
-
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
@@ -21,10 +10,22 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import {
   HEALTH_LABEL,
   needsAttention,
+  type ToolHealth,
   type UpstreamHealth,
   type UpstreamHealthStatus,
 } from "shared";
+
 import { OutboundPolicyError } from "../network-policy.js";
+/**
+ * Pure connection-health logic: classify upstream failures into a small set of
+ * statuses with log-safe reasons, and derive the effective health shown to
+ * users (stored health + live agent presence + OAuth state). No DB access.
+ *
+ * Reasons are always gateway-authored text (plus an HTTP status or a network
+ * error code) — raw upstream error messages can carry URLs, tokens or
+ * attacker-controlled text and only ever go to the logs.
+ */
+import { nonEmpty } from "../text.js";
 import {
   AgentOfflineError,
   AgentRpcError,
@@ -33,6 +34,7 @@ import {
   UpstreamSearchError,
   UpstreamTimeoutError,
 } from "./errors.js";
+import { functionalOutcome } from "./tool-health.js";
 
 export interface HealthOutcome {
   status: UpstreamHealthStatus;
@@ -108,7 +110,40 @@ function oauthCode(err: OAuthError): string {
  */
 const OAUTH_FLOW_FAILURE =
   /trying to load (well-known OAuth|OAuth|OpenID provider)|Protected Resource Metadata|Protected resource .* does not match|Incompatible auth server|OAuth client information|client authentication method|client_secret_basic/;
+// McpError.code is a plain number; compare against numbers, not enum members.
+const REQUEST_TIMEOUT: number = ErrorCode.RequestTimeout;
+const CONNECTION_CLOSED: number = ErrorCode.ConnectionClosed;
+
 const AUTH_SERVER_DOWN = /^HTTP (5\d\d) trying to load/;
+
+/** Health outcome for the MCP protocol errors that mean a timeout or a dropped connection. */
+function mcpErrorOutcome(e: unknown): HealthOutcome | null {
+  if (!(e instanceof McpError)) return null;
+  if (e.code === REQUEST_TIMEOUT)
+    return { status: "unreachable", reason: "the request timed out" };
+  if (e.code === CONNECTION_CLOSED)
+    return { status: "unreachable", reason: "the connection was closed" };
+  return null;
+}
+
+/** Health outcome for the plain-Error messages the SDK's OAuth client raises, if `message` is one. */
+function oauthFlowOutcome(message: string): HealthOutcome | null {
+  const down = AUTH_SERVER_DOWN.exec(message);
+  if (down) {
+    return {
+      status: "unreachable",
+      reason: `the OAuth provider is unavailable (HTTP ${down[1]})`,
+    };
+  }
+  if (OAUTH_FLOW_FAILURE.test(message)) {
+    return {
+      status: "needs_auth",
+      reason:
+        "the OAuth flow with the provider failed — reconnecting usually fixes it",
+    };
+  }
+  return null;
+}
 
 /** Map any failure talking to an upstream onto a health status + safe reason. */
 export function classifyError(err: unknown): HealthOutcome {
@@ -118,7 +153,7 @@ export function classifyError(err: unknown): HealthOutcome {
       return {
         status: "needs_auth",
         reason:
-          (e instanceof UpstreamAuthError && e.reason) ||
+          nonEmpty(e instanceof UpstreamAuthError ? e.reason : undefined) ??
           "authorization was rejected or has expired",
       };
     }
@@ -139,20 +174,8 @@ export function classifyError(err: unknown): HealthOutcome {
       };
     }
     if (e instanceof Error && !(e instanceof McpError)) {
-      const down = AUTH_SERVER_DOWN.exec(e.message);
-      if (down) {
-        return {
-          status: "unreachable",
-          reason: `the OAuth provider is unavailable (HTTP ${down[1]})`,
-        };
-      }
-      if (OAUTH_FLOW_FAILURE.test(e.message)) {
-        return {
-          status: "needs_auth",
-          reason:
-            "the OAuth flow with the provider failed — reconnecting usually fixes it",
-        };
-      }
+      const flow = oauthFlowOutcome(e.message);
+      if (flow) return flow;
     }
     if (e instanceof StreamableHTTPError && typeof e.code === "number") {
       return httpOutcome(e.code);
@@ -169,12 +192,8 @@ export function classifyError(err: unknown): HealthOutcome {
         reason: `no response within ${Math.round(e.timeoutMs / 1000)}s`,
       };
     }
-    if (e instanceof McpError && e.code === ErrorCode.RequestTimeout) {
-      return { status: "unreachable", reason: "the request timed out" };
-    }
-    if (e instanceof McpError && e.code === ErrorCode.ConnectionClosed) {
-      return { status: "unreachable", reason: "the connection was closed" };
-    }
+    const mcpOutcome = mcpErrorOutcome(e);
+    if (mcpOutcome) return mcpOutcome;
     if (e instanceof TailnetUnavailableError) {
       return {
         status: "unreachable",
@@ -241,8 +260,8 @@ export function isCallRejection(err: unknown): boolean {
   if (err instanceof AgentRpcError && err.method === "call_tool") return true;
   return (
     err instanceof McpError &&
-    err.code !== ErrorCode.RequestTimeout &&
-    err.code !== ErrorCode.ConnectionClosed
+    err.code !== REQUEST_TIMEOUT &&
+    err.code !== CONNECTION_CLOSED
   );
 }
 
@@ -273,7 +292,7 @@ export function catalogOutcome(catalog: {
  */
 export function withStickyAuthFailure(
   outcome: HealthOutcome,
-  tool?: import("shared").ToolHealth | null,
+  tool?: ToolHealth | null,
 ): HealthOutcome {
   return outcome.status === "ok" && tool?.authFailure
     ? { status: "needs_auth", reason: tool.authFailure.reason }
@@ -288,8 +307,8 @@ export interface HealthRow {
   enabled: boolean;
   oauthTokensCiphertext: string | null;
   /** oauth upstreams: 'gateway' | 'loopback' (paste-back sign-in). */
-  oauthRedirectMode?: string;
-  toolHealth?: import("shared").ToolHealth | null;
+  oauthRedirectMode?: string | undefined;
+  toolHealth?: ToolHealth | null | undefined;
   healthStatus: string;
   healthReason: string | null;
   healthCheckedAt: Date | null;
@@ -299,6 +318,20 @@ export interface HealthRow {
 
 function asStatus(value: string): UpstreamHealthStatus {
   return value in HEALTH_LABEL ? (value as UpstreamHealthStatus) : "unknown";
+}
+
+function needsAuthFix(
+  row: Pick<HealthRow, "authType" | "oauthRedirectMode">,
+  dashboardUrl: string,
+): string {
+  if (row.authType === "oauth") {
+    return row.oauthRedirectMode === "loopback"
+      ? `Reconnect it (Connect) at ${dashboardUrl}, approve, then paste the address of the page that fails to load into Finish sign-in`
+      : `Reconnect it (Connect) at ${dashboardUrl}`;
+  }
+  if (row.authType === "bearer")
+    return `Replace its bearer token (Edit) at ${dashboardUrl}`;
+  return `It now requires credentials — edit it at ${dashboardUrl}`;
 }
 
 /** Actionable next step for a status, pointing at the dashboard. */
@@ -312,13 +345,7 @@ export function fixFor(
 ): string | null {
   switch (status) {
     case "needs_auth":
-      return row.authType === "oauth"
-        ? row.oauthRedirectMode === "loopback"
-          ? `Reconnect it (Connect) at ${dashboardUrl}, approve, then paste the address of the page that fails to load into Finish sign-in`
-          : `Reconnect it (Connect) at ${dashboardUrl}`
-        : row.authType === "bearer"
-          ? `Replace its bearer token (Edit) at ${dashboardUrl}`
-          : `It now requires credentials — edit it at ${dashboardUrl}`;
+      return needsAuthFix(row, dashboardUrl);
     case "unreachable":
       return row.network !== "public"
         ? `Check the server and the gateway's ${row.network} tailnet connection, then Test it at ${dashboardUrl}`
@@ -331,6 +358,10 @@ export function fixFor(
       return `Inspect recent tool inputs and upstream permissions at ${dashboardUrl}`;
     case "error":
       return `Check its URL and configuration, then Test it at ${dashboardUrl}`;
+    case "ok":
+    case "healthy":
+    case "unknown":
+    case "disabled":
     default:
       return null;
   }
@@ -417,16 +448,16 @@ export function describeHealth(
 // ---- alerting -----------------------------------------------------------------
 
 /** Statuses worth an email. Offline agents are routine (laptops sleep) — dashboard/MCP only. */
-const ALERTABLE: readonly UpstreamHealthStatus[] = [
+const ALERTABLE: ReadonlySet<UpstreamHealthStatus> = new Set([
   "needs_auth",
   "unreachable",
   "no_operations",
   "error",
-];
+]);
 /** Transient statuses must fail this many checks in a row before alerting. */
-export const ALERT_MIN_FAILURES = 2;
+const ALERT_MIN_FAILURES = 2;
 /** Never email about the same server more often than this. */
-export const ALERT_COOLDOWN_MS = 6 * 60 * 60_000;
+const ALERT_COOLDOWN_MS = 6 * 60 * 60_000;
 
 export interface AlertRow extends HealthRow {
   healthFailures: number;
@@ -437,7 +468,7 @@ export interface AlertRow extends HealthRow {
 /** Whether the owner should be emailed about this server now. */
 export function shouldAlert(row: AlertRow, now: number): boolean {
   const status = asStatus(row.healthStatus);
-  if (!row.enabled || !ALERTABLE.includes(status)) return false;
+  if (!row.enabled || !ALERTABLE.has(status)) return false;
   if (row.healthAlertedStatus === status) return false;
   if (
     row.healthAlertedAt &&

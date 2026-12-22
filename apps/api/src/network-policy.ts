@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
+
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 const blockedV4 = new BlockList();
@@ -57,7 +58,7 @@ export type ResolveHost = (
 ) => Promise<Array<{ address: string; family: number }>>;
 
 const resolveHost: ResolveHost = async (hostname) =>
-  lookup(hostname, { all: true, verbatim: true });
+  lookup(hostname, { all: true, order: "verbatim" });
 
 function normalizedHostname(url: URL): string {
   return url.hostname
@@ -66,7 +67,7 @@ function normalizedHostname(url: URL): string {
     .toLowerCase();
 }
 
-export function addressIsPublic(address: string): boolean {
+function addressIsPublic(address: string): boolean {
   const family = isIP(address);
   if (family === 0) return false;
   return family === 4
