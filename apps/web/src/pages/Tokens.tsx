@@ -135,7 +135,7 @@ export function Tokens() {
             </EmptyStateActions>
           </EmptyState>
         ) : (
-          <TokensTable rows={rows} onEdit={setEditing} onRevoke={setRevoking} />
+          <TokenRows rows={rows} onEdit={setEditing} onRevoke={setRevoking} />
         )}
       </PageSection>
 
@@ -153,7 +153,7 @@ export function Tokens() {
         />
       </PageSection>
 
-      <CreateTokenDialog
+      <CreateTokenFlow
         open={creating}
         onOpenChange={setCreating}
         upstreams={upstreams}
@@ -163,7 +163,7 @@ export function Tokens() {
         }}
       />
 
-      <EditTokenDialog
+      <EditTokenFlow
         token={editing}
         onClose={() => setEditing(null)}
         onSaved={() => void invalidate()}
@@ -187,7 +187,7 @@ export function Tokens() {
   );
 }
 
-function TokensTable({
+function TokenRows({
   rows,
   onEdit,
   onRevoke,
@@ -269,7 +269,7 @@ function TokensTable({
   );
 }
 
-function CreateTokenDialog({
+function CreateTokenFlow({
   open,
   onOpenChange,
   upstreams,
@@ -429,7 +429,7 @@ function CreateTokenDialog({
   );
 }
 
-function EditTokenDialog({
+function EditTokenFlow({
   token,
   onClose,
   onSaved,

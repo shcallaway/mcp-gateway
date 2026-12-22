@@ -29,11 +29,11 @@ import type {
   UpstreamView,
 } from "shared";
 
+import { ServerDetail } from "../components/ServerDetail";
+import { ServerForm } from "../components/ServerForm";
+import { ServerRow } from "../components/ServerRow";
 import { api } from "../lib/api";
 import { HEALTH_LABEL, useUpstreams } from "../lib/upstreams";
-import { ServerDetail } from "./ServerDetail";
-import { ServerForm } from "./ServerForm";
-import { ServerRow } from "./ServerRow";
 
 function useOauthRedirectBanner(
   setBanner: (banner: { kind: "ok" | "error"; text: string }) => void,
