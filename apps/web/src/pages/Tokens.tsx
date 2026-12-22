@@ -1,38 +1,4 @@
-import {
-  Page,
-  Badge,
-  Button,
-  Checkbox,
-  Code,
-  CodeBlock,
-  ConfirmDialog,
-  Dialog,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  EmptyState,
-  EmptyStateActions,
-  EmptyStateDescription,
-  EmptyStateTitle,
-  Field,
-  ActionMessage,
-  Input,
-  Label,
-  PageSection,
-  SecretReveal,
-  SectionHeader,
-  Select,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@shcallaway/gui";
-import { MoreHorizontal } from "@shcallaway/gui/icons";
+import { ResourceList, Page, Button, Checkbox, Code, CodeBlock, ConfirmDialog, Dialog, EmptyState, Field, ActionMessage, Input, PageSection, SecretReveal, SectionHeader, Select, Stack } from "@shcallaway/gui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
@@ -109,7 +75,7 @@ export function Tokens() {
     <Page
       title="Access tokens"
       description="A token is the single credential an MCP client needs to reach every connected server."
-      actions={
+      action={
         <Button
           onClick={() => {
             setCreating(true);
@@ -141,21 +107,10 @@ export function Tokens() {
           </SecretReveal>
         )}
         {rows.length === 0 ? (
-          <EmptyState>
-            <EmptyStateTitle>No active tokens</EmptyStateTitle>
-            <EmptyStateDescription>
-              Create a token to connect an MCP client.
-            </EmptyStateDescription>
-            <EmptyStateActions>
-              <Button
-                onClick={() => {
-                  setCreating(true);
-                }}
-              >
-                Create token
-              </Button>
-            </EmptyStateActions>
-          </EmptyState>
+          <EmptyState
+            title="No active tokens"
+            description="Create a token to connect an MCP client."
+          />
         ) : (
           <TokenRows rows={rows} onEdit={setEditing} onRevoke={setRevoking} />
         )}
@@ -221,81 +176,39 @@ function TokenRows({
   onRevoke: (token: GatewayTokenView) => void;
 }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead className="hidden md:table-cell">Access</TableHead>
-          <TableHead className="hidden lg:table-cell">Created</TableHead>
-          <TableHead className="hidden sm:table-cell">Last used</TableHead>
-          <TableHead className="hidden sm:table-cell">Expires</TableHead>
-          <TableHead>
-            <span className="sr-only">Actions</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((t) => (
-          <TableRow key={t.id}>
-            <TableCell className="max-w-0 min-w-40 whitespace-normal">
-              <div className="flex flex-wrap items-center gap-x-2">
-                <span className="font-medium">{t.name}</span>
-                {t.scopes.includes("manage") && (
-                  <Badge tone="warning">full management</Badge>
-                )}
-              </div>
-              <Code className="text-xs text-muted-foreground">{t.prefix}…</Code>
-              <div className="text-xs text-muted-foreground md:hidden">
-                {accessSummary(t)}
-              </div>
-            </TableCell>
-            <TableCell className="hidden whitespace-normal text-muted-foreground md:table-cell">
-              {accessSummary(t)}
-            </TableCell>
-            <TableCell className="hidden text-muted-foreground lg:table-cell">
-              {fmtDate(t.createdAt)}
-            </TableCell>
-            <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {isNonEmpty(t.lastUsedAt) ? fmtDate(t.lastUsedAt) : "Never"}
-            </TableCell>
-            <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {isNonEmpty(t.expiresAt) ? fmtDate(t.expiresAt) : "No expiry"}
-            </TableCell>
-            <TableCell className="w-px">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Actions for ${t.name}`}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      onEdit(t);
-                    }}
-                  >
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => {
-                      onRevoke(t);
-                    }}
-                  >
-                    Revoke
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <ResourceList
+      aria-label="Access tokens"
+      items={rows.map((t) => ({
+        id: t.id,
+        title: t.name,
+        description: [
+          `${t.prefix}…`,
+          t.scopes.includes("manage") ? "Full management" : null,
+          accessSummary(t),
+          `Created ${fmtDate(t.createdAt)}`,
+          `Last used ${isNonEmpty(t.lastUsedAt) ? fmtDate(t.lastUsedAt) : "never"}`,
+          isNonEmpty(t.expiresAt)
+            ? `Expires ${fmtDate(t.expiresAt)}`
+            : "No expiry",
+        ]
+          .filter((part) => part !== null)
+          .join(" · "),
+        menu: [
+          {
+            label: "Edit",
+            onSelect: () => {
+              onEdit(t);
+            },
+          },
+          {
+            label: "Revoke",
+            onSelect: () => {
+              onRevoke(t);
+            },
+          },
+        ],
+      }))}
+    />
   );
 }
 
@@ -404,13 +317,13 @@ function CreateTokenFlow({
               </option>
             </Select>
           </Field>
-          <Stack gap="sm">
-            <Label>Limits</Label>
+          <>
             <CheckRow
               id="token-read-only"
               checked={readOnly}
               onChange={setReadOnly}
-              label="Read-only: only operations marked read-only"
+              label="Read-only"
+              hint="Only operations marked read-only."
             />
             <CheckRow
               id="token-limit-servers"
@@ -418,12 +331,13 @@ function CreateTokenFlow({
               onChange={(v) => {
                 setSelectedSlugs(v ? upstreams.map((up) => up.slug) : null);
               }}
-              label="Only selected servers"
+              label="Selected servers"
+              hint="Limit the token to the servers you tick below."
             />
             {selectedSlugs !== null &&
               upstreams.map((upstream) => (
-                <div className="ml-6" key={upstream.id}>
-                  <CheckRow
+                <CheckRow
+                    key={upstream.id}
                     id={`token-server-${upstream.slug}`}
                     checked={selectedSlugs.includes(upstream.slug)}
                     onChange={(v) => {
@@ -434,18 +348,19 @@ function CreateTokenFlow({
                           : list.filter((slug) => slug !== upstream.slug);
                       });
                     }}
-                    label={`${upstream.name} (${upstream.slug})`}
+                    label={upstream.name}
+                    hint={upstream.slug}
                   />
-                </div>
               ))}
             <CheckRow
               id="token-agent"
               checked={access === "agent" || agent}
               disabled={access === "agent"}
               onChange={setAgent}
-              label="Allow a local agent to connect (e.g. 1Password)"
+              label="Local agent"
+              hint="Allow a local agent to connect (e.g. 1Password)."
             />
-          </Stack>
+          </>
           <Field
             label="IP allowlist (optional)"
             hint="The token only works from these IPs or CIDR ranges. Leave empty for clients without a fixed IP."
@@ -574,15 +489,17 @@ function CheckRow({
   disabled,
   onChange,
   label,
+  hint,
 }: {
   id: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (v: boolean) => void;
   label: string;
+  hint?: string;
 }) {
   return (
-    <div className="flex items-start gap-2">
+    <Field label={label} {...(hint === undefined ? {} : { hint })}>
       <Checkbox
         id={id}
         checked={checked}
@@ -590,12 +507,8 @@ function CheckRow({
         onCheckedChange={(v) => {
           onChange(v === true);
         }}
-        className="mt-0.5"
       />
-      <Label htmlFor={id} className="font-normal">
-        {label}
-      </Label>
-    </div>
+    </Field>
   );
 }
 
