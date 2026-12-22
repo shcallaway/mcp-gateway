@@ -136,7 +136,7 @@ function transportAuth(
 export async function openModernSession(opts: {
   url: string;
   fetch: FetchLike;
-  authProvider?: unknown;
+  authProvider?: OAuthClientProvider | undefined;
   authToken?: string | undefined;
 }): Promise<ModernSession> {
   const client = new Client(
