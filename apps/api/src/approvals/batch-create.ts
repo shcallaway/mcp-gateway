@@ -1,7 +1,7 @@
 /** Creating an approval batch: evaluate items and the automatic approval paths (split from batch.ts). */
 import { randomBytes } from "node:crypto";
 
-import { MAX_BATCH_ITEMS } from "shared";
+import { type ApprovalPolicy, MAX_BATCH_ITEMS } from "shared";
 
 import { config } from "../config.js";
 import { seal } from "../crypto.js";
@@ -360,8 +360,10 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       403,
       "approval-gated management needs enforced approvals and a passkey",
     );
-  const policies: Awaited<ReturnType<typeof loadPolicies>> =
-    p.mode === "off" ? new Map() : await loadPolicies(p.userId);
+  const policies: Map<string, ApprovalPolicy> =
+    p.mode === "off"
+      ? new Map<string, ApprovalPolicy>()
+      : await loadPolicies(p.userId);
   const decisions: GateDecision[] = [];
   for (const item of p.items)
     decisions.push(await decideItem(p, item, policies));

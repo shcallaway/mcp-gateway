@@ -14,8 +14,9 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { z } from "zod";
 
-import { api } from "../lib/api";
+import { api, apiTyped } from "../lib/api";
 import { useSession } from "../lib/auth";
 import { isNonEmpty } from "../lib/strings";
 
@@ -28,14 +29,18 @@ import { isNonEmpty } from "../lib/strings";
  * better-auth, which answers with the client's redirect URI carrying the
  * authorization code.
  */
-type ConsentRequest = {
-  clientId: string;
-  name: string | null;
-  icon: string | null;
-  redirectHosts: string[];
-  upstreams: Array<{ slug: string; name: string }>;
-  policy: { upstreamSlugs: string[] | null; readOnly: boolean };
-};
+const consentRequestSchema = z.object({
+  clientId: z.string(),
+  name: z.string().nullable(),
+  icon: z.string().nullable(),
+  redirectHosts: z.array(z.string()),
+  upstreams: z.array(z.object({ slug: z.string(), name: z.string() })),
+  policy: z.object({
+    upstreamSlugs: z.array(z.string()).nullable(),
+    readOnly: z.boolean(),
+  }),
+});
+type ConsentRequest = z.infer<typeof consentRequestSchema>;
 
 export function OAuthConsent() {
   const { data: session, isPending } = useSession();
@@ -53,8 +58,9 @@ export function OAuthConsent() {
   } = useQuery({
     queryKey: ["oauth-consent", oauthQuery],
     queryFn: () =>
-      api<ConsentRequest>(
+      apiTyped(
         `/api/oauth-clients/consent?oauth_query=${encodeURIComponent(oauthQuery ?? "")}`,
+        consentRequestSchema,
       ),
     enabled: Boolean(oauthQuery) && Boolean(session),
     retry: false,
@@ -162,10 +168,14 @@ function ConsentForm({
           },
         );
       }
-      const { url } = await api<{ url: string }>("/auth/oauth2/consent", {
-        method: "POST",
-        body: JSON.stringify({ accept, oauth_query: oauthQuery }),
-      });
+      const { url } = await apiTyped(
+        "/auth/oauth2/consent",
+        z.object({ url: z.string() }),
+        {
+          method: "POST",
+          body: JSON.stringify({ accept, oauth_query: oauthQuery }),
+        },
+      );
       window.location.href = url;
     } catch (e) {
       setBusy(null);

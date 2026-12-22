@@ -14,11 +14,13 @@ import {
   ToggleGroupItem,
 } from "@shcallaway/gui";
 import { useState } from "react";
-import type {
-  OauthRedirectMode,
-  UpstreamAuthType,
-  UpstreamNetwork,
-  UpstreamView,
+import {
+  type OauthRedirectMode,
+  type UpstreamAuthType,
+  type UpstreamNetwork,
+  type UpstreamView,
+  upstreamAuthTypeSchema,
+  upstreamNetworkSchema,
 } from "shared";
 
 import { api } from "../lib/api";
@@ -342,8 +344,9 @@ export function ServerForm({
               aria-labelledby="up-network-label"
               value={form.network}
               onValueChange={(v) => {
-                if (v)
-                  setForm((f) => ({ ...f, network: v as UpstreamNetwork }));
+                const network = upstreamNetworkSchema.safeParse(v);
+                if (network.success)
+                  setForm((f) => ({ ...f, network: network.data }));
               }}
             >
               <ToggleGroupItem value="public">Public</ToggleGroupItem>
@@ -369,8 +372,9 @@ export function ServerForm({
               value={form.authType}
               disabled={Boolean(upstream)}
               onValueChange={(v) => {
-                if (v)
-                  setForm((f) => ({ ...f, authType: v as UpstreamAuthType }));
+                const authType = upstreamAuthTypeSchema.safeParse(v);
+                if (authType.success)
+                  setForm((f) => ({ ...f, authType: authType.data }));
               }}
               className="w-full"
             >

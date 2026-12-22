@@ -1,8 +1,9 @@
 import { AuthScreen, Button, ActionMessage } from "@shcallaway/gui";
 import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
+import { z } from "zod";
 
-import { api } from "../lib/api";
+import { apiTyped } from "../lib/api";
 import {
   pendingAuthorizationURL,
   signInWithOIDC,
@@ -27,8 +28,12 @@ export function Login() {
   const [providerId, setProviderId] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    void api<{ oidcLabel: string | null; oidcProviderId: string | null }>(
+    void apiTyped(
       "/api/public-config",
+      z.object({
+        oidcLabel: z.string().nullable(),
+        oidcProviderId: z.string().nullable().optional(),
+      }),
     )
       .then((publicConfig) => {
         if (!active) return;

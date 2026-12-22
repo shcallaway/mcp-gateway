@@ -16,8 +16,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { TailnetView } from "shared";
+import { tailnetViewSchema } from "shared";
 
-import { APPROVALS_URL, api } from "../lib/api";
+import { APPROVALS_URL, apiTyped } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
 import { isNonEmpty } from "../lib/strings";
 
@@ -48,7 +49,7 @@ export function Settings() {
     refetch,
   } = useQuery({
     queryKey: ["tailnet"],
-    queryFn: () => api<TailnetView>("/api/tailnet"),
+    queryFn: () => apiTyped("/api/tailnet", tailnetViewSchema),
     // Keep the status dot honest while a join/leave settles.
     refetchInterval: (q) =>
       q.state.data?.status === "starting" ? 2000 : 15000,
@@ -64,7 +65,7 @@ export function Settings() {
       authKey?: string;
       hostname?: string;
     }) =>
-      api<TailnetView>("/api/tailnet", {
+      apiTyped("/api/tailnet", tailnetViewSchema, {
         method: "PUT",
         body: JSON.stringify(body),
       }),

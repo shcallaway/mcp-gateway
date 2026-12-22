@@ -23,16 +23,13 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type {
-  OauthStartResult,
-  UpstreamTestResult,
-  UpstreamView,
-} from "shared";
+import type { UpstreamTestResult, UpstreamView } from "shared";
+import { oauthStartResultSchema, upstreamTestResultSchema } from "shared";
 
 import { ServerDetail } from "../components/ServerDetail";
 import { ServerForm } from "../components/ServerForm";
 import { ServerRow } from "../components/ServerRow";
-import { api } from "../lib/api";
+import { api, apiTyped } from "../lib/api";
 import { isNonEmpty } from "../lib/strings";
 import { HEALTH_LABEL, useUpstreams } from "../lib/upstreams";
 
@@ -144,9 +141,9 @@ function useServerSearch(rows: UpstreamView[]) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target as HTMLElement | null;
+      const el = e.target;
       if (
-        el &&
+        el instanceof HTMLElement &&
         (el.tagName === "INPUT" ||
           el.tagName === "TEXTAREA" ||
           el.tagName === "SELECT" ||
@@ -300,8 +297,9 @@ function useOauthSignIn(
       u.oauthRedirectMode === "loopback" ? window.open("", "_blank") : null;
     if (tab) tab.opener = null;
     try {
-      const result = await api<OauthStartResult>(
+      const result = await apiTyped(
         `/api/upstreams/${u.id}/oauth/start`,
+        oauthStartResultSchema,
         { method: "POST" },
       );
       if (isNonEmpty(result.url) && result.redirectMode === "loopback") {
@@ -350,9 +348,13 @@ function useServerTest(invalidate: () => Promise<unknown>) {
   >({});
   async function test(id: string) {
     setTestResults((r) => ({ ...r, [id]: "testing" }));
-    const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
-      method: "POST",
-    }).catch((err: unknown): UpstreamTestResult => ({
+    const result = await apiTyped(
+      `/api/upstreams/${id}/test`,
+      upstreamTestResultSchema,
+      {
+        method: "POST",
+      },
+    ).catch((err: unknown): UpstreamTestResult => ({
       ok: false,
       error: err instanceof Error ? err.message : String(err),
     }));

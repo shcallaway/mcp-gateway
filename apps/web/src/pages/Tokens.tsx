@@ -40,8 +40,14 @@ import type {
   GatewayTokenView,
   UpstreamView,
 } from "shared";
+import {
+  gatewayTokenViewSchema,
+  gatewayTokenCreatedSchema,
+  upstreamViewSchema,
+} from "shared";
+import { z } from "zod";
 
-import { api, API_URL } from "../lib/api";
+import { api, apiTyped, API_URL } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
 import { isNonEmpty } from "../lib/strings";
 import { fmtDate, parseIpList } from "../lib/token-format";
@@ -77,11 +83,11 @@ export function Tokens() {
     refetch,
   } = useQuery({
     queryKey: ["tokens"],
-    queryFn: () => api<GatewayTokenView[]>("/api/tokens"),
+    queryFn: () => apiTyped("/api/tokens", z.array(gatewayTokenViewSchema)),
   });
   const { data: upstreams = [] } = useQuery({
     queryKey: ["upstreams"],
-    queryFn: () => api<UpstreamView[]>("/api/upstreams"),
+    queryFn: () => apiTyped("/api/upstreams", z.array(upstreamViewSchema)),
   });
 
   const [created, setCreated] = useState<GatewayTokenCreated | null>(null);
@@ -314,7 +320,7 @@ function CreateTokenFlow({
 
   const create = useMutation({
     mutationFn: () =>
-      api<GatewayTokenCreated>("/api/tokens", {
+      apiTyped("/api/tokens", gatewayTokenCreatedSchema, {
         method: "POST",
         body: JSON.stringify({
           name,
@@ -492,7 +498,7 @@ function EditTokenFlow({
       cidrs: string[];
       gated?: boolean;
     }) =>
-      api<GatewayTokenView>(`/api/tokens/${id}`, {
+      apiTyped(`/api/tokens/${id}`, gatewayTokenViewSchema, {
         method: "PATCH",
         body: JSON.stringify({
           allowedCidrs: cidrs.length > 0 ? cidrs : null,

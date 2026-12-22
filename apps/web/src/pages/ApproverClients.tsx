@@ -36,29 +36,54 @@ import {
 import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 
-import { api, APPROVALS_URL, runtime } from "../lib/api";
+import { apiTyped, APPROVALS_URL, runtime } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
 import { isNonEmpty } from "../lib/strings";
 
-interface Credential {
-  id: string;
-  label: string | null;
-  createdAt: string | null;
-  lastUsedAt: string | null;
-}
-type Key = Credential & { expiresAt: string };
-type Subscription = Credential & { url: string };
-interface Inventory {
-  keys: Key[];
-  subscriptions: Subscription[];
-  urls: string[];
-}
-interface Credentials {
-  key?: string;
-  signing_secret?: string;
-  subscription_id?: string;
-}
+const credentialShape = {
+  id: z.string(),
+  label: z.string().nullable(),
+  createdAt: z.string().nullable(),
+  lastUsedAt: z.string().nullable(),
+};
+const keySchema = z.object({ ...credentialShape, expiresAt: z.string() });
+const subscriptionSchema = z.object({ ...credentialShape, url: z.string() });
+type Key = z.infer<typeof keySchema>;
+type Subscription = z.infer<typeof subscriptionSchema>;
+const optionsResponseSchema = z.object({
+  options: z.object({
+    challenge: z.string(),
+    timeout: z.number().exactOptional(),
+    rpId: z.string().exactOptional(),
+    userVerification: z
+      .enum(["discouraged", "preferred", "required"])
+      .exactOptional(),
+    allowCredentials: z
+      .array(
+        z.object({
+          id: z.string(),
+          type: z.literal("public-key"),
+          transports: z
+            .array(z.enum(["ble", "hybrid", "internal", "nfc", "usb"]))
+            .exactOptional(),
+        }),
+      )
+      .exactOptional(),
+  }),
+});
+const inventorySchema = z.object({
+  keys: z.array(keySchema),
+  subscriptions: z.array(subscriptionSchema),
+  urls: z.array(z.string()),
+});
+const credentialsSchema = z.object({
+  key: z.string().optional(),
+  signing_secret: z.string().optional(),
+  subscription_id: z.string().optional(),
+});
+type Credentials = z.infer<typeof credentialsSchema>;
 type Update = {
   action: "rotate" | "revoke";
   kind: "key" | "subscription";
@@ -96,9 +121,7 @@ async function change(operation: Operation): Promise<Credentials> {
   ) {
     throw new TypeError("Use a current browser with passkey support.");
   }
-  const { options } = await api<{
-    options: PublicKeyCredentialRequestOptionsJSON;
-  }>(`${PATH}/options`, {
+  const { options } = await apiTyped(`${PATH}/options`, optionsResponseSchema, {
     method: "POST",
     body: "{}",
   });
@@ -107,7 +130,7 @@ async function change(operation: Operation): Promise<Credentials> {
   });
   if (!(credential instanceof PublicKeyCredential))
     throw new TypeError("Passkey confirmation canceled.");
-  return api(`${PATH}/change`, {
+  return apiTyped(`${PATH}/change`, credentialsSchema, {
     method: "POST",
     body: JSON.stringify({ operation, assertion: credential.toJSON() }),
   });
@@ -329,7 +352,7 @@ export function ApproverClients() {
   const queryClient = useQueryClient();
   const inventory = useQuery({
     queryKey: INVENTORY,
-    queryFn: () => api<Inventory>(PATH),
+    queryFn: () => apiTyped(PATH, inventorySchema),
     retry: false,
   });
   const [label, setLabel] = useState("");

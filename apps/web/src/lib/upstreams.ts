@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
+import { upstreamViewSchema } from "shared";
+import { z } from "zod";
 
-import { api } from "./api";
+import { apiTyped } from "./api";
 import { isNonEmpty } from "./strings";
 
 /**
@@ -13,7 +15,7 @@ export function useUpstreams({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     enabled,
     queryKey: ["upstreams"],
-    queryFn: () => api<UpstreamView[]>("/api/upstreams"),
+    queryFn: () => apiTyped("/api/upstreams", z.array(upstreamViewSchema)),
     refetchInterval: 60_000,
     retry: 3,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),

@@ -16,12 +16,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
   CatalogOperation,
-  UpstreamOperationsResult,
   UpstreamTestResult,
   UpstreamView,
 } from "shared";
+import { upstreamOperationsResultSchema } from "shared";
 
-import { api } from "../lib/api";
+import { apiTyped } from "../lib/api";
 import { isNonEmpty } from "../lib/strings";
 import { HEALTH_TONE } from "../lib/upstreams";
 import { NETWORK_LABEL, AUTH_LABEL } from "./ServerForm";
@@ -154,7 +154,10 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["operations", upstream.id],
     queryFn: () =>
-      api<UpstreamOperationsResult>(`/api/upstreams/${upstream.id}/operations`),
+      apiTyped(
+        `/api/upstreams/${upstream.id}/operations`,
+        upstreamOperationsResultSchema,
+      ),
     staleTime: 60_000,
   });
 
