@@ -1,3 +1,4 @@
+import { prop } from "../guards.js";
 /**
  * Commit-on-main check for promotes the judge could otherwise approve.
  *
@@ -8,7 +9,6 @@
  * reachable from main. Anything but a clean yes holds the call for the operator:
  * not on main, no sha, an error, a timeout, an unparsable answer.
  */
-
 import { describeError } from "../log.js";
 import { connFromRow } from "../mcp/conn.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
@@ -124,7 +124,7 @@ export async function promoteHoldReason(call: {
   input: unknown;
 }): Promise<string | null> {
   if (!isPromoteCall(call.slug, call.operationId)) return null;
-  const sha = (call.input as { sha?: unknown } | null | undefined)?.sha;
+  const sha = prop(call.input, "sha");
   const check = await checkShaOnMain(call.userId, sha);
   return check.ok ? null : `${check.reason}: ${check.detail}`;
 }

@@ -409,7 +409,7 @@ async function replayBatch(
   b: BatchRowForReplay,
   pins: Parameters<typeof floorReason>[1],
 ): Promise<BatchResult> {
-  const previews = b.itemsPreview as ItemPreview[];
+  const previews = b.itemsPreview;
   const human = b.status === "denied" ? "denied" : "approved";
   const base = {
     id: b.id,
@@ -564,11 +564,11 @@ export async function batchBacktest(userId: string, rawInput: unknown) {
   const count = (rs: BatchResult[], o: BatchResult["outcome"]) =>
     rs.filter((r) => r.outcome === o).length;
   const approvedSignatures = new Set(
-    approved.map((b) => signatureOf(b.itemsPreview as ItemPreview[])),
+    approved.map((b) => signatureOf(b.itemsPreview)),
   );
   const approvedOperations = new Map<string, number>();
   for (const b of approved) {
-    const k = operationsOf(b.itemsPreview as ItemPreview[]);
+    const k = operationsOf(b.itemsPreview);
     approvedOperations.set(k, (approvedOperations.get(k) ?? 0) + 1);
   }
   const badApprovals = deniedResults.filter((r) => r.outcome === "ran");

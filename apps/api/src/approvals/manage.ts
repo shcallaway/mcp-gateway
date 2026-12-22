@@ -31,6 +31,7 @@ import {
  */
 import { z } from "zod";
 
+import { prop } from "../guards.js";
 import { truncate, wellFormed } from "../json-safe.js";
 import {
   gatewayOpsCatalog,
@@ -70,13 +71,14 @@ export function isAutoApprovedManageChange(
   if (operationId === "connect_oauth") return true;
   // Back to the normal policy only tightens: no approval needed.
   if (operationId === "set_approval_mode")
-    return (input as { mode?: unknown } | null | undefined)?.mode === "policy";
+    return prop(input, "mode") === "policy";
   if (operationId !== "add_server") return false;
-  const added = (input ?? {}) as { network?: unknown; useTailnet?: unknown };
+  const network = prop(input, "network");
+  const useTailnet = prop(input, "useTailnet");
   // Only an explicit public network (or none at all, the default) runs
   // unattended; anything else, including an unrecognized value, is held.
-  if (added.network !== undefined) return added.network === "public";
-  return added.useTailnet === undefined || added.useTailnet === false;
+  if (network !== undefined) return network === "public";
+  return useTailnet === undefined || useTailnet === false;
 }
 
 /** Rule recorded on manage_gated changes that run without approval. */

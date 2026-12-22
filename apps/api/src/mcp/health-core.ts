@@ -15,6 +15,7 @@ import {
   type UpstreamHealthStatus,
 } from "shared";
 
+import { prop } from "../guards.js";
 import { OutboundPolicyError } from "../network-policy.js";
 import { isNonEmpty } from "../strings.js";
 /**
@@ -57,7 +58,7 @@ function chain(err: unknown): unknown[] {
 
 /** A network error code safe to show (e.g. "ECONNREFUSED", "ConnectionRefused"). */
 function networkCode(err: unknown): string | null {
-  const code = (err as { code?: unknown } | null)?.code;
+  const code = prop(err, "code");
   return typeof code === "string" && /^[A-Za-z][A-Za-z0-9_]{1,40}$/.test(code)
     ? code
     : null;

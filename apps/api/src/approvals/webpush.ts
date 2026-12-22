@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+
+import { and, desc, eq } from "drizzle-orm";
 /**
  * Web Push notifier (PRDs/Approvals app, "Notifier bus"): wakes the approvals
  * browser or PWA when a request or batch is held. One adapter on the same
@@ -16,8 +18,6 @@ import { createHash } from "node:crypto";
  * - A push service answering 404/410 deletes the row. Endpoints are limited
  *   to the browsers' push services, since the gateway POSTs to them.
  */
-
-import { and, desc, eq } from "drizzle-orm";
 import type { PushDevicesV1 } from "shared";
 import webpush from "web-push";
 
@@ -25,9 +25,9 @@ import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { pushSubscriptions } from "../db/schema.js";
+import { prop } from "../guards.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
-import type { ItemPreview } from "./batch-core.js";
 import type {
   ApprovalNotifier,
   PendingApproval,
@@ -100,7 +100,7 @@ function messageFor(item: PendingApproval): PushMessage {
   const n = batch.gatedCount;
   // The AI reviewer's flags (approvals/batch.ts item previews): say how many
   // and why the first, so the phone shows what to look at.
-  const flagged = (batch.itemsPreview as ItemPreview[]).filter(
+  const flagged = batch.itemsPreview.filter(
     (p) => p.judge?.verdict === "escalate",
   );
   const head = clip(
@@ -247,7 +247,7 @@ async function sendOne(
       .where(eq(pushSubscriptions.id, row.id));
     return "sent";
   } catch (err) {
-    const status = (err as { statusCode?: number }).statusCode;
+    const status = prop(err, "statusCode");
     if (status === 404 || status === 410) {
       await db
         .delete(pushSubscriptions)

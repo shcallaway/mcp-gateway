@@ -65,7 +65,6 @@ import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
 import { isNonEmpty } from "../strings.js";
 import { nonEmpty } from "../text.js";
-import type { ItemPreview } from "./batch-core.js";
 import { type GateInput, loadPolicies, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 
@@ -384,7 +383,7 @@ export async function autoApproveState(
       requested_by: b.credentialLabel,
       created_at: b.createdAt.toISOString(),
       status: b.status,
-      items: (b.itemsPreview as ItemPreview[]).map((p) => ({
+      items: b.itemsPreview.map((p) => ({
         index: p.index,
         operation: p.operation_id,
         note: p.note,

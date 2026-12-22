@@ -1,4 +1,6 @@
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+
+import { parseJson, prop } from "../guards.js";
 /**
  * Diagnostics for upstream auth rejections.
  *
@@ -11,7 +13,6 @@ import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
  * sanitized body excerpt. It never logs request headers, request bodies other
  * than the method/tool name, or anything that looks like a token.
  */
-
 import { isNonEmpty } from "../strings.js";
 
 /** A parsed `WWW-Authenticate: Bearer ...` challenge (RFC 6750 / RFC 9728). */
@@ -82,14 +83,15 @@ function describeRequest(init: RequestInit | undefined): string | null {
   if (typeof body !== "string" || body.length > 2_000_000) return null;
   if (!body.startsWith("{") && !body.startsWith("[")) return null;
   try {
-    const parsed = JSON.parse(body) as unknown;
-    const msg: unknown = Array.isArray(parsed)
-      ? (parsed[0] as unknown)
-      : parsed;
-    const method = (msg as { method?: unknown } | null | undefined)?.method;
+    const parsed = parseJson(body);
+    let msg: unknown = parsed;
+    if (Array.isArray(parsed)) {
+      const first: unknown = parsed[0];
+      msg = first;
+    }
+    const method = prop(msg, "method");
     if (typeof method !== "string") return null;
-    const name = (msg as { params?: { name?: unknown } } | null | undefined)
-      ?.params?.name;
+    const name = prop(prop(msg, "params"), "name");
     return typeof name === "string"
       ? `${method}:${scrub(name, 80)}`
       : scrub(method, 80);

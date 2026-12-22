@@ -1,5 +1,6 @@
 import type { ToolHealth, UpstreamHealthStatus } from "shared";
 
+import { prop } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 
 /**
@@ -22,11 +23,13 @@ const MAX_ENVELOPE_BYTES = 64 * 1024;
 
 /** Whether a successful tool result carries a server-side failure envelope. */
 export function envelopeFault(result: unknown): boolean {
-  const content = (result as { content?: unknown } | null | undefined)?.content;
+  const content = prop(result, "content");
   if (!Array.isArray(content)) return false;
-  const first = content[0] as { type?: unknown; text?: unknown } | undefined;
-  if (first?.type !== "text" || typeof first.text !== "string") return false;
-  const text = first.text.trimStart();
+  const first: unknown = content[0];
+  const firstText = prop(first, "text");
+  if (prop(first, "type") !== "text" || typeof firstText !== "string")
+    return false;
+  const text = firstText.trimStart();
   if (!text.startsWith("{") || text.length > MAX_ENVELOPE_BYTES) return false;
   try {
     const parsed = JSON.parse(text) as {

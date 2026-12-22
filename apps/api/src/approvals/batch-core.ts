@@ -221,11 +221,11 @@ export async function batchRequests(batchId: string): Promise<RequestRow[]> {
 }
 
 export function previewsOf(batch: BatchRow): ItemPreview[] {
-  return batch.itemsPreview as ItemPreview[];
+  return batch.itemsPreview;
 }
 
 export function stateOf(batch: BatchRow): Record<string, ItemState> {
-  return (batch.itemState ?? {}) as Record<string, ItemState>;
+  return batch.itemState;
 }
 
 export interface BatchItemView {

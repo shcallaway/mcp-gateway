@@ -18,6 +18,7 @@ import type {
   ToolHealth,
 } from "shared";
 
+import type { ItemPreview, ItemState } from "../approvals/batch-core.js";
 import { jsonb } from "../json-safe.js";
 import { user, account } from "./schema-auth.js";
 
@@ -496,11 +497,14 @@ export const approvalBatches = pgTable(
     /** sha256 over (batch id, [index, operation, args hash]...). */
     itemsDigest: text("items_digest").notNull(),
     /** Redacted per-item preview, in run order (see approvals/batch.ts). */
-    itemsPreview: jsonb("items_preview").notNull(),
+    itemsPreview: jsonb("items_preview").$type<ItemPreview[]>().notNull(),
     /** Sealed [{index, input, context}] for items without a request row. */
     itemsCiphertext: text("items_ciphertext"),
     /** {"<index>": {status, ranAt?, result?, isError?}} for those items. */
-    itemState: jsonb("item_state").notNull().default({}),
+    itemState: jsonb("item_state")
+      .$type<Record<string, ItemState>>()
+      .notNull()
+      .default({}),
     itemCount: integer("item_count").notNull(),
     gatedCount: integer("gated_count").notNull(),
     /** Strongest gated item's strength ("any" | "strong"), null if none. */

@@ -16,6 +16,7 @@ import { copyClientIp, withTrustedClientIp } from "./client-ip.js";
 import { config } from "./config.js";
 import { db } from "./db/client.js";
 import { oauthClient } from "./db/schema.js";
+import { prop } from "./guards.js";
 import { dashboardMutationRejection } from "./http-policy.js";
 import { describeError } from "./log.js";
 import { handleMcpRequest } from "./mcp/handler.js";
@@ -239,9 +240,7 @@ app.post("/auth/:prefix{mcp|oauth2}/token", async (c) => {
       .from(oauthClient)
       .where(eq(oauthClient.clientId, clientId))
       .limit(1);
-    const legacy =
-      (client?.metadata as { legacy_mcp?: unknown } | null)?.legacy_mcp ===
-      true;
+    const legacy = prop(client?.metadata, "legacy_mcp") === true;
     if (legacy && client?.method === "client_secret_basic") {
       form.delete("client_secret");
       headers.set(

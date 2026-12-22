@@ -21,6 +21,7 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalRequests, auditEvents } from "../db/schema.js";
+import { prop } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
@@ -235,7 +236,7 @@ interface DecisionContext {
 }
 
 const unitsOf = (args: unknown): string[] => {
-  const units = (args as { units?: unknown } | null)?.units;
+  const units = prop(args, "units");
   return Array.isArray(units)
     ? units.filter((u): u is string => typeof u === "string")
     : [];

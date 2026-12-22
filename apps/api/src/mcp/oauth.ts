@@ -24,6 +24,7 @@ import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
+import { prop } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import { scrub } from "./auth-diagnostics.js";
 import { noteHealth } from "./health.js";
@@ -108,7 +109,7 @@ function clientMatchesRedirect(
   // is still the URL this gateway serves.
   if (isMetadataDocumentClient(info))
     return info.client_id === clientMetadataDocumentUrl();
-  const uris = (info as { redirect_uris?: unknown }).redirect_uris;
+  const uris = prop(info, "redirect_uris");
   if (!Array.isArray(uris) || uris.length === 0) return true;
   return uris.includes(redirectUrl);
 }

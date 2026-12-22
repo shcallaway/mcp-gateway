@@ -33,6 +33,7 @@ import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 
 import { ignoreError } from "../async-utils.js";
+import { prop } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import { VERSION } from "../version.js";
 
@@ -50,10 +51,10 @@ const UNSUPPORTED_PROTOCOL_VERSION = -32022;
  * JSON-RPC body, depending on how the server framed it.
  */
 export function requiresModernEra(err: unknown): boolean {
-  const e = err as { code?: unknown; message?: unknown } | null;
-  const message = typeof e?.message === "string" ? e.message : "";
+  const rawMessage = prop(err, "message");
+  const message = typeof rawMessage === "string" ? rawMessage : "";
   const isUnsupportedVersion =
-    e?.code === UNSUPPORTED_PROTOCOL_VERSION ||
+    prop(err, "code") === UNSUPPORTED_PROTOCOL_VERSION ||
     message.includes(String(UNSUPPORTED_PROTOCOL_VERSION)) ||
     /unsupported protocol version/i.test(message);
   if (!isUnsupportedVersion) return false;
