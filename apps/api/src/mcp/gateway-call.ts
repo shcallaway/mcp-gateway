@@ -326,7 +326,7 @@ const attentionEntry = (
   ...(reference ? { reference } : {}),
 });
 
-export /** Human-readable failure for an upstream that can't be called. */
+/** Human-readable failure for an upstream that can't be called. */
 const failureText = (up: UpstreamConn, outcome: HealthOutcome) =>
   describeHealth(up.slug, up.name, {
     ...outcome,

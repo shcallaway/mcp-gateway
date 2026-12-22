@@ -24,16 +24,14 @@ import { TestOutcome } from "./ServerDetail";
 export type FixAction = "connect" | "test" | "edit" | null;
 
 /** What would fix a server that needs attention, if anything. */
-export function fixActionOf(u: UpstreamView): FixAction {
+function fixActionOf(u: UpstreamView): FixAction {
   if (!u.enabled || !u.attention || u.health.status === "offline") return null;
   if (u.health.status !== "needs_auth") return "test";
   if (u.authType === "oauth") return "connect";
   return u.transport === "http" ? "edit" : null;
 }
 
-export const AUTH_TYPE_LABEL: Partial<
-  Record<UpstreamView["authType"], string>
-> = {
+const AUTH_TYPE_LABEL: Partial<Record<UpstreamView["authType"], string>> = {
   oauth: "OAuth",
   bearer: "Token",
 };
@@ -43,7 +41,7 @@ export interface RowAction {
   onClick: () => void;
 }
 
-export function primaryActionOf(
+function primaryActionOf(
   u: UpstreamView,
   fixAction: FixAction,
   on: { onConnect: () => void; onTest: () => void; onEdit: () => void },
@@ -62,7 +60,7 @@ export function primaryActionOf(
   return null;
 }
 
-export function RowMenu({
+function RowMenu({
   upstream: u,
   primary,
   onBrowse,
@@ -237,7 +235,7 @@ export function ServerRow({
  * Loopback-mode Connect: the provider redirects to a local address that
  * can't load; the owner pastes that address here to finish.
  */
-export function FinishSignIn({
+function FinishSignIn({
   signInLink,
   onSubmit,
   onStartOver,

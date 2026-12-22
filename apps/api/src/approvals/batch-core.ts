@@ -106,7 +106,7 @@ export class BatchError extends Error {
   }
 }
 
-export const sha256 = (value: unknown) =>
+const sha256 = (value: unknown) =>
   createHash("sha256").update(canonicalJson(value)).digest("hex");
 
 export function itemsDigest(batchId: string, previews: ItemPreview[]): string {
@@ -242,7 +242,7 @@ export interface BatchItemView {
   judge: NonNullable<ItemPreview["judge"]> | null;
 }
 
-export function readSealedResult(value: string | undefined): CallResult | null {
+function readSealedResult(value: string | undefined): CallResult | null {
   if (!value) return null;
   try {
     return JSON.parse(open(value)) as CallResult;

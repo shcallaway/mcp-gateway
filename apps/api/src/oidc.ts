@@ -16,7 +16,7 @@ const allowedEmails = new Set(
 type UserRow = { id: string; email: string };
 
 /** Gmail ignores dots and +tags; other domains compare case-insensitively. */
-export function canonicalEmail(email: string): string {
+function canonicalEmail(email: string): string {
   const normalized = email.trim().toLowerCase();
   const at = normalized.lastIndexOf("@");
   if (at < 0) return normalized;
@@ -31,7 +31,7 @@ export function canonicalEmail(email: string): string {
  * then Gmail-canonical), the lower-cased `email` when none matches (new user), or
  * null when several users match (split accounts: refuse).
  */
-export function pickExistingEmail(
+function pickExistingEmail(
   rows: readonly UserRow[],
   email: string,
 ): string | null {
@@ -81,7 +81,7 @@ async function verifiedClaims(
 }
 
 /** Maps verified id_token claims to better-auth user info (null = refuse). */
-export async function oidcUserInfo(
+async function oidcUserInfo(
   claims: Record<string, unknown> | null,
   listUsers: () => Promise<UserRow[]>,
 ) {

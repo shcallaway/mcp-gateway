@@ -45,7 +45,7 @@ export function healthOf(up: UpstreamConn): UpstreamHealth {
   return up.health ?? UNKNOWN;
 }
 
-export function attentionUpstreams(upstreams: UpstreamConn[]): UpstreamConn[] {
+function attentionUpstreams(upstreams: UpstreamConn[]): UpstreamConn[] {
   return upstreams.filter((up) => needsAttention(healthOf(up).status));
 }
 
@@ -118,7 +118,7 @@ export function buildInstructions(
   return lines.join("\n");
 }
 
-export const statusInputSchema = z.strictObject({
+const statusInputSchema = z.strictObject({
   recheck: z
     .boolean()
     .optional()

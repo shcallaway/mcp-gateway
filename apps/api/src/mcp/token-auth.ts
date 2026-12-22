@@ -29,7 +29,7 @@ const MANAGE_MAX_LIFETIME_MS = MAX_MANAGE_TOKEN_DAYS * 86_400_000 + 3_600_000;
  * Scopes a token row actually grants. "manage" (gateway:* config ops) is only
  * honored on short-lived tokens, whatever the row says.
  */
-export function effectiveScopes(row: {
+function effectiveScopes(row: {
   scopes: string;
   createdAt: Date;
   expiresAt: Date;

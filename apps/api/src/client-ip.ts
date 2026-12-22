@@ -27,7 +27,7 @@ export function copyClientIp(from: Request, to: Request): Request {
 /** Header the API sets (after stripping any inbound copy) for better-auth. */
 export const CLIENT_IP_HEADER = "x-mcp-gateway-client-ip";
 
-export const UNKNOWN_IP = "unknown";
+const UNKNOWN_IP = "unknown";
 
 export function clientIp(headers: Headers): string {
   return addresses.get(headers) ?? UNKNOWN_IP;

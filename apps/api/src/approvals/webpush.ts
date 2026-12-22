@@ -83,7 +83,7 @@ const clip = (value: string, max = 120) =>
   value.length > max ? `${value.slice(0, max - 1)}…` : value;
 
 /** The notification for a held request or batch. */
-export function messageFor(item: PendingApproval): PushMessage {
+function messageFor(item: PendingApproval): PushMessage {
   if (item.kind === "request") {
     const req = item.request;
     return {
@@ -120,7 +120,7 @@ export function messageFor(item: PendingApproval): PushMessage {
  * The one push an auto-approve window sends: when it ends. Calls it waved
  * through send nothing. Opens the app's inbox.
  */
-export function windowEndedMessage(event: WindowEndedEvent): PushMessage {
+function windowEndedMessage(event: WindowEndedEvent): PushMessage {
   const n = event.calls;
   return {
     title: "Auto-approve ended",

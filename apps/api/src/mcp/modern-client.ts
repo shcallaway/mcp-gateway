@@ -73,7 +73,7 @@ export function markModern(key: string): void {
 }
 
 /** Map a v2 client error onto the v1 class the gateway's classifiers expect. */
-export function toLegacyError(err: unknown): unknown {
+function toLegacyError(err: unknown): unknown {
   if (err instanceof ModernUnauthorizedError) {
     return new UnauthorizedError(err.message);
   }

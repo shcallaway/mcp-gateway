@@ -50,7 +50,7 @@ import { assertMayUsePersonalTailnet, TailnetAccessError } from "./tailnet.js";
 
 export type UpstreamRow = typeof upstreams.$inferSelect;
 
-export const OAUTH_STATE_TTL_MS = 10 * 60_000;
+const OAUTH_STATE_TTL_MS = 10 * 60_000;
 
 export function hashOauthBrowserNonce(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -73,7 +73,7 @@ export function oauthStateIsFresh(createdAt: Date | null, now = Date.now()) {
   );
 }
 
-export function clearedCredentialsForDestinationChange() {
+function clearedCredentialsForDestinationChange() {
   return {
     authTokenCiphertext: null,
     oauthClientInfoCiphertext: null,

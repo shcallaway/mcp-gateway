@@ -56,7 +56,7 @@ function sendJson(ws: WSContext, frame: unknown): void {
  * claim (another live agent may own the slug), and only then the DB upsert,
  * so a rejected announcement never mutates the slug's persisted metadata.
  */
-export async function handleHello(
+async function handleHello(
   userId: string,
   conn: AgentConnection,
   hello: AgentHello,

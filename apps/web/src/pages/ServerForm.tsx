@@ -37,7 +37,7 @@ export interface UpstreamForm {
   oauthRedirectMode: OauthRedirectMode;
 }
 
-export const emptyForm: UpstreamForm = {
+const emptyForm: UpstreamForm = {
   slug: "",
   name: "",
   description: "",

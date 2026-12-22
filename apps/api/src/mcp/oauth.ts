@@ -31,14 +31,7 @@ import { currentRefreshToken } from "./oauth-refresh.js";
 
 type UpstreamRow = typeof upstreams.$inferSelect;
 
-export type OauthRedirectMode = "gateway" | "loopback";
 export type LoopbackHost = "127.0.0.1" | "localhost";
-
-/** Hosts a loopback redirect may use, in the order registration tries them. */
-export const LOOPBACK_HOSTS: readonly LoopbackHost[] = [
-  "127.0.0.1",
-  "localhost",
-];
 
 export function loopbackPortOf(
   row: Pick<UpstreamRow, "oauthLoopbackPort">,
@@ -46,7 +39,7 @@ export function loopbackPortOf(
   return row.oauthLoopbackPort ?? config.OAUTH_LOOPBACK_PORT;
 }
 
-export function loopbackRedirectUrl(
+function loopbackRedirectUrl(
   host: LoopbackHost,
   port: number = config.OAUTH_LOOPBACK_PORT,
 ): string {
@@ -65,7 +58,7 @@ export const CLIENT_METADATA_PATH = "/oauth/client-metadata.json";
  * Undefined when API_URL isn't HTTPS (local dev), because authorization
  * servers can't fetch it and the MCP SDK rejects non-HTTPS client ids.
  */
-export function clientMetadataDocumentUrl(): string | undefined {
+function clientMetadataDocumentUrl(): string | undefined {
   if (!config.API_URL.startsWith("https://")) return undefined;
   return `${config.API_URL}${CLIENT_METADATA_PATH}`;
 }
@@ -106,7 +99,7 @@ function openJson<T>(sealed: string | null): T | undefined {
  * include `redirectUrl` (registered under an older gateway URL). Clients with
  * no recorded redirect_uris (pre-registered/static) are kept.
  */
-export function clientMatchesRedirect(
+function clientMatchesRedirect(
   info: OAuthClientInformationMixed | undefined,
   redirectUrl: string,
 ): boolean {

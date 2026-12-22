@@ -38,7 +38,7 @@ import { canonicalJson } from "./redact.js";
 import { decide, expireStale, type RequestRow, viaOf } from "./store.js";
 import { webhookAllowedBy } from "./webhook-config.js";
 
-export type BulkKind = "request" | "batch";
+type BulkKind = "request" | "batch";
 export interface BulkItem {
   kind: BulkKind;
   id: string;
@@ -63,7 +63,7 @@ export class BulkError extends Error {
 }
 
 /** What one assertion is bound to: the decision plus the sorted stored items. */
-export function bulkDigest(
+function bulkDigest(
   decision: BulkDecision,
   rows: Array<{ kind: BulkKind; id: string; hash: string }>,
 ): string {
@@ -76,7 +76,7 @@ export function bulkDigest(
 }
 
 /** The challenge key under which a bulk selection's assertion is issued and checked. */
-export const bulkKey = (digest: string) => `bulk:${digest}`;
+const bulkKey = (digest: string) => `bulk:${digest}`;
 
 interface Loaded {
   items: BulkItem[];

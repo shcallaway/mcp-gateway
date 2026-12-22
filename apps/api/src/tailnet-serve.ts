@@ -57,14 +57,6 @@ let selfIps: string[] = [];
 const log = (msg: string) =>
   console.log(`[tailnet-serve] ${redactSecrets(msg)}`);
 
-/** Status for logs / status endpoints. Never includes the auth key. */
-export function tailnetServeStatus(): {
-  phase: Phase;
-  origin: string | null;
-} {
-  return { phase, origin: servedOrigin };
-}
-
 /** https://<host>.<tailnet>.ts.net once serving, else null. */
 export function tailnetServeOrigin(): string | null {
   return phase === "serving" ? servedOrigin : null;
@@ -138,7 +130,7 @@ export function personalTailnetState(
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/;
 
 /** 100.64.0.0/10 — the only space a tailnet node can have. Anything else is refused. */
-export function isTailscaleIPv4(ip: string): boolean {
+function isTailscaleIPv4(ip: string): boolean {
   const m = IPV4.exec(ip);
   if (!m) return false;
   const a = Number(m[1]);

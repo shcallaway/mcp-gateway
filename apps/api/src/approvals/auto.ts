@@ -73,10 +73,7 @@ const ESCALATION_WINDOW_MS = 10 * 60_000;
  * so a batch can't slip past the hourly cap by arriving as one request.
  * Returns the hold reason when a breaker tripped (the scope is already off).
  */
-export async function checkBreakers(
-  scope: JudgeScope,
-  n = 1,
-): Promise<string | null> {
+async function checkBreakers(scope: JudgeScope, n = 1): Promise<string | null> {
   const hourAgo = new Date(Date.now() - 3_600_000);
   const [approvedRow] = await db
     .select({ n: count() })

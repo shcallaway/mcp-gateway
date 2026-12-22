@@ -98,7 +98,7 @@ const MAX_VALUE_LENGTH = 1000;
 const MAX_VALUES = 100;
 
 /** Normalized recipient value, or null when it can't serve as a key. */
-export function normalizeRecipient(raw: string): string | null {
+function normalizeRecipient(raw: string): string | null {
   let v = raw.trim();
   const angle = /<([^<>\s]+@[^<>\s]+)>/.exec(v);
   if (angle?.[1]) v = angle[1];
@@ -170,7 +170,7 @@ export function describeRecipients(values: RecipientValue[]): string {
   return values.length > 5 ? `${head} (+${values.length - 5} more)` : head;
 }
 
-export async function knownHashes(
+async function knownHashes(
   userId: string,
   slug: string,
   hashes: string[],

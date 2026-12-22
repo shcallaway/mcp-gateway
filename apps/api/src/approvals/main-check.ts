@@ -34,7 +34,7 @@ export type MainCheck =
     };
 
 /** Whether a gated call is a promote whose sha must be checked. */
-export const isPromoteCall = (slug: string, operationId: string): boolean =>
+const isPromoteCall = (slug: string, operationId: string): boolean =>
   slug === EXEC_SLUG && PROMOTE_OPERATIONS.has(operationId);
 
 const cache = new Map<string, { onMain: boolean; until: number }>();

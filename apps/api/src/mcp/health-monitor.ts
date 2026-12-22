@@ -34,7 +34,7 @@ const PROBE_CONCURRENCY = 4;
  * Check one upstream and record its health. Never throws. A catalog fetched
  * within the cache TTL counts as a recent successful check.
  */
-export async function probeRow(row: UpstreamRow): Promise<void> {
+async function probeRow(row: UpstreamRow): Promise<void> {
   try {
     if (!row.enabled) return;
     if (row.transport === "agent" && !isAgentOnline(row.userId, row.slug)) {
@@ -108,7 +108,7 @@ async function pool<T>(
 }
 
 /** Email each owner one digest of servers that newly need attention. */
-export async function sendHealthAlerts(now = Date.now()): Promise<number> {
+async function sendHealthAlerts(now = Date.now()): Promise<number> {
   if (config.HEALTH_ALERT_EMAILS === "off") return 0;
   const rows = await db
     .select()
@@ -161,7 +161,7 @@ export async function sendHealthAlerts(now = Date.now()): Promise<number> {
 let sweeping = false;
 
 /** Check every enabled upstream, then send alerts. */
-export async function sweep(): Promise<void> {
+async function sweep(): Promise<void> {
   if (sweeping) return;
   sweeping = true;
   try {

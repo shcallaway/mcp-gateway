@@ -89,7 +89,7 @@ export async function testUpstream(
  * redirect_uris). The SDK maps unknown OAuth error codes to a generic
  * ServerError and drops the code, so read it off the response here.
  */
-export function watchRedirectRejection(base: FetchLike): {
+function watchRedirectRejection(base: FetchLike): {
   fetchFn: FetchLike;
   rejected: () => boolean;
 } {
@@ -131,7 +131,7 @@ export function watchRedirectRejection(base: FetchLike): {
  * HTTP status), so a failed Connect can say where it stopped instead of a
  * generic "discovery failed".
  */
-export function watchOauthSteps(base: FetchLike): {
+function watchOauthSteps(base: FetchLike): {
   fetchFn: FetchLike;
   step: () => string;
   failedStatus: () => number | undefined;
@@ -160,7 +160,7 @@ export function watchOauthSteps(base: FetchLike): {
 }
 
 /** The step an OAuth start failed at, refined by known SDK error messages. */
-export function failedOauthStep(err: unknown, watched: string): string {
+function failedOauthStep(err: unknown, watched: string): string {
   const message = err instanceof Error ? err.message : String(err);
   if (/does not support dynamic client registration/i.test(message))
     return "client registration (the provider has no registration endpoint, no client ID metadata document support, and no pre-configured client)";
@@ -171,11 +171,11 @@ export function failedOauthStep(err: unknown, watched: string): string {
   return watched;
 }
 
-export type StartAttempt =
+type StartAttempt =
   | { kind: "done"; result: OauthStartResult }
   | { kind: "redirect_rejected"; redirectUrl: string };
 
-export async function attemptOauthStart(
+async function attemptOauthStart(
   row: UpstreamRow,
   state: string,
   loopbackHost?: LoopbackHost,
@@ -242,7 +242,7 @@ export async function attemptOauthStart(
   };
 }
 
-export class OauthStepError extends Error {
+class OauthStepError extends Error {
   constructor(
     readonly step: string,
     readonly status: number | undefined,
@@ -324,14 +324,14 @@ export async function startOauth(
   }
 }
 
-export function sameSecret(a: string, b: string): boolean {
+function sameSecret(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
 /** Printable, bounded copy of provider-supplied error text (shown, never logged). */
-export function cleanProviderText(value: string, max: number): string {
+function cleanProviderText(value: string, max: number): string {
   return Array.from(value, (ch) => {
     const code = ch.charCodeAt(0);
     return code < 0x20 || code === 0x7f ? " " : ch;
@@ -342,7 +342,7 @@ export function cleanProviderText(value: string, max: number): string {
     .slice(0, max);
 }
 
-export const notACallback = (port: number) =>
+const notACallback = (port: number) =>
   "That isn't the sign-in address. After approving, copy the full address of the page that couldn't load " +
   `(it starts with http://127.0.0.1:${port}/callback) and paste it here.`;
 

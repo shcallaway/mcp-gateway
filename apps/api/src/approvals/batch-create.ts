@@ -43,7 +43,7 @@ import type { GateDecision } from "./policy.js";
 import { argsHash, redactArgs } from "./redact.js";
 import { REQUEST_TTL_MS, windowScope } from "./store.js";
 
-export const STRONGER = { any: 0, strong: 1 } as const;
+const STRONGER = { any: 0, strong: 1 } as const;
 
 // ---- creation ---------------------------------------------------------------------
 
@@ -62,7 +62,7 @@ export interface CreateBatchInput {
  * decision_via of the first one that ran an item, and the AI reviewer's
  * verdict on every item it judged (approvals/auto.ts, autoJudgeBatch).
  */
-export interface AutoRun {
+interface AutoRun {
   via: string | null;
   verdicts: Map<
     number,
@@ -77,7 +77,7 @@ export interface AutoRun {
  * mode would send to the judge are not decided here: waveThroughJudge reviews
  * them together, because a batch runs all or nothing.
  */
-export async function waveThroughModes(
+async function waveThroughModes(
   p: CreateBatchInput,
   decisions: GateDecision[],
   batchId: string,
@@ -123,7 +123,7 @@ export async function waveThroughModes(
  * batch, each audited as a done approval_requests row first. Any failure
  * leaves the batch held.
  */
-export async function waveThroughWindow(
+async function waveThroughWindow(
   p: CreateBatchInput,
   decisions: GateDecision[],
   batchId: string,
@@ -190,7 +190,7 @@ export async function waveThroughWindow(
  * window or mode covers, and the batch goes straight to him. Any failure
  * holds the batch.
  */
-export async function waveThroughJudge(
+async function waveThroughJudge(
   p: CreateBatchInput,
   decisions: GateDecision[],
   batchId: string,
@@ -295,7 +295,7 @@ export async function waveThroughJudge(
  * nothing covers it). Same order as gate(): an AI-review window first, then
  * the token's auto mode.
  */
-export async function judgeCover(
+async function judgeCover(
   p: CreateBatchInput,
   call: GateInput,
   decision: GateDecision,
@@ -309,10 +309,10 @@ export async function judgeCover(
   return null;
 }
 
-export type LoadedPolicies = Awaited<ReturnType<typeof loadPolicies>>;
+type LoadedPolicies = Awaited<ReturnType<typeof loadPolicies>>;
 
 /** The gate decision for one batch item (forced, approvals off, or by policy). */
-export async function decideItem(
+async function decideItem(
   p: CreateBatchInput,
   item: BatchItemInput,
   policies: LoadedPolicies,

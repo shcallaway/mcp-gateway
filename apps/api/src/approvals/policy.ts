@@ -87,10 +87,7 @@ export function argValue(input: unknown, path: string): unknown {
  * member does, `any` when at least one does; new_recipient/named leaves count
  * as holding here and are settled afterwards by the recipient check.
  */
-export function conditionHolds(
-  when: ApprovalCondition,
-  input: unknown,
-): boolean {
+function conditionHolds(when: ApprovalCondition, input: unknown): boolean {
   if (typeof when === "object" && "all" in when)
     return when.all.every((member) => conditionHolds(member, input));
   if (typeof when === "object" && "any" in when)
@@ -159,7 +156,7 @@ const LABEL_LIST_LIMIT = 5;
  * a count: labels are stored (truncated) on every request row and shown on
  * the approvals app, so a 400-entry allowlist must not crowd out the outcome.
  */
-export function conditionLabel(when: ApprovalCondition): string {
+function conditionLabel(when: ApprovalCondition): string {
   const compact = (
     c: ApprovalCondition | ApprovalAnyCondition["any"][number],
   ): unknown => {

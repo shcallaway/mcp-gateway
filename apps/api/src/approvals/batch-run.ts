@@ -29,15 +29,15 @@ import { type CallResult, runApproved, runCall } from "./execute.js";
 import { recordRecipients } from "./recipients.js";
 import { argsHash } from "./redact.js";
 
-export const active = new Set<string>();
+const active = new Set<string>();
 
 /** How long to wait on an item another process is running before giving up. */
-export const EXECUTING_WAIT_MS = 3 * 60_000;
+const EXECUTING_WAIT_MS = 3 * 60_000;
 
-export const INTERRUPTED =
+const INTERRUPTED =
   "interrupted by a gateway restart while running; it may or may not have taken effect. Check before retrying.";
 
-export async function itemStatus(
+async function itemStatus(
   batchId: string,
   p: ItemPreview,
 ): Promise<ItemStatus> {
@@ -56,7 +56,7 @@ export async function itemStatus(
 }
 
 /** Conditionally replace item_state[index]; true when the swap happened. */
-export async function swapState(
+async function swapState(
   batchId: string,
   index: number,
   from: ItemStatus,
@@ -78,7 +78,7 @@ export async function swapState(
   return rows.length > 0;
 }
 
-export async function runStateItem(
+async function runStateItem(
   batch: BatchRow,
   p: ItemPreview,
   sealed: Map<number, SealedItem>,
@@ -142,7 +142,7 @@ export async function runStateItem(
  * instance during a deploy, or one that died). Wait for it; if it never
  * finishes, fail it as interrupted rather than risk running it twice.
  */
-export async function settleExecuting(
+async function settleExecuting(
   batchId: string,
   p: ItemPreview,
 ): Promise<ItemStatus> {
@@ -177,11 +177,7 @@ export async function settleExecuting(
 }
 
 /** on_error "stop": skip every not-yet-run item after `index`. */
-export async function skipAfter(
-  batch: BatchRow,
-  index: number,
-  reason: string,
-) {
+async function skipAfter(batch: BatchRow, index: number, reason: string) {
   await db
     .update(approvalRequests)
     .set({
@@ -204,7 +200,7 @@ export async function skipAfter(
   }
 }
 
-export async function finishBatch(batchId: string): Promise<void> {
+async function finishBatch(batchId: string): Promise<void> {
   const batch = await batchById(batchId);
   if (batch?.status !== "running") return;
   const items = await batchItems(batch);
@@ -236,7 +232,7 @@ export async function finishBatch(batchId: string): Promise<void> {
     );
 }
 
-export async function runLoop(batchId: string): Promise<void> {
+async function runLoop(batchId: string): Promise<void> {
   const batch = await batchById(batchId);
   if (batch?.status !== "running") return;
   const sealed = sealedItems(batch);

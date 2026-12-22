@@ -26,13 +26,13 @@ import { HEALTH_TONE } from "../lib/upstreams";
 import { NETWORK_LABEL, AUTH_LABEL } from "./ServerForm";
 
 /** Human labels for how the gateway talks to a server. */
-export const MODE_LABEL = {
+const MODE_LABEL = {
   gateway: "search/execute catalog",
   tools: "native MCP tools",
 } as const;
 
 /** The longer reason a server is unhealthy; shown on its detail sheet, never in a row. */
-export function problemOf(u: UpstreamView): string | null {
+function problemOf(u: UpstreamView): string | null {
   const h = u.health;
   return u.enabled && h.status !== "ok" && h.status !== "unknown" && h.reason
     ? `${h.reason}${
@@ -109,11 +109,7 @@ export function TestOutcome({
   return <Badge tone="success">Reachable</Badge>;
 }
 
-export function TestResult({
-  result: t,
-}: {
-  result: UpstreamTestResult | "testing";
-}) {
+function TestResult({ result: t }: { result: UpstreamTestResult | "testing" }) {
   if (t === "testing")
     return <p className="text-sm text-muted-foreground">Testing…</p>;
   if (!t.ok)
@@ -148,7 +144,7 @@ export function TestResult({
   );
 }
 
-export function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
+function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const { data, isLoading, error } = useQuery({
@@ -222,7 +218,7 @@ export function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   );
 }
 
-export function OperationRow({
+function OperationRow({
   op,
   slug,
   expanded,

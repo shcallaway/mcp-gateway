@@ -218,7 +218,7 @@ function cleanEnv(source: Record<string, string | undefined>) {
   );
 }
 
-export function isDeployedEnvironment(
+function isDeployedEnvironment(
   source: Record<string, string | undefined>,
 ): boolean {
   return (
@@ -343,7 +343,7 @@ function vapidSettings(value: Env) {
   return vapid;
 }
 
-export function loadConfig(source: Record<string, string | undefined>) {
+function loadConfig(source: Record<string, string | undefined>) {
   const deployed = isDeployedEnvironment(source);
   const parsed = envSchema.safeParse(cleanEnv(source));
   if (!parsed.success) {
@@ -448,5 +448,3 @@ export const config = loadConfig(process.env);
 /** Console transport unless Resend is explicitly configured — dev never sends real mail. */
 export const emailTransport: "console" | "resend" =
   config.EMAIL_TRANSPORT ?? (config.RESEND_API_KEY ? "resend" : "console");
-
-export const isProd = config.deployed;

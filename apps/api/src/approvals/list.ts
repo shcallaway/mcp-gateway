@@ -13,7 +13,7 @@ import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
 import { expireStale } from "./store.js";
 
-export const listApprovalsInputSchema = z.strictObject({
+const listApprovalsInputSchema = z.strictObject({
   days: z
     .number()
     .int()
@@ -53,7 +53,7 @@ export const listApprovalsOperation: CatalogOperation = {
 };
 
 /** Rule text without the per-call new_recipient outcome (which names recipients). */
-export function baseRule(rule: string): string {
+function baseRule(rule: string): string {
   const dash = rule.indexOf(" — ");
   return dash >= 0 ? rule.slice(0, dash) : rule;
 }

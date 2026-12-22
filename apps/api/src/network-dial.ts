@@ -28,13 +28,8 @@ import {
   tailnetProxyUrl,
 } from "./tailnet.js";
 
-/** Human name used in errors and health reasons. */
-export function networkLabel(network: UpstreamNetwork): string {
-  return network === "public" ? "public" : `${network} tailnet`;
-}
-
 /** Loopback proxy URL for dials on `network`; throws when it isn't usable for `userId`. */
-export function proxyForNetwork(
+function proxyForNetwork(
   network: Exclude<UpstreamNetwork, "public">,
   userId: string,
   slug?: string,

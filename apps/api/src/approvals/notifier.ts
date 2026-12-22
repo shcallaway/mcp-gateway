@@ -117,7 +117,7 @@ export function notifyWindowEnded(event: WindowEndedEvent): void {
         );
 }
 
-export function notifyExpired(id: string): void {
+function notifyExpired(id: string): void {
   for (const n of active())
     void n
       .expired(id)

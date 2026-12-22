@@ -39,7 +39,7 @@ const MAX_BODY_CHARS = 400;
 const MAX_FIELD_CHARS = 300;
 
 /** Pull the named auth-params out of a WWW-Authenticate header value. */
-export function parseChallengeParams(header: string | null): {
+function parseChallengeParams(header: string | null): {
   error: string | null;
   errorDescription: string | null;
   scope: string | null;

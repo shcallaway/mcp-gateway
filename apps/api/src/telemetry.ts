@@ -25,7 +25,7 @@ import { describeError } from "./log.js";
 import { UpstreamAuthError, UpstreamTimeoutError } from "./mcp/errors.js";
 import { isCallRejection } from "./mcp/health-core.js";
 
-export type CallOutcome =
+type CallOutcome =
   | "ok"
   | "error"
   | "timeout"
@@ -64,7 +64,7 @@ const approvals = meter.createCounter("gateway.approvals", {
 });
 
 /** How a thrown upstream error reads as a call outcome (not as connection health). */
-export function failureOutcome(err: unknown): CallOutcome {
+function failureOutcome(err: unknown): CallOutcome {
   if (err instanceof UpstreamTimeoutError)
     return err.mayAwaitApproval ? "approval_pending" : "timeout";
   if (err instanceof UpstreamAuthError)

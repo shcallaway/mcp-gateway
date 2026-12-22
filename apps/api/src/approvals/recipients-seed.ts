@@ -36,7 +36,7 @@ function resultJson(text: string | undefined): unknown {
   }
 }
 
-export async function seedKnownRecipientsFromHistory(): Promise<void> {
+async function seedKnownRecipientsFromHistory(): Promise<void> {
   const rows = await db
     .select()
     .from(approvalRequests)

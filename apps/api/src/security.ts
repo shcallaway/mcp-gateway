@@ -18,7 +18,7 @@ import { auditEvents, credentialNetworks } from "./db/schema.js";
 import { truncate } from "./json-safe.js";
 import { describeError } from "./log.js";
 
-export type CredentialKind = "pat" | "oauth" | "session";
+type CredentialKind = "pat" | "oauth" | "session";
 
 export interface Credential {
   kind: CredentialKind;
@@ -67,7 +67,7 @@ export type AuditEvent =
 const AUDIT_RETENTION_DAYS = 90;
 
 /** Strip an IPv4-mapped IPv6 prefix so "::ffff:1.2.3.4" matches 1.2.3.4 rules. */
-export function normalizeIp(ip: string): string {
+function normalizeIp(ip: string): string {
   const trimmed = ip.trim();
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(trimmed);
   return mapped?.[1] ?? trimmed;
@@ -79,7 +79,7 @@ function ipFamily(address: string): "ipv4" | "ipv6" | null {
 }
 
 /** True when `ip` falls inside any of `cidrs`. Unparseable inputs never match. */
-export function ipAllowed(ip: string, cidrs: readonly string[]): boolean {
+function ipAllowed(ip: string, cidrs: readonly string[]): boolean {
   const address = normalizeIp(ip);
   const family = ipFamily(address);
   if (!family) return false;
@@ -109,7 +109,7 @@ function expandIpv6(address: string): string[] | null {
 }
 
 /** Coarse network bucket used for novelty alerts: /24 for IPv4, /48 for IPv6. */
-export function networkOf(ip: string): string {
+function networkOf(ip: string): string {
   const address = normalizeIp(ip);
   if (isIPv4(address)) {
     const [a, b, c] = address.split(".");
@@ -175,7 +175,7 @@ const KIND_LABEL: Record<CredentialKind, string> = {
   session: "dashboard session",
 };
 
-export function describeCredential(credential: Credential): string {
+function describeCredential(credential: Credential): string {
   const kind = KIND_LABEL[credential.kind];
   return `${kind} **${clean(credential.label, 80)}**`;
 }
@@ -274,7 +274,7 @@ export function auditCredentialUse(
 }
 
 /** Delete audit rows past retention. */
-export async function pruneAudit(now = new Date()): Promise<void> {
+async function pruneAudit(now = new Date()): Promise<void> {
   const cutoff = new Date(now.getTime() - AUDIT_RETENTION_DAYS * 86_400_000);
   await db.delete(auditEvents).where(and(lt(auditEvents.createdAt, cutoff)));
 }

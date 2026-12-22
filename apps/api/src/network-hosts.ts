@@ -40,7 +40,7 @@ export class NetworkHostError extends Error {
 }
 
 /** Lowercase, bracket- and trailing-dot-free host of a URL. */
-export function hostOf(url: URL): string {
+function hostOf(url: URL): string {
   return url.hostname
     .replace(/^\[|\]$/g, "")
     .replace(/\.$/, "")

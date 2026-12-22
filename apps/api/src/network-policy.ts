@@ -67,7 +67,7 @@ function normalizedHostname(url: URL): string {
     .toLowerCase();
 }
 
-export function addressIsPublic(address: string): boolean {
+function addressIsPublic(address: string): boolean {
   const family = isIP(address);
   if (family === 0) return false;
   return family === 4

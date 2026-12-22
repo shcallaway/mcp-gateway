@@ -77,7 +77,7 @@ export const executeBatchInputSchema = z.strictObject({
     ),
 });
 
-export const batchResultInputSchema = z.strictObject({
+const batchResultInputSchema = z.strictObject({
   batch_id: z.string().min(1).max(100).describe("Batch id (apb_…)"),
 });
 
@@ -146,7 +146,7 @@ function itemResultText(item: BatchItemView): string | null {
 }
 
 /** The agent-facing view of a batch: summary + per-item status/results. */
-export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
+function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
   return {
     batch_id: batch.id,
     title: batch.title,

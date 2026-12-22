@@ -133,7 +133,7 @@ type SettingsRow = typeof tailnetSettings.$inferSelect;
  *  - Unset locally: anyone signed in (single-user dev).
  * Ownership (first write claims) still applies on top of this.
  */
-export function tailnetAdminAllowed(input: {
+function tailnetAdminAllowed(input: {
   email: string | null;
   allowlist: ReadonlySet<string>;
   deployed: boolean;

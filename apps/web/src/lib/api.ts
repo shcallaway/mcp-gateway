@@ -14,7 +14,7 @@ export const APPROVALS_URL =
   runtime.approvalsUrl === "" ? undefined : runtime.approvalsUrl;
 export const API_URL = runtime.apiUrl ?? "http://localhost:3001";
 
-export class ApiError extends Error {
+class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);

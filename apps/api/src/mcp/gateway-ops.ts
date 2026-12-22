@@ -95,7 +95,7 @@ async function tailnetAccess<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export const setApprovalModeSchema = z.strictObject({
+const setApprovalModeSchema = z.strictObject({
   token: z
     .string()
     .min(1)

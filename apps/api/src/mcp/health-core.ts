@@ -455,9 +455,9 @@ const ALERTABLE: ReadonlySet<UpstreamHealthStatus> = new Set([
   "error",
 ]);
 /** Transient statuses must fail this many checks in a row before alerting. */
-export const ALERT_MIN_FAILURES = 2;
+const ALERT_MIN_FAILURES = 2;
 /** Never email about the same server more often than this. */
-export const ALERT_COOLDOWN_MS = 6 * 60 * 60_000;
+const ALERT_COOLDOWN_MS = 6 * 60 * 60_000;
 
 export interface AlertRow extends HealthRow {
   healthFailures: number;

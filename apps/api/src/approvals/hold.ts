@@ -36,7 +36,7 @@ const FINAL = new Set([
   "skipped",
 ]);
 
-export const approvalResultInputSchema = z.strictObject({
+const approvalResultInputSchema = z.strictObject({
   id: z.string().min(1).max(100).describe("Approval request id (apr_…)"),
 });
 

@@ -61,7 +61,7 @@ export function firstText(result: ToolResult): string {
  * When `preferName`, the `name` field is the id so it round-trips back through
  * the { name, arguments } execute dialect.
  */
-export function normalizeOperation(
+function normalizeOperation(
   raw: Record<string, unknown>,
   preferName: boolean,
 ): CatalogOperation | null {
@@ -82,7 +82,7 @@ export function normalizeOperation(
 }
 
 /** Plain MCP server: every tool is an operation. */
-export function toolToOperation(tool: UpstreamTool): CatalogOperation {
+function toolToOperation(tool: UpstreamTool): CatalogOperation {
   const op: CatalogOperation = {
     operation_id: tool.name,
     description: tool.description ?? "",
@@ -265,22 +265,20 @@ export function detectSearchPaging(searchTool: UpstreamTool): SearchPaging {
  * container (or alternate operation selector) arriving via context would
  * reach the upstream unchecked.
  */
-export const RESERVED_ENVELOPE_KEYS: readonly string[] = [
+const RESERVED_ENVELOPE_KEYS: ReadonlySet<string> = new Set([
   "name",
   "arguments",
   "input",
   "operationId",
   "operation_id",
-];
+]);
 
 /** Context keys that collide with the execute envelope (see RESERVED_ENVELOPE_KEYS). */
 export function reservedContextKeys(
   context: Record<string, unknown> | undefined,
 ): string[] {
   if (!context) return [];
-  return Object.keys(context).filter((key) =>
-    RESERVED_ENVELOPE_KEYS.includes(key),
-  );
+  return Object.keys(context).filter((key) => RESERVED_ENVELOPE_KEYS.has(key));
 }
 
 /**
@@ -309,7 +307,7 @@ export function buildExecuteEnvelope(
         };
   const siblings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(context ?? {}))
-    if (!RESERVED_ENVELOPE_KEYS.includes(key)) siblings[key] = value;
+    if (!RESERVED_ENVELOPE_KEYS.has(key)) siblings[key] = value;
   return { ...siblings, ...envelope };
 }
 

@@ -482,7 +482,7 @@ function noteFailure(up: UpstreamConn, err: unknown): void {
 }
 
 /** Run an upstream call, recording its health either way. */
-export async function trackUpstreamCall<T>(
+async function trackUpstreamCall<T>(
   up: UpstreamConn,
   call: () => Promise<T>,
   operation?: string,

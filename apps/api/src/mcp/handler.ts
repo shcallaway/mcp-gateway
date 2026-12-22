@@ -136,7 +136,7 @@ async function queryUserUpstreams(userId: string): Promise<UpstreamConn[]> {
   return rows.map(connFromRow);
 }
 
-export async function loadUserUpstreams(
+async function loadUserUpstreams(
   userId: string,
   allowedUpstreamSlugs: string[] | null = null,
 ): Promise<UpstreamConn[]> {

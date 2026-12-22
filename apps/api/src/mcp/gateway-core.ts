@@ -125,7 +125,7 @@ export const explainApprovalOperation: CatalogOperation = {
   input_schema: z.toJSONSchema(explainApprovalInputSchema),
 };
 
-export const SOFT_ERROR_BANNER =
+const SOFT_ERROR_BANNER =
   "GATEWAY ERROR: this call failed (reported as a normal result because the client opted into soft errors). Read the details below; don't treat the output as success.";
 
 export function softenResult(

@@ -16,7 +16,7 @@ import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamable
 import { sleep } from "../async-utils.js";
 
 /** Concurrent background catalog fetches (the health sweep already used 4). */
-export const CATALOG_DIAL_CONCURRENCY = 4;
+const CATALOG_DIAL_CONCURRENCY = 4;
 
 /** First pause after an upstream answers 429; doubles per consecutive 429 up to the cap. */
 const THROTTLE_BASE_MS = 15_000;
@@ -46,7 +46,7 @@ export function connectRetryDelayMs(attempt: number): number {
   return jittered(CONNECT_RETRY_BASE_MS * 2 ** (attempt - 1));
 }
 
-export class Semaphore {
+class Semaphore {
   private active = 0;
   private readonly waiting: Array<() => void> = [];
 
@@ -74,7 +74,7 @@ export class Semaphore {
  * Process-wide pause that every background dial honours. The edge limit is per
  * source, not per upstream, so one 429 slows all of them.
  */
-export class DialThrottle {
+class DialThrottle {
   private pausedUntil = 0;
   private streak = 0;
 

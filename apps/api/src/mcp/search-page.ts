@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { CatalogOperation } from "shared";
 
-export const MAX_SEARCH_BYTES = 128 * 1024;
+const MAX_SEARCH_BYTES = 128 * 1024;
 type Operation = CatalogOperation & { server: string };
 interface PageInput {
   query?: string | undefined;

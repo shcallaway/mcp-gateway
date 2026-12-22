@@ -60,7 +60,7 @@ function relevant(policy: ApprovalPolicyInput): boolean {
 }
 
 /** First sentence of an upstream description, as plain text. */
-export function plainDescription(text: string): string {
+function plainDescription(text: string): string {
   const flat = text
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/[`*_#>]/g, "")

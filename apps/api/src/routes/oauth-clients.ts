@@ -18,9 +18,7 @@ type Env = { Variables: { userId: string } };
  * URL could otherwise show one client's name and policy while the request
  * authorizes another). Null unless the signature is valid and unexpired.
  */
-export async function consentClientId(
-  oauthQuery: string,
-): Promise<string | null> {
+async function consentClientId(oauthQuery: string): Promise<string | null> {
   if (!oauthQuery || oauthQuery.length > 8192) return null;
   try {
     if (!(await verifyOAuthQueryParams(oauthQuery, config.BETTER_AUTH_SECRET)))

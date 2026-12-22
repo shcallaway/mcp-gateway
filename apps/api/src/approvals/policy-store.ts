@@ -141,7 +141,7 @@ export async function renamePolicySlug(
 
 const passkeyCache = new Map<string, { at: number; count: number }>();
 
-export async function passkeyCount(userId: string): Promise<number> {
+async function passkeyCount(userId: string): Promise<number> {
   const cached = passkeyCache.get(userId);
   if (cached && Date.now() - cached.at < 30_000) return cached.count;
   const rows = await db

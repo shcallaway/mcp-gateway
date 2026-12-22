@@ -97,7 +97,7 @@ const notExpired = (now: Date) =>
  * The user's window in force right now (not revoked, not expired), newest
  * first. Throws when the table can't be read: callers hold the call.
  */
-export async function activeWindow(
+async function activeWindow(
   userId: string,
   now = new Date(),
 ): Promise<WindowRow | null> {
@@ -117,7 +117,7 @@ export async function activeWindow(
 }
 
 /** Whether a window's scope names this operation (empty scope = every server). */
-export function windowCovers(
+function windowCovers(
   scope: readonly AutoApproveScopeEntry[],
   slug: string,
   operationId: string,
@@ -568,7 +568,7 @@ export async function revokeWindow(
 }
 
 /** Announce windows that ran out. The update is the claim, so each ends once. */
-export async function sweepExpiredWindows(): Promise<void> {
+async function sweepExpiredWindows(): Promise<void> {
   const rows = await db
     .update(autoApproveWindows)
     .set({ endNotifiedAt: new Date() })

@@ -190,9 +190,7 @@ export async function explainApproval(
 }
 
 /** Why approval-gated changes can't be queued right now, or null. */
-export async function manageUnavailable(
-  s: GatewayState,
-): Promise<ToolResult | null> {
+async function manageUnavailable(s: GatewayState): Promise<ToolResult | null> {
   const { ctx } = s;
   if (ctx.approvalGate && (await effectiveMode(ctx.userId)) === "enforce")
     return null;
@@ -203,7 +201,7 @@ export async function manageUnavailable(
 }
 
 /** Validate a gated change and describe it, or the error to return. */
-export async function describeManageChange(
+async function describeManageChange(
   s: GatewayState,
   operationId: string,
   input: unknown,

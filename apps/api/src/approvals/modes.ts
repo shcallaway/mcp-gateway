@@ -106,7 +106,7 @@ const RESOLVE_CACHE_MS = 5_000;
 const resolveCache = new Map<string, { at: number; rows: ActiveMode[] }>();
 
 /** Drop cached resolutions so a set/revert applies to the next call. */
-export function forgetModes(userId: string, credentialId?: string): void {
+function forgetModes(userId: string, credentialId?: string): void {
   if (credentialId) resolveCache.delete(`${userId}:${credentialId}`);
   else
     for (const key of Array.from(resolveCache.keys()))
@@ -459,7 +459,7 @@ export async function listActiveModes(userId: string): Promise<ModeView[]> {
 }
 
 /** Mark expired modes ended and post how many calls each waved through. */
-export async function sweepExpiredModes(): Promise<void> {
+async function sweepExpiredModes(): Promise<void> {
   const rows = await db
     .update(approvalModes)
     .set({ endedAt: sql`${approvalModes.expiresAt}`, endedReason: "expired" })

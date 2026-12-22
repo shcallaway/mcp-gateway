@@ -50,7 +50,7 @@ import type { GateDecision } from "./policy.js";
 import { looksSecret, SECRET_KEY } from "./redact.js";
 
 /** Rule recorded on held management requests (not a policy; can't be edited). */
-export const MANAGE_GATED_RULE = "manage_gated: always (built in)";
+const MANAGE_GATED_RULE = "manage_gated: always (built in)";
 
 const MASKED_NEW = "[new value, masked]";
 const NOTES_PREVIEW = 1_500;
@@ -80,7 +80,7 @@ export function isAutoApprovedManageChange(
 }
 
 /** Rule recorded on manage_gated changes that run without approval. */
-export const MANAGE_AUTO_RULE =
+const MANAGE_AUTO_RULE =
   "manage_gated: new public server / OAuth connect runs without approval (built in)";
 
 /** Decision for an auto-approved manage change: overrides the gateway policy. */
@@ -97,7 +97,7 @@ export function isManageChange(operationId: string): boolean {
 }
 
 /** URL with its password and secret-looking query values masked. */
-export function previewUrl(raw: string): string {
+function previewUrl(raw: string): string {
   try {
     const url = new URL(raw);
     if (url.password) url.password = "masked";
@@ -543,7 +543,7 @@ function policyEntries(
  * for removed/changed entries, "+ path: new" for added/changed ones. Empty
  * when the policies are equivalent (the change is a no-op).
  */
-export function policyDiff(
+function policyDiff(
   was: ApprovalPolicyInput | null,
   becomes: ApprovalPolicyInput | null,
 ): string[] {

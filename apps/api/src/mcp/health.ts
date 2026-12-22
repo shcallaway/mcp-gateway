@@ -152,7 +152,7 @@ export function noteToolResult(
   );
 }
 
-export async function recordToolResult(
+async function recordToolResult(
   upstreamId: string,
   operation: string,
   isError: boolean,

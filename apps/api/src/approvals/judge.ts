@@ -24,22 +24,21 @@ import { db } from "../db/client.js";
 import { approvalRequests, auditEvents } from "../db/schema.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
-import { redactArgs } from "./redact.js";
 
-export const JUDGE_VERDICT_SCHEMA = z.strictObject({
+const JUDGE_VERDICT_SCHEMA = z.strictObject({
   verdict: z.enum(["approve", "escalate"]),
   risk: z.enum(["low", "medium", "high"]),
   reason: z.string().min(1).max(400),
 });
 export type JudgeVerdict = z.infer<typeof JUDGE_VERDICT_SCHEMA>;
 
-export interface JudgeHistoryEntry {
+interface JudgeHistoryEntry {
   decision: "approved" | "denied";
   when: string;
   args: unknown;
 }
 
-export interface JudgeStats {
+interface JudgeStats {
   approved_30d: number;
   denied_30d: number;
   approved_total: number;
@@ -203,7 +202,7 @@ const RECENT_OPS = 15;
 const ARGS_CHARS = 3_000;
 
 /** A request row's own redacted args preview, cut to a fixed size. */
-export function cutArgs(value: unknown, max = ARGS_CHARS): unknown {
+function cutArgs(value: unknown, max = ARGS_CHARS): unknown {
   const json = JSON.stringify(value ?? null);
   if (json.length <= max) return value ?? null;
   return `${json.slice(0, max)}… [${json.length - max} more chars]`;
@@ -228,7 +227,7 @@ const argKeys = (args: unknown): string[] =>
     ? Object.keys(args)
     : [];
 
-export interface DecisionContext {
+interface DecisionContext {
   stats: JudgeStats;
   history: JudgeHistoryEntry[];
   /** Units he approved for this operation (every scanned decision, not just the shown history). */
@@ -249,7 +248,7 @@ const unitsOf = (args: unknown): string[] => {
  * that resembles something he refused stands out and a routine repeat shows
  * how often he has said yes to it.
  */
-export async function decisionHistory(
+async function decisionHistory(
   userId: string,
   operationId: string,
   args?: unknown,
@@ -345,7 +344,7 @@ export async function decisionHistory(
 }
 
 /** Operation names (never results) the token ran in the last 15 minutes. */
-export async function recentOperations(
+async function recentOperations(
   userId: string,
   credentialId: string,
   before = new Date(),
@@ -410,5 +409,3 @@ export async function buildJudgeInput(p: {
     ...(p.batch ? { batch: p.batch } : {}),
   };
 }
-
-export { redactArgs };
