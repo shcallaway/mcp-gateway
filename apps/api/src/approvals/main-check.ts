@@ -1,4 +1,4 @@
-import { prop } from "../guards.js";
+import { parseJson, prop } from "../guards.js";
 /**
  * Commit-on-main check for promotes the judge could otherwise approve.
  *
@@ -44,10 +44,11 @@ function parseOnMain(text: string): boolean | null {
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   try {
-    const body = JSON.parse(text.slice(start, end + 1)) as {
-      result?: { onMain?: unknown };
-    };
-    return typeof body.result?.onMain === "boolean" ? body.result.onMain : null;
+    const onMain = prop(
+      prop(parseJson(text.slice(start, end + 1)), "result"),
+      "onMain",
+    );
+    return typeof onMain === "boolean" ? onMain : null;
   } catch {
     return null;
   }
@@ -90,7 +91,7 @@ export async function checkShaOnMain(
       }),
     ]);
     const text = (result.content ?? [])
-      .map((c) => (c.type === "text" ? (c as { text: string }).text : ""))
+      .map((c) => (c.type === "text" ? (c.text ?? "") : ""))
       .join("\n");
     if (result.isError === true)
       return unverified(`validateCommitSha failed: ${text.slice(0, 120)}`);

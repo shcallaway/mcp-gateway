@@ -104,8 +104,22 @@ function registrationRpIdFor(origin: string | null | undefined): string | null {
   return expectedRpIds.find((rp) => rpIdFits(rp, origin)) ?? null;
 }
 
+const TRANSPORTS: ReadonlySet<string> = new Set([
+  "ble",
+  "cable",
+  "hybrid",
+  "internal",
+  "nfc",
+  "smart-card",
+  "usb",
+]);
+
+function isTransport(value: string): value is AuthenticatorTransport {
+  return TRANSPORTS.has(value);
+}
+
 function transportsOf(value: string | null): AuthenticatorTransport[] {
-  return (value?.split(",").filter(Boolean) ?? []) as AuthenticatorTransport[];
+  return (value?.split(",") ?? []).filter(isTransport);
 }
 
 export async function listPasskeys(userId: string) {

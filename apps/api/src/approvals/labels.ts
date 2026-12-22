@@ -1,3 +1,4 @@
+import { isObject } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 /**
  * Plain-English policy rule labels for the Frontend API views.
@@ -48,8 +49,8 @@ function baseRuleLabel(rule: string): string {
 function conditionText(when: unknown): string | null {
   if (when === "new_recipient") return "new recipient";
   if (when === "outside_owner") return "outside owner";
-  if (typeof when !== "object" || when === null) return null;
-  const w = when as Record<string, unknown>;
+  if (!isObject(when)) return null;
+  const w = when;
   if ("new_recipient" in w) return "new recipient";
   if (Array.isArray(w.all)) {
     const parts = w.all.map(conditionText);

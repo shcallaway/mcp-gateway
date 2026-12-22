@@ -29,3 +29,8 @@ export function parseJsonWith<S extends z.ZodType>(
 ): z.infer<S> {
   return schema.parse(parseJson(text));
 }
+
+/** An object value as a string-keyed record; anything else becomes an empty record. */
+export function recordOf(value: unknown): Record<string, unknown> {
+  return isObject(value) ? value : {};
+}

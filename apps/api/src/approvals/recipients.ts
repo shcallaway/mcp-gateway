@@ -23,7 +23,7 @@ import type { ApprovalRecipientSpec } from "shared";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { knownRecipients } from "../db/schema.js";
-import { required } from "../guards.js";
+import { isObject, required } from "../guards.js";
 import { describeError } from "../log.js";
 import { argValue, type GateDecision } from "./policy.js";
 import { looksSecret } from "./redact.js";
@@ -127,9 +127,8 @@ export function extractRecipients(
       let text: string | null = null;
       if (typeof item === "string" || typeof item === "number")
         text = String(item);
-      else if (item !== null && typeof item === "object") {
-        const o = item as Record<string, unknown>;
-        const pick = o.email ?? o.address ?? o.id;
+      else if (isObject(item)) {
+        const pick = item.email ?? item.address ?? item.id;
         if (typeof pick === "string" || typeof pick === "number")
           text = String(pick);
       }

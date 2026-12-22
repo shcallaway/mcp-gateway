@@ -1,10 +1,3 @@
-/**
- * Pure policy matcher: decides whether one call needs approval.
- * Precedence: exact tool name > glob (most literal characters wins, ties
- * broken by pattern text) > server default. `writes` gates every tool whose
- * readOnlyHint isn't exactly true, so unlabeled tools count as writes.
- */
-
 import {
   type ApprovalAnyCondition,
   type ApprovalCondition,
@@ -15,6 +8,14 @@ import {
   isSafeMatchPattern,
   MAX_MATCH_INPUT_LENGTH,
 } from "shared";
+/**
+ * Pure policy matcher: decides whether one call needs approval.
+ * Precedence: exact tool name > glob (most literal characters wins, ties
+ * broken by pattern text) > server default. `writes` gates every tool whose
+ * readOnlyHint isn't exactly true, so unlabeled tools count as writes.
+ */
+
+import { isObject } from "../guards.js";
 
 export interface CallFacts {
   /** Operation id without the server prefix. */
@@ -76,8 +77,8 @@ export function matchToolRule(
 export function argValue(input: unknown, path: string): unknown {
   let cur: unknown = input;
   for (const key of path.split(".")) {
-    if (cur === null || typeof cur !== "object") return undefined;
-    cur = (cur as Record<string, unknown>)[key];
+    if (!isObject(cur)) return undefined;
+    cur = cur[key];
   }
   return cur;
 }

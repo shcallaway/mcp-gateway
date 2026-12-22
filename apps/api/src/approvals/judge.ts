@@ -278,11 +278,11 @@ async function decisionHistory(
     .limit(HISTORY_SCAN);
 
   const now = (before ?? new Date()).getTime();
-  const entries = rows.map((r) => ({
-    denied: r.status === "denied",
-    at: r.decidedAt as Date,
-    args: r.args,
-  }));
+  const entries = rows.flatMap((r) =>
+    r.decidedAt === null
+      ? []
+      : [{ denied: r.status === "denied", at: r.decidedAt, args: r.args }],
+  );
   const stats: JudgeStats = {
     approved_30d: 0,
     denied_30d: 0,

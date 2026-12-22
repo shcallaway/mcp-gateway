@@ -1,3 +1,4 @@
+import { isObject, recordOf } from "../guards.js";
 import { describeError } from "../log.js";
 /**
  * Runs an approved request with its exact stored (hash-checked) args, once:
@@ -43,7 +44,7 @@ export async function runCall(call: {
   approval?: { id: string; decidedBy: string | null; via: string | null };
 }): Promise<CallResult> {
   const operationId = call.operationId.slice(call.slug.length + 1);
-  const input = (call.input ?? {}) as Record<string, unknown>;
+  const input = recordOf(call.input);
   try {
     if (call.slug === "gateway") {
       const value = await executeGatewayOp(call.userId, operationId, input, {
@@ -66,16 +67,15 @@ export async function runCall(call: {
           },
         ],
       };
-    const context = call.context as Record<string, unknown> | null | undefined;
+    const context = isObject(call.context) ? call.context : undefined;
     const result = await executeOnUpstream(
       connFromRow(upstream),
       operationId,
       input,
-      context ?? undefined,
+      context,
     );
     const content = (result.content ?? []).filter(
-      (c): c is Text =>
-        c.type === "text" && typeof (c as Text).text === "string",
+      (c): c is Text => c.type === "text" && typeof c.text === "string",
     );
     return {
       isError: result.isError === true,
