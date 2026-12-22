@@ -11,7 +11,7 @@ import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
-import { type Credential, recordAudit } from "../security.js";
+import { recordAudit } from "../security.js";
 import { isNonEmpty } from "../strings.js";
 import { recordApproval } from "../telemetry.js";
 import { nonEmpty } from "../text.js";
@@ -395,7 +395,7 @@ export async function storeResult(
     {
       userId: row.userId,
       credential: {
-        kind: row.credentialKind as Credential["kind"],
+        kind: row.credentialKind,
         id: row.credentialId,
         label: row.credentialLabel,
       },

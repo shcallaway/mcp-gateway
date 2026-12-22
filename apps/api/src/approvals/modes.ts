@@ -230,7 +230,7 @@ const view = (row: typeof approvalModes.$inferSelect): ModeView => ({
   token: row.credentialLabel,
   token_id: row.credentialId,
   server: row.serverSlug || null,
-  mode: row.mode as LooseApprovalMode,
+  mode: row.mode,
   created_at: row.createdAt.toISOString(),
   expires_at: row.expiresAt.toISOString(),
   seconds_left: Math.max(

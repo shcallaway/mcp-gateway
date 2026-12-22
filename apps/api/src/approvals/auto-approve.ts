@@ -383,8 +383,7 @@ export async function autoApproveState(
           : null,
       requested_by: b.credentialLabel,
       created_at: b.createdAt.toISOString(),
-      status:
-        b.status as AutoApproveStateV1["recent_batches"][number]["status"],
+      status: b.status,
       items: (b.itemsPreview as ItemPreview[]).map((p) => ({
         index: p.index,
         operation: p.operation_id,

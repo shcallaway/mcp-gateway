@@ -7,7 +7,6 @@ import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { safeJsonStringify } from "../json-safe.js";
 import { describeError } from "../log.js";
-import { type Credential } from "../security.js";
 import { isNonEmpty } from "../strings.js";
 import type {
   BatchRow,
@@ -132,7 +131,7 @@ async function runStateItem(
   audit(
     batch.userId,
     {
-      kind: batch.credentialKind as Credential["kind"],
+      kind: batch.credentialKind,
       id: batch.credentialId,
       label: batch.credentialLabel,
     },
@@ -227,7 +226,7 @@ async function finishBatch(batchId: string): Promise<void> {
     audit(
       batch.userId,
       {
-        kind: batch.credentialKind as Credential["kind"],
+        kind: batch.credentialKind,
         id: batch.credentialId,
         label: batch.credentialLabel,
       },

@@ -8,7 +8,7 @@ import { connFromRow } from "../mcp/conn.js";
 import { UpstreamAuthError } from "../mcp/errors.js";
 import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
-import { type Credential, recordAudit } from "../security.js";
+import { recordAudit } from "../security.js";
 import { isNonEmpty } from "../strings.js";
 import { getOwnedUpstreamBySlug } from "../upstreams-service.js";
 import { isManageChange } from "./manage.js";
@@ -159,7 +159,7 @@ export async function runApproved(id: string): Promise<void> {
       {
         userId: row.userId,
         credential: {
-          kind: row.credentialKind as Credential["kind"],
+          kind: row.credentialKind,
           id: row.credentialId,
           label: row.credentialLabel,
         },

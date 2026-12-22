@@ -105,7 +105,7 @@ const callOf = (
     input: p.args_preview,
     context: null,
     credential: {
-      kind: b.credentialKind as GateInput["credential"]["kind"],
+      kind: b.credentialKind,
       id: b.credentialId,
       label: b.credentialLabel,
     },

@@ -32,8 +32,7 @@ export function connFromRow(row: UpstreamRow): UpstreamConn {
     authType: row.authType,
     health: healthOfRow(row),
   };
-  if (!row.enabled)
-    return { ...base, transport: row.transport as "http" | "agent" };
+  if (!row.enabled) return { ...base, transport: row.transport };
   if (row.transport === "agent") {
     return { ...base, transport: "agent" as const };
   }
