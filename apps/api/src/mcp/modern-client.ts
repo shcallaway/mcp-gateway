@@ -119,9 +119,12 @@ export interface ModernSession {
 }
 
 /** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
-function transportAuth(authProvider: unknown, authToken: string | undefined) {
+function transportAuth(
+  authProvider: OAuthClientProvider | null | undefined,
+  authToken: string | undefined,
+) {
   if (authProvider !== null && authProvider !== undefined)
-    return { authProvider: authProvider as OAuthClientProvider };
+    return { authProvider };
   if (isNonEmpty(authToken))
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },

@@ -14,7 +14,6 @@ import { mkdir, mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Subprocess } from "bun";
 import type { TailnetNetworkState } from "shared";
 
 import { ignoreError } from "./async-utils.js";
@@ -253,13 +252,13 @@ async function runOnce(cfg: TailnetServeConfig, port: number): Promise<string> {
   await mkdir(cfg.stateDir, { recursive: true, mode: 0o700 }).catch(
     ignoreError,
   );
-  const child: Subprocess = Bun.spawn(serveDaemonArgs(cfg), {
+  const child = Bun.spawn(serveDaemonArgs(cfg), {
     env: serveDaemonEnv(process.env),
     stdout: "pipe",
     stderr: "pipe",
   });
-  void pipeToLog(child.stdout as ReadableStream<Uint8Array>);
-  void pipeToLog(child.stderr as ReadableStream<Uint8Array>);
+  void pipeToLog(child.stdout);
+  void pipeToLog(child.stderr);
   const startedAt = Date.now();
   try {
     const joined = await up(cfg);

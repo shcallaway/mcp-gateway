@@ -30,13 +30,13 @@ import {
   builtinRecipientSpec,
   describeRecipients,
 } from "../approvals/recipients.js";
+import { required } from "../guards.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
 import { UpstreamServiceError } from "../upstreams-service.js";
 import { splitNamespacedId } from "./catalog.js";
 import { prepareCall, recipientLookupFor, auditKind } from "./gateway-call.js";
 import {
-  type GatewayContext,
   BATCH_EXCLUDED_GATEWAY_OPS,
   explainApprovalInputSchema,
   type ToolResult,
@@ -240,8 +240,9 @@ export async function holdManageChange(
   if ("error" in described) return described.error;
   let outcome: GateOutcome;
   try {
-    outcome = await (
-      ctx.approvalGate as NonNullable<GatewayContext["approvalGate"]>
+    outcome = await required(
+      ctx.approvalGate,
+      "approval gate",
     )({
       slug: "gateway",
       operationId,
@@ -345,7 +346,7 @@ async function prepareBatchItem(
     pendingAdds.set(added.slug, {
       name: added.name,
       url: added.url,
-      authType: added.authType ?? "bearer",
+      authType: added.authType,
       network: networkOfInput(added) ?? "public",
     });
   }

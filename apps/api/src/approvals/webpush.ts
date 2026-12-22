@@ -254,7 +254,7 @@ async function sendOne(
       return "removed";
     }
     console.error(
-      `[approvals:push] send failed (${status ?? "no status"})`,
+      `[approvals:push] send failed (${typeof status === "number" ? status : "no status"})`,
       describeError(err),
     );
     return "failed";

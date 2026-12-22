@@ -360,7 +360,8 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       403,
       "approval-gated management needs enforced approvals and a passkey",
     );
-  const policies = p.mode === "off" ? new Map() : await loadPolicies(p.userId);
+  const policies: Awaited<ReturnType<typeof loadPolicies>> =
+    p.mode === "off" ? new Map() : await loadPolicies(p.userId);
   const decisions: GateDecision[] = [];
   for (const item of p.items)
     decisions.push(await decideItem(p, item, policies));

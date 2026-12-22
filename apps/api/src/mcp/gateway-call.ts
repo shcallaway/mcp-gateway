@@ -6,7 +6,7 @@ import { holdForDecision } from "../approvals/hold.js";
 import { type GateOutcome } from "../approvals/policy-store.js";
 import { type RecipientLookup } from "../approvals/recipients.js";
 import { config } from "../config.js";
-import { parseJson } from "../guards.js";
+import { isObject, parseJson } from "../guards.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
 import { reservedContextKeys } from "./catalog.js";
@@ -104,9 +104,7 @@ export function recipientLookupFor(
       slug,
       operation,
       args,
-      context !== null && typeof context === "object"
-        ? { [slug]: context as Record<string, unknown> }
-        : undefined,
+      isObject(context) ? { [slug]: context } : undefined,
     );
     if ("error" in prepared)
       throw new Error(prepared.error.content.map((c) => c.text).join(" "));

@@ -142,9 +142,9 @@ export class DbOAuthProvider implements OAuthClientProvider {
    */
   constructor(
     private row: UpstreamRow,
-    private allowFlowInitiation = false,
+    private readonly allowFlowInitiation = false,
     /** Force a loopback host while registering (startOauth's localhost retry). */
-    private loopbackHost?: LoopbackHost,
+    private readonly loopbackHost?: LoopbackHost,
   ) {
     this.syncClientMetadataUrl();
   }

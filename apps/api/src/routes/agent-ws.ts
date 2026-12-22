@@ -1,14 +1,14 @@
+import { upgradeWebSocket, websocket } from "@hono/bun";
 /**
  * /agent/ws: the WebSocket endpoint local agents (apps/agent) connect to.
  * Auth is a gateway access token with the "agent" scope, sent as a Bearer
  * header on the upgrade request. Protocol: packages/shared/src/agent-protocol.ts.
  */
-
-import { upgradeWebSocket, websocket } from "@hono/bun";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { WSContext } from "hono/ws";
 import { agentMessageSchema, type AgentHello, type GatewayReady } from "shared";
 
+import { parseJson } from "../guards.js";
 import { describeError } from "../log.js";
 import {
   AgentConnection,
@@ -193,9 +193,9 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
   })
   .get(
     "/ws",
-    upgradeWebSocket((c) => {
-      const userId = c.get("userId") as string;
-      const allowedUpstreamSlugs = c.get("allowedUpstreamSlugs") ?? null;
+    upgradeWebSocket((c: Context<{ Variables: Variables }>) => {
+      const userId = c.get("userId");
+      const allowedUpstreamSlugs = c.get("allowedUpstreamSlugs");
       let conn: AgentConnection | null = null;
       let helloTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -206,7 +206,7 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
         const parsed = agentMessageSchema.safeParse(
           (() => {
             try {
-              return typeof evt.data === "string" ? JSON.parse(evt.data) : null;
+              return typeof evt.data === "string" ? parseJson(evt.data) : null;
             } catch {
               return null;
             }
