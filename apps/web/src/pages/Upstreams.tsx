@@ -180,6 +180,25 @@ function listStatus(
   return shownRows.length === 0 ? "no-results" : "ready";
 }
 
+function ServerTableHeader() {
+  return (
+    <TableHeader>
+      <TableRow>
+        <TableHead>Server</TableHead>
+        <TableHead className="hidden sm:table-cell">Status</TableHead>
+        <TableHead className="hidden md:table-cell">Auth</TableHead>
+        <TableHead numeric className="hidden md:table-cell">
+          Operations
+        </TableHead>
+        <TableHead className="hidden lg:table-cell">Checked</TableHead>
+        <TableHead>
+          <span className="sr-only">Actions</span>
+        </TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
+
 function NoServers() {
   return (
     <EmptyState>
@@ -466,20 +485,7 @@ export function Upstreams() {
         ) : null}
       </>
       <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Server</TableHead>
-            <TableHead className="hidden sm:table-cell">Status</TableHead>
-            <TableHead className="hidden md:table-cell">Auth</TableHead>
-            <TableHead numeric className="hidden md:table-cell">
-              Operations
-            </TableHead>
-            <TableHead className="hidden lg:table-cell">Checked</TableHead>
-            <TableHead>
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
+        <ServerTableHeader />
         <TableBody>
           {shownRows.map((u) => (
             <ServerRow
