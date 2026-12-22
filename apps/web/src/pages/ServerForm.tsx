@@ -63,6 +63,134 @@ export const AUTH_LABEL: Record<UpstreamAuthType, string> = {
   none: "None (public)",
 };
 
+function updatePatch(form: UpstreamForm, upstream: UpstreamView) {
+  const patch: Record<string, string | boolean | null> = {
+    slug: form.slug,
+    name: form.name,
+    description: form.description.trim() || null,
+    notes: form.notes.trim() || null,
+    url: form.url,
+    network: form.network,
+  };
+  if (form.authType === "bearer" && form.authToken)
+    patch.authToken = form.authToken;
+  if (form.authType === "oauth" && form.oauthClientId) {
+    patch.oauthClientId = form.oauthClientId;
+    if (form.oauthClientSecret)
+      patch.oauthClientSecret = form.oauthClientSecret;
+  }
+  if (
+    form.authType === "oauth" &&
+    form.oauthRedirectMode !== upstream.oauthRedirectMode
+  )
+    patch.oauthRedirectMode = form.oauthRedirectMode;
+  return patch;
+}
+
+function createBody(form: UpstreamForm) {
+  const body: Record<string, string | boolean> = {
+    slug: form.slug,
+    name: form.name,
+    url: form.url,
+    authType: form.authType,
+    network: form.network,
+  };
+  if (form.description.trim()) body.description = form.description.trim();
+  if (form.notes.trim()) body.notes = form.notes.trim();
+  if (form.authType === "bearer") body.authToken = form.authToken;
+  if (form.authType === "oauth" && form.oauthClientId) {
+    body.oauthClientId = form.oauthClientId;
+    if (form.oauthClientSecret) body.oauthClientSecret = form.oauthClientSecret;
+  }
+  if (form.authType === "oauth" && form.oauthRedirectMode === "loopback")
+    body.oauthRedirectMode = "loopback";
+  return body;
+}
+
+type SetField = (
+  key: keyof UpstreamForm,
+) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+
+/** The credentials fields for the chosen auth type. */
+function AuthFields({
+  form,
+  upstream,
+  set,
+  setForm,
+}: {
+  form: UpstreamForm;
+  upstream: UpstreamView | null;
+  set: SetField;
+  setForm: React.Dispatch<React.SetStateAction<UpstreamForm>>;
+}) {
+  if (form.authType === "bearer") {
+    return (
+      <Field label="Bearer token">
+        <Input
+          type="password"
+          required={!upstream}
+          placeholder={
+            upstream
+              ? "leave blank to keep current token"
+              : "the server's MCP_AUTH_TOKEN"
+          }
+          value={form.authToken}
+          onChange={set("authToken")}
+        />
+      </Field>
+    );
+  }
+  if (form.authType === "oauth") {
+    return (
+      <>
+        <Field label="OAuth client ID (optional)">
+          <Input
+            placeholder="leave blank to auto-register with the server"
+            value={form.oauthClientId}
+            onChange={set("oauthClientId")}
+          />
+        </Field>
+        {form.oauthClientId && (
+          <Field label="OAuth client secret (optional)">
+            <Input
+              type="password"
+              value={form.oauthClientSecret}
+              onChange={set("oauthClientSecret")}
+            />
+          </Field>
+        )}
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="up-loopback"
+              checked={form.oauthRedirectMode === "loopback"}
+              onCheckedChange={(v) =>
+                setForm((f) => ({
+                  ...f,
+                  oauthRedirectMode: v === true ? "loopback" : "gateway",
+                }))
+              }
+            />
+            <Label htmlFor="up-loopback" className="font-normal">
+              Finish sign-in by pasting the address (loopback)
+            </Label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            For providers that refuse the gateway's own sign-in callback.
+            Connect switches to this automatically when the provider rejects the
+            callback during registration.
+          </p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          After saving, click <strong>Connect</strong> on the server card to
+          authorize.
+        </p>
+      </>
+    );
+  }
+  return null;
+}
+
 export function ServerForm({
   upstream,
   onClose,
@@ -94,48 +222,13 @@ export function ServerForm({
     setError(null);
     try {
       if (upstream) {
-        const patch: Record<string, string | boolean | null> = {
-          slug: form.slug,
-          name: form.name,
-          description: form.description.trim() || null,
-          notes: form.notes.trim() || null,
-          url: form.url,
-          network: form.network,
-        };
-        if (form.authType === "bearer" && form.authToken)
-          patch.authToken = form.authToken;
-        if (form.authType === "oauth" && form.oauthClientId) {
-          patch.oauthClientId = form.oauthClientId;
-          if (form.oauthClientSecret)
-            patch.oauthClientSecret = form.oauthClientSecret;
-        }
-        if (
-          form.authType === "oauth" &&
-          form.oauthRedirectMode !== upstream.oauthRedirectMode
-        )
-          patch.oauthRedirectMode = form.oauthRedirectMode;
+        const patch = updatePatch(form, upstream);
         await api(`/api/upstreams/${upstream.id}`, {
           method: "PATCH",
           body: JSON.stringify(patch),
         });
       } else {
-        const body: Record<string, string | boolean> = {
-          slug: form.slug,
-          name: form.name,
-          url: form.url,
-          authType: form.authType,
-          network: form.network,
-        };
-        if (form.description.trim()) body.description = form.description.trim();
-        if (form.notes.trim()) body.notes = form.notes.trim();
-        if (form.authType === "bearer") body.authToken = form.authToken;
-        if (form.authType === "oauth" && form.oauthClientId) {
-          body.oauthClientId = form.oauthClientId;
-          if (form.oauthClientSecret)
-            body.oauthClientSecret = form.oauthClientSecret;
-        }
-        if (form.authType === "oauth" && form.oauthRedirectMode === "loopback")
-          body.oauthRedirectMode = "loopback";
+        const body = createBody(form);
         await api("/api/upstreams", {
           method: "POST",
           body: JSON.stringify(body),
@@ -291,66 +384,12 @@ export function ServerForm({
               </p>
             )}
           </div>
-          {form.authType === "bearer" ? (
-            <Field label="Bearer token">
-              <Input
-                type="password"
-                required={!upstream}
-                placeholder={
-                  upstream
-                    ? "leave blank to keep current token"
-                    : "the server's MCP_AUTH_TOKEN"
-                }
-                value={form.authToken}
-                onChange={set("authToken")}
-              />
-            </Field>
-          ) : form.authType === "oauth" ? (
-            <>
-              <Field label="OAuth client ID (optional)">
-                <Input
-                  placeholder="leave blank to auto-register with the server"
-                  value={form.oauthClientId}
-                  onChange={set("oauthClientId")}
-                />
-              </Field>
-              {form.oauthClientId && (
-                <Field label="OAuth client secret (optional)">
-                  <Input
-                    type="password"
-                    value={form.oauthClientSecret}
-                    onChange={set("oauthClientSecret")}
-                  />
-                </Field>
-              )}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="up-loopback"
-                    checked={form.oauthRedirectMode === "loopback"}
-                    onCheckedChange={(v) =>
-                      setForm((f) => ({
-                        ...f,
-                        oauthRedirectMode: v === true ? "loopback" : "gateway",
-                      }))
-                    }
-                  />
-                  <Label htmlFor="up-loopback" className="font-normal">
-                    Finish sign-in by pasting the address (loopback)
-                  </Label>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  For providers that refuse the gateway's own sign-in callback.
-                  Connect switches to this automatically when the provider
-                  rejects the callback during registration.
-                </p>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                After saving, click <strong>Connect</strong> on the server card
-                to authorize.
-              </p>
-            </>
-          ) : null}
+          <AuthFields
+            form={form}
+            upstream={upstream}
+            set={set}
+            setForm={setForm}
+          />
           <ActionMessage tone="error">{error}</ActionMessage>
         </Stack>
       </form>

@@ -1,15 +1,9 @@
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
   Code,
   ConfirmDialog,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   EmptyState,
   EmptyStateActions,
   EmptyStateDescription,
@@ -17,23 +11,17 @@ import {
   ListPage,
   type ListStatus,
   FilterBar,
-  ActionMessage,
-  Inline,
-  Input,
-  Label,
   StatStrip,
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
   ToggleGroup,
   ToggleGroupItem,
 } from "@shcallaway/gui";
-import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
   OauthStartResult,
@@ -42,39 +30,16 @@ import type {
 } from "shared";
 
 import { api } from "../lib/api";
-import {
-  HEALTH_LABEL,
-  HEALTH_TONE,
-  timeAgo,
-  useUpstreams,
-} from "../lib/upstreams";
-import { ServerDetail, TestOutcome } from "./ServerDetail";
+import { HEALTH_LABEL, useUpstreams } from "../lib/upstreams";
+import { ServerDetail } from "./ServerDetail";
 import { ServerForm } from "./ServerForm";
+import { ServerRow } from "./ServerRow";
 
-export function Upstreams() {
+function useOauthRedirectBanner(
+  setBanner: (banner: { kind: "ok" | "error"; text: string }) => void,
+) {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const {
-    data: rows = [],
-    isLoading,
-    error: loadError,
-    refetch,
-  } = useUpstreams();
-
-  const [editing, setEditing] = useState<UpstreamView | "new" | null>(null);
-  const [removing, setRemoving] = useState<UpstreamView | null>(null);
-  const [testResults, setTestResults] = useState<
-    Record<string, UpstreamTestResult | "testing">
-  >({});
-  const [banner, setBanner] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [browsing, setBrowsing] = useState<string | null>(null);
-  // Loopback sign-in pages opened this session, so the paste box can offer
-  // the link again if the browser blocked the new tab.
-  const [signInLinks, setSignInLinks] = useState<Record<string, string>>({});
-
   // Surface the result of an OAuth redirect (?oauth=connected|error).
   useEffect(() => {
     const oauth = searchParams.get("oauth");
@@ -108,8 +73,11 @@ export function Upstreams() {
       },
       { replace: true },
     );
-  }, [searchParams, setSearchParams, queryClient]);
+  }, [searchParams, setSearchParams, queryClient, setBanner]);
+}
 
+function useServerSearch(rows: UpstreamView[]) {
+  const [searchParams, setSearchParams] = useSearchParams();
   // The search box writes ?q= (so a search survives reloads and is linkable);
   // match it against every field shown on the card. The input is driven by
   // local state: router navigations are async, so binding it straight to the
@@ -187,48 +155,116 @@ export function Upstreams() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  return {
+    searchText,
+    searchRef,
+    query,
+    attentionOnly,
+    attentionCount,
+    shownRows,
+    setAttentionOnly,
+    updateSearch,
+    clearSearch,
+  };
+}
 
-  const browsingServer = rows.find((u) => u.id === browsing) ?? null;
-  const status: ListStatus = isLoading
-    ? "loading"
-    : loadError
-      ? "error"
-      : rows.length === 0
-        ? "empty"
-        : shownRows.length === 0
-          ? "no-results"
-          : "ready";
+function listStatus(
+  isLoading: boolean,
+  loadError: Error | null,
+  rows: UpstreamView[],
+  shownRows: UpstreamView[],
+): ListStatus {
+  if (isLoading) return "loading";
+  if (loadError) return "error";
+  if (rows.length === 0) return "empty";
+  return shownRows.length === 0 ? "no-results" : "ready";
+}
 
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["upstreams"] });
+function NoServers() {
+  return (
+    <EmptyState>
+      <EmptyStateTitle>No servers yet</EmptyStateTitle>
+      <EmptyStateDescription>
+        Add your first MCP server — you'll need its <Code>/mcp</Code> URL and
+        either a bearer token or an OAuth-capable endpoint.
+      </EmptyStateDescription>
+    </EmptyState>
+  );
+}
 
-  const toggle = useMutation({
-    mutationFn: (u: UpstreamView) =>
-      api(`/api/upstreams/${u.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ enabled: !u.enabled }),
-      }),
-    onSettled: invalidate,
-  });
+function NoResults({
+  attentionOnly,
+  attentionCount,
+  query,
+  onShowAll,
+  onClearSearch,
+}: {
+  attentionOnly: boolean;
+  attentionCount: number;
+  query: string;
+  onShowAll: () => void;
+  onClearSearch: () => void;
+}) {
+  return attentionOnly && attentionCount === 0 ? (
+    <EmptyState>
+      <EmptyStateTitle>No connections need attention</EmptyStateTitle>
+      <EmptyStateDescription>
+        Nothing needs attention right now.
+      </EmptyStateDescription>
+      <EmptyStateActions>
+        <Button variant="outline" onClick={onShowAll}>
+          Show all servers
+        </Button>
+      </EmptyStateActions>
+    </EmptyState>
+  ) : (
+    <EmptyState>
+      <EmptyStateTitle>No servers match "{query}"</EmptyStateTitle>
+      <EmptyStateActions>
+        <Button variant="outline" onClick={onClearSearch}>
+          Clear search
+        </Button>
+      </EmptyStateActions>
+    </EmptyState>
+  );
+}
 
-  const remove = useMutation({
-    mutationFn: (id: string) =>
-      api(`/api/upstreams/${id}`, { method: "DELETE" }),
-    onSettled: () => {
-      setRemoving(null);
-      void invalidate();
-    },
-  });
+function ServerStats({
+  rows,
+  attentionCount,
+}: {
+  rows: UpstreamView[];
+  attentionCount: number;
+}) {
+  return (
+    <StatStrip
+      items={[
+        { label: "Servers", value: rows.length },
+        {
+          label: "Connected",
+          value: rows.filter(
+            (u) =>
+              u.enabled &&
+              (u.health.status === "ok" || u.health.status === "healthy"),
+          ).length,
+        },
+        { label: "Need attention", value: attentionCount },
+        {
+          label: "Operations",
+          value: rows.reduce((n, u) => n + (u.operationCount ?? 0), 0),
+        },
+      ]}
+    />
+  );
+}
 
-  async function test(id: string) {
-    setTestResults((r) => ({ ...r, [id]: "testing" }));
-    const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
-      method: "POST",
-    }).catch((err): UpstreamTestResult => ({ ok: false, error: err.message }));
-    setTestResults((r) => ({ ...r, [id]: result }));
-    // The test recorded fresh health; refresh badges and the nav count.
-    void invalidate();
-  }
+function useOauthSignIn(
+  setBanner: (banner: { kind: "ok" | "error"; text: string } | null) => void,
+  invalidate: () => Promise<void> | void,
+) {
+  // Loopback sign-in pages opened this session, so the paste box can offer
+  // the link again if the browser blocked the new tab.
+  const [signInLinks, setSignInLinks] = useState<Record<string, string>>({});
 
   async function connect(u: UpstreamView) {
     setBanner(null);
@@ -278,6 +314,80 @@ export function Upstreams() {
     });
     void invalidate();
     setTimeout(() => void invalidate(), 4000);
+  }
+
+  return { signInLinks, connect, finishSignIn };
+}
+
+export function Upstreams() {
+  const queryClient = useQueryClient();
+  const {
+    data: rows = [],
+    isLoading,
+    error: loadError,
+    refetch,
+  } = useUpstreams();
+
+  const [editing, setEditing] = useState<UpstreamView | "new" | null>(null);
+  const [removing, setRemoving] = useState<UpstreamView | null>(null);
+  const [testResults, setTestResults] = useState<
+    Record<string, UpstreamTestResult | "testing">
+  >({});
+  const [banner, setBanner] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const [browsing, setBrowsing] = useState<string | null>(null);
+  useOauthRedirectBanner(setBanner);
+
+  const {
+    searchText,
+    searchRef,
+    query,
+    attentionOnly,
+    attentionCount,
+    shownRows,
+    setAttentionOnly,
+    updateSearch,
+    clearSearch,
+  } = useServerSearch(rows);
+
+  const browsingServer = rows.find((u) => u.id === browsing) ?? null;
+  const status = listStatus(isLoading, loadError, rows, shownRows);
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["upstreams"] });
+  const { signInLinks, connect, finishSignIn } = useOauthSignIn(
+    setBanner,
+    invalidate,
+  );
+
+  const toggle = useMutation({
+    mutationFn: (u: UpstreamView) =>
+      api(`/api/upstreams/${u.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: !u.enabled }),
+      }),
+    onSettled: invalidate,
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api(`/api/upstreams/${id}`, { method: "DELETE" }),
+    onSettled: () => {
+      setRemoving(null);
+      void invalidate();
+    },
+  });
+
+  async function test(id: string) {
+    setTestResults((r) => ({ ...r, [id]: "testing" }));
+    const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
+      method: "POST",
+    }).catch((err): UpstreamTestResult => ({ ok: false, error: err.message }));
+    setTestResults((r) => ({ ...r, [id]: result }));
+    // The test recorded fresh health; refresh badges and the nav count.
+    void invalidate();
   }
 
   return (
@@ -331,60 +441,20 @@ export function Upstreams() {
           )}
         </FilterBar>
       }
-      emptyState={
-        <EmptyState>
-          <EmptyStateTitle>No servers yet</EmptyStateTitle>
-          <EmptyStateDescription>
-            Add your first MCP server — you'll need its <Code>/mcp</Code> URL
-            and either a bearer token or an OAuth-capable endpoint.
-          </EmptyStateDescription>
-        </EmptyState>
-      }
+      emptyState={<NoServers />}
       noResultsState={
-        attentionOnly && attentionCount === 0 ? (
-          <EmptyState>
-            <EmptyStateTitle>No connections need attention</EmptyStateTitle>
-            <EmptyStateDescription>
-              Nothing needs attention right now.
-            </EmptyStateDescription>
-            <EmptyStateActions>
-              <Button variant="outline" onClick={() => setAttentionOnly(false)}>
-                Show all servers
-              </Button>
-            </EmptyStateActions>
-          </EmptyState>
-        ) : (
-          <EmptyState>
-            <EmptyStateTitle>No servers match "{query}"</EmptyStateTitle>
-            <EmptyStateActions>
-              <Button variant="outline" onClick={clearSearch}>
-                Clear search
-              </Button>
-            </EmptyStateActions>
-          </EmptyState>
-        )
+        <NoResults
+          attentionOnly={attentionOnly}
+          attentionCount={attentionCount}
+          query={query}
+          onShowAll={() => setAttentionOnly(false)}
+          onClearSearch={clearSearch}
+        />
       }
     >
       <>
         {rows.length > 0 && (
-          <StatStrip
-            items={[
-              { label: "Servers", value: rows.length },
-              {
-                label: "Connected",
-                value: rows.filter(
-                  (u) =>
-                    u.enabled &&
-                    (u.health.status === "ok" || u.health.status === "healthy"),
-                ).length,
-              },
-              { label: "Need attention", value: attentionCount },
-              {
-                label: "Operations",
-                value: rows.reduce((n, u) => n + (u.operationCount ?? 0), 0),
-              },
-            ]}
-          />
+          <ServerStats rows={rows} attentionCount={attentionCount} />
         )}
         {banner ? (
           <Alert tone={banner.kind === "ok" ? "success" : "danger"}>
@@ -459,254 +529,6 @@ export function Upstreams() {
         }}
       />
     </ListPage>
-  );
-}
-
-function ServerRow({
-  upstream: u,
-  test: t,
-  signInLink,
-  onConnect,
-  onFinishSignIn,
-  onBrowse,
-  onTest,
-  onToggle,
-  onEdit,
-  onRemove,
-}: {
-  upstream: UpstreamView;
-  test: UpstreamTestResult | "testing" | undefined;
-  signInLink: string | null;
-  onConnect: () => void;
-  onFinishSignIn: (callbackUrl: string) => Promise<void>;
-  onBrowse: () => void;
-  onTest: () => void;
-  onToggle: () => void;
-  onEdit: () => void;
-  onRemove: () => void;
-}) {
-  const h = u.health;
-  const fixAction =
-    !u.enabled || !u.attention || h.status === "offline"
-      ? null
-      : h.status === "needs_auth"
-        ? u.authType === "oauth"
-          ? "connect"
-          : u.transport === "http"
-            ? "edit"
-            : null
-        : "test";
-  // One decided action per state: the fix when something is wrong (or the
-  // first Connect), otherwise Operations. Everything else lives in the menu.
-  const primary =
-    fixAction === "connect" ||
-    (u.enabled && u.authType === "oauth" && !u.oauthConnected)
-      ? {
-          label: u.oauthConnected ? "Reconnect" : "Connect",
-          onClick: onConnect,
-        }
-      : fixAction === "test"
-        ? { label: "Test again", onClick: onTest }
-        : fixAction === "edit"
-          ? { label: "Update token", onClick: onEdit }
-          : null;
-  const statusTone = u.enabled ? HEALTH_TONE[h.status] : "neutral";
-  const statusLabel = u.enabled ? HEALTH_LABEL[h.status] : "disabled";
-  const checked = timeAgo(h.checkedAt);
-  const showSignIn =
-    u.authType === "oauth" &&
-    u.oauthRedirectMode === "loopback" &&
-    (u.oauthAwaitingPaste || signInLink);
-  return (
-    <Fragment>
-      <TableRow>
-        <TableCell className="max-w-0 min-w-48 whitespace-normal">
-          <div className="font-medium">{u.name}</div>
-          <div className="truncate text-xs text-muted-foreground">
-            {u.transport === "agent"
-              ? "Local agent · stdio"
-              : (u.description ?? u.url)}
-          </div>
-          {t && <TestOutcome result={t} />}
-          <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
-            <Badge tone={statusTone}>{statusLabel}</Badge>
-            {primary && (
-              <Button
-                size="sm"
-                loading={primary.label === "Test again" && t === "testing"}
-                onClick={primary.onClick}
-              >
-                {primary.label}
-              </Button>
-            )}
-          </div>
-        </TableCell>
-        <TableCell className="hidden whitespace-nowrap sm:table-cell">
-          <Badge
-            tone={statusTone}
-            title={checked ? `Last checked ${checked}` : "Not checked yet"}
-          >
-            {statusLabel}
-          </Badge>
-        </TableCell>
-        <TableCell className="hidden text-muted-foreground md:table-cell">
-          {u.authType === "oauth"
-            ? "OAuth"
-            : u.authType === "bearer"
-              ? "Token"
-              : "None"}
-        </TableCell>
-        <TableCell numeric className="hidden md:table-cell">
-          {u.queryFirst ? "Query-first" : (u.operationCount ?? "-")}
-        </TableCell>
-        <TableCell className="hidden text-muted-foreground lg:table-cell">
-          {checked ?? "-"}
-        </TableCell>
-        <TableCell className="w-px whitespace-nowrap">
-          <div className="flex items-center justify-end gap-1">
-            {primary && (
-              <Button
-                size="sm"
-                className="hidden sm:inline-flex"
-                loading={primary.label === "Test again" && t === "testing"}
-                onClick={primary.onClick}
-              >
-                {primary.label}
-              </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`More actions for ${u.name}`}
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={onBrowse}>
-                  Browse operations
-                </DropdownMenuItem>
-                {primary?.label !== "Test again" ? (
-                  <DropdownMenuItem onSelect={onTest}>
-                    Test connection
-                  </DropdownMenuItem>
-                ) : null}
-                {u.authType === "oauth" && primary?.onClick !== onConnect ? (
-                  <DropdownMenuItem onSelect={onConnect}>
-                    Reconnect
-                  </DropdownMenuItem>
-                ) : null}
-                {u.transport === "http" && primary?.label !== "Update token" ? (
-                  <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem onSelect={onToggle}>
-                  {u.enabled ? "Disable" : "Enable"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={onRemove}>
-                  Remove
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </TableCell>
-      </TableRow>
-      {showSignIn && (
-        <TableRow>
-          <TableCell colSpan={6} className="whitespace-normal">
-            <FinishSignIn
-              signInLink={signInLink}
-              onSubmit={onFinishSignIn}
-              onStartOver={onConnect}
-            />
-          </TableCell>
-        </TableRow>
-      )}
-    </Fragment>
-  );
-}
-
-/**
- * Loopback-mode Connect: the provider redirects to a local address that
- * can't load; the owner pastes that address here to finish.
- */
-function FinishSignIn({
-  signInLink,
-  onSubmit,
-  onStartOver,
-}: {
-  signInLink: string | null;
-  onSubmit: (callbackUrl: string) => Promise<void>;
-  onStartOver: () => void;
-}) {
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!value.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onSubmit(value.trim());
-      setValue("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-2">
-      <Label htmlFor="finish-sign-in" className="font-medium">
-        Finish sign-in
-      </Label>
-      <p className="text-xs text-muted-foreground">
-        After approving, you'll land on a page that can't load. Copy its full
-        address and paste it here. On a phone, if the page opened inside another
-        app, open it in Safari to see the address.
-      </p>
-      <Input
-        id="finish-sign-in"
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        inputMode="url"
-        placeholder="http://127.0.0.1:…/callback?code=…"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <ActionMessage tone="error">{error}</ActionMessage>
-      <Inline>
-        <Button type="submit" size="sm" loading={busy} disabled={!value.trim()}>
-          Finish sign-in
-        </Button>
-        {signInLink && (
-          <Button size="sm" variant="outline" asChild>
-            <a href={signInLink} target="_blank" rel="noopener noreferrer">
-              Open sign-in page
-            </a>
-          </Button>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setError(null);
-            setValue("");
-            onStartOver();
-          }}
-        >
-          Start over
-        </Button>
-      </Inline>
-    </form>
   );
 }
 
