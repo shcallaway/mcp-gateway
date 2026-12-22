@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+
+import { and, eq, inArray } from "drizzle-orm";
 /**
  * Select-all bulk decisions from the approvals app: several pending single
  * requests and whole batches decided in one call, with ONE passkey assertion
@@ -19,12 +21,11 @@ import { createHash } from "node:crypto";
  * guard (scripts/check-auto-approve-guard.ts) fails the build if MCP-facing
  * code or a webhook allowlist touches this module.
  */
-
-import { and, eq, inArray } from "drizzle-orm";
 import { MAX_BULK_DECISION_ITEMS } from "shared";
 
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { required } from "../guards.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
 import { isNonEmpty } from "../strings.js";
@@ -231,9 +232,9 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
   if (c.decision === "denied")
     return { kind: "batch", batch, ids: [], digest: "", passkey: false };
   try {
-    const ids = previewsOf(batch)
-      .filter((p) => p.request_id)
-      .map((p) => p.request_id as string);
+    const ids = previewsOf(batch).flatMap((p) =>
+      isNonEmpty(p.request_id) ? [p.request_id] : [],
+    );
     const sel = await checkSelection(c.userId, batch.id, ids);
     if (isNonEmpty(c.approverLabel) && sel.strong)
       return fail("passkey_required");
@@ -377,8 +378,14 @@ export async function decideBulk(
     plans.set(
       `${item.kind}:${item.id}`,
       item.kind === "request"
-        ? planRequest(loaded.requests.get(item.id) as RequestRow, context)
-        : await planBatch(loaded.batches.get(item.id) as BatchRow, context),
+        ? planRequest(
+            required(loaded.requests.get(item.id), "request"),
+            context,
+          )
+        : await planBatch(
+            required(loaded.batches.get(item.id), "batch"),
+            context,
+          ),
     );
   }
   const needsPasskey = [...plans.values()].some(
@@ -400,7 +407,7 @@ export async function decideBulk(
   const results: BulkResult[] = [];
   const approvedRows: RequestRow[] = [];
   for (const item of loaded.items) {
-    const plan = plans.get(`${item.kind}:${item.id}`) as Plan;
+    const plan = required(plans.get(`${item.kind}:${item.id}`), "plan");
     results.push(
       await applyPlan(userId, item, plan, decision, method, approvedRows),
     );

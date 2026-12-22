@@ -247,7 +247,7 @@ export interface BatchItemView {
   note: string | null;
   gated: boolean;
   id: string | null;
-  status: ItemStatus | "running";
+  status: Exclude<ItemStatus, "executing"> | "running";
   rule: string;
   strength: "any" | "strong";
   args_preview: unknown;

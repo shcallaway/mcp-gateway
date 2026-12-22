@@ -136,8 +136,9 @@ export async function holdForDecision(
       content: [{ type: "text", text: "Approval request vanished." }],
     };
   const slug = row.upstreamSlug;
+  const notifyRow = row;
   const notified = getPolicy(userId, slug)
-    .then((policy) => notifyRequest(row as RequestRow, policy))
+    .then((policy) => notifyRequest(notifyRow, policy))
     .catch((err: unknown) => {
       console.error("[approvals] notify failed", err);
     });
