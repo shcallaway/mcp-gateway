@@ -38,6 +38,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, APPROVALS_URL, runtime } from "../lib/api";
+import { pageStatus } from "../lib/page-status";
 
 interface Credential {
   id: string;
@@ -129,6 +130,7 @@ function CredentialList({
   busy: boolean;
   update: (value: Update) => void;
 }) {
+  const [now] = useState(() => Date.now());
   if (!items.length)
     return (
       <EmptyState>
@@ -172,7 +174,7 @@ function CredentialList({
             </TableCell>
             {"expiresAt" in item && (
               <TableCell className="hidden text-muted-foreground md:table-cell">
-                {Date.parse(item.expiresAt) <= Date.now() ? (
+                {Date.parse(item.expiresAt) <= now ? (
                   <Badge tone="danger">Expired</Badge>
                 ) : null}{" "}
                 {displayDate(item.expiresAt, "not recorded")}
@@ -216,6 +218,102 @@ function CredentialList({
   );
 }
 
+function ConnectClientForm({
+  urls,
+  selected,
+  label,
+  setLabel,
+  setUrl,
+  loading,
+  disabled,
+  onConnect,
+}: {
+  urls: string[];
+  selected: string;
+  label: string;
+  setLabel: (label: string) => void;
+  setUrl: (url: string) => void;
+  loading: boolean;
+  disabled: boolean;
+  onConnect: () => void;
+}) {
+  return urls.length ? (
+    <Card>
+      <CardBody>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onConnect();
+          }}
+        >
+          <Stack>
+            <Field label="Client label">
+              <Input
+                required
+                maxLength={40}
+                pattern={String.raw`[a-z][a-z0-9_\-]{0,39}`}
+                placeholder="discord"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </Field>
+            <Field label="Notify URL">
+              <Select
+                required
+                value={selected}
+                onChange={(e) => setUrl(e.target.value)}
+              >
+                <option value="" disabled>
+                  Select a URL
+                </option>
+                {urls.map((notifyUrl) => (
+                  <option key={notifyUrl} value={notifyUrl}>
+                    {notifyUrl}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div>
+              <Button
+                type="submit"
+                loading={loading}
+                disabled={disabled || !selected}
+              >
+                Connect client
+              </Button>
+            </div>
+          </Stack>
+        </form>
+      </CardBody>
+    </Card>
+  ) : (
+    <EmptyState>No notification URLs have been allowlisted.</EmptyState>
+  );
+}
+
+/** The chosen notify URL, or the only one on offer. */
+function selectedUrl(urls: string[], url: string): string {
+  if (urls.includes(url)) return url;
+  return urls.length === 1 ? (urls[0] ?? "") : "";
+}
+
+function changeErrorMessage(e: unknown): string {
+  if (e instanceof DOMException && e.name === "NotAllowedError")
+    return "Passkey confirmation canceled or timed out. Try again.";
+  return e instanceof Error ? e.message : "The client change failed.";
+}
+
+function confirmTitle(pending: Update | null): string {
+  if (!pending) return "Confirm change";
+  return `${pending.action === "rotate" ? "Rotate" : "Revoke"} ${pending.kind}?`;
+}
+
+function confirmDescription(pending: Update | null): string {
+  return pending?.action === "rotate"
+    ? "The current credential stops working immediately. Confirm with your passkey, then update the client."
+    : "The client loses access to this credential immediately. Confirm with your passkey.";
+}
+
 export function ApproverClients() {
   const queryClient = useQueryClient();
   const inventory = useQuery({
@@ -238,11 +336,7 @@ export function ApproverClients() {
     return () => window.removeEventListener("pagehide", clear);
   }, []);
   const urls = inventory.data?.urls ?? [];
-  const selected = urls.includes(url)
-    ? url
-    : urls.length === 1
-      ? (urls[0] ?? "")
-      : "";
+  const selected = selectedUrl(urls, url);
 
   async function submit(operation: Operation, railway: boolean) {
     if (busy) return;
@@ -263,13 +357,7 @@ export function ApproverClients() {
       void queryClient.invalidateQueries({ queryKey: INVENTORY });
     } catch (e) {
       setPending(null);
-      setError(
-        e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Passkey confirmation canceled or timed out. Try again."
-          : e instanceof Error
-            ? e.message
-            : "The client change failed.",
-      );
+      setError(changeErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -278,9 +366,7 @@ export function ApproverClients() {
   return (
     <SettingsPage
       title="Approver clients"
-      status={
-        inventory.isPending ? "loading" : inventory.isError ? "error" : "ready"
-      }
+      status={pageStatus(inventory.isPending, inventory.isError)}
       error="Couldn't load approver clients."
       onRetry={() => void inventory.refetch()}
     >
@@ -312,63 +398,21 @@ export function ApproverClients() {
               title="Connect a client"
               description="Keys are for headless clients such as bots and chat apps. Issue a key valid for 30 days and subscribe the client to approval updates."
             />
-            {urls.length ? (
-              <Card>
-                <CardBody>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void submit(
-                        { action: "connect", label, url: selected },
-                        selected === discordReceiver,
-                      );
-                    }}
-                  >
-                    <Stack>
-                      <Field label="Client label">
-                        <Input
-                          required
-                          maxLength={40}
-                          pattern={String.raw`[a-z][a-z0-9_\-]{0,39}`}
-                          placeholder="discord"
-                          value={label}
-                          onChange={(e) => setLabel(e.target.value)}
-                        />
-                      </Field>
-                      <Field label="Notify URL">
-                        <Select
-                          required
-                          value={selected}
-                          onChange={(e) => setUrl(e.target.value)}
-                        >
-                          <option value="" disabled>
-                            Select a URL
-                          </option>
-                          {urls.map((url) => (
-                            <option key={url} value={url}>
-                              {url}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
-                      <div>
-                        <Button
-                          type="submit"
-                          loading={busy && !pending}
-                          disabled={busy || Boolean(reveal) || !selected}
-                        >
-                          Connect client
-                        </Button>
-                      </div>
-                    </Stack>
-                  </form>
-                </CardBody>
-              </Card>
-            ) : (
-              <EmptyState>
-                No notification URLs have been allowlisted.
-              </EmptyState>
-            )}
+            <ConnectClientForm
+              urls={urls}
+              selected={selected}
+              label={label}
+              setLabel={setLabel}
+              setUrl={setUrl}
+              loading={busy && !pending}
+              disabled={busy || Boolean(reveal)}
+              onConnect={() =>
+                void submit(
+                  { action: "connect", label, url: selected },
+                  selected === discordReceiver,
+                )
+              }
+            />
             <ActionMessage tone="error">{error}</ActionMessage>
             {reveal && (
               <Card>
@@ -431,16 +475,8 @@ export function ApproverClients() {
             onOpenChange={(open) => {
               if (!open && !busy) setPending(null);
             }}
-            title={
-              pending
-                ? `${pending.action === "rotate" ? "Rotate" : "Revoke"} ${pending.kind}?`
-                : "Confirm change"
-            }
-            description={
-              pending?.action === "rotate"
-                ? "The current credential stops working immediately. Confirm with your passkey, then update the client."
-                : "The client loses access to this credential immediately. Confirm with your passkey."
-            }
+            title={confirmTitle(pending)}
+            description={confirmDescription(pending)}
             destructive
             loading={busy}
             confirmLabel={pending?.action === "rotate" ? "Rotate" : "Revoke"}

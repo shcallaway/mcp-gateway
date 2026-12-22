@@ -42,6 +42,7 @@ import type {
 } from "shared";
 
 import { api, API_URL } from "../lib/api";
+import { pageStatus } from "../lib/page-status";
 
 const connectCommand = (token: string) =>
   `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ${token}"`;
@@ -63,11 +64,6 @@ const isTokenAccess = (value: string): value is TokenAccess =>
   value === "manage_gated" ||
   value === "manage" ||
   value === "agent";
-
-function pageStatus(isLoading: boolean, isError: boolean) {
-  if (isLoading) return "loading";
-  return isError ? "error" : "ready";
-}
 
 export function Tokens() {
   const queryClient = useQueryClient();

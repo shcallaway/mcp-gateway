@@ -29,10 +29,10 @@ export function Login() {
     void api<{ oidcLabel: string | null; oidcProviderId: string | null }>(
       "/api/public-config",
     )
-      .then(({ oidcLabel, oidcProviderId }) => {
+      .then((publicConfig) => {
         if (!active) return;
-        setOIDCLabel(oidcLabel);
-        setProviderId(oidcProviderId ?? null);
+        setOIDCLabel(publicConfig.oidcLabel);
+        setProviderId(publicConfig.oidcProviderId ?? null);
       })
       .catch(() => {
         if (active)
