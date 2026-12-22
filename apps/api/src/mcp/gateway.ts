@@ -14,6 +14,8 @@ import {
 } from "shared";
 import { z } from "zod";
 
+import { type BatchItemInput } from "../approvals/batch-core.js";
+import { createBatch } from "../approvals/batch-create.js";
 import {
   batchResult,
   batchResultOperation,
@@ -22,11 +24,7 @@ import {
   holdBatch,
   notifyBatch,
 } from "../approvals/batch-mcp.js";
-import {
-  type BatchItemInput,
-  createBatch,
-  runBatch,
-} from "../approvals/batch.js";
+import { runBatch } from "../approvals/batch-run.js";
 import {
   approvalResult,
   approvalResultOperation,

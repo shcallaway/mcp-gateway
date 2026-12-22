@@ -59,18 +59,18 @@ import {
   WindowError,
 } from "../approvals/auto-approve.js";
 import {
-  approveBatch,
-  approveMulti,
   BatchError,
-  checkMulti,
-  checkSelection,
-  denyBatch,
   getBatch,
   listPendingBatches,
   previewsOf,
-  runBatch,
+} from "../approvals/batch-core.js";
+import {
+  approveMulti,
+  checkMulti,
   runSequentially,
-} from "../approvals/batch.js";
+} from "../approvals/batch-multi.js";
+import { runBatch } from "../approvals/batch-run.js";
+import { approveBatch, checkSelection, denyBatch } from "../approvals/batch.js";
 import { bearerToken, verifyApprovalsBearer } from "../approvals/bearer.js";
 import {
   bulkChallengeKey,

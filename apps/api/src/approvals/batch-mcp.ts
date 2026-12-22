@@ -14,9 +14,9 @@ import {
   batchItems,
   FINAL_BATCH,
   getBatch,
-  MAX_BATCH_ITEMS,
-  runBatch,
-} from "./batch.js";
+} from "./batch-core.js";
+import { runBatch } from "./batch-run.js";
+import { MAX_BATCH_ITEMS } from "./batch.js";
 import type { McpToolResult } from "./hold.js";
 import { notifyPending } from "./notifier.js";
 import { batchUrl, REQUEST_TTL_LABEL } from "./store.js";

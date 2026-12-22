@@ -1,6 +1,6 @@
 import { app } from "./app.js";
 import { startAutoApproveSweeper } from "./approvals/auto-approve.js";
-import { resumeBatches } from "./approvals/batch.js";
+import { resumeBatches } from "./approvals/batch-run.js";
 import { startModeSweeper } from "./approvals/modes.js";
 import { startApprovalNotify } from "./approvals/notify-v02.js";
 import { startKnownRecipientSeed } from "./approvals/recipients-seed.js";

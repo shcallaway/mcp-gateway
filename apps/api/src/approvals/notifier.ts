@@ -2,7 +2,7 @@ import type { ApprovalPolicy } from "shared";
 
 import { describeError } from "../log.js";
 import { sendSecurityAlert } from "../security.js";
-import type { BatchRow } from "./batch.js";
+import type { BatchRow } from "./batch-core.js";
 import { approvalUrl, batchUrl, onExpired, type RequestRow } from "./store.js";
 import { webhookNotifiers } from "./webhook.js";
 import { webpushNotifier } from "./webpush.js";

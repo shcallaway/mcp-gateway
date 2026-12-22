@@ -22,7 +22,7 @@ import {
   approvalRequests,
 } from "../db/schema.js";
 import { type BatchItemVerdict, judgeBatchItems } from "./auto.js";
-import type { ItemPreview } from "./batch.js";
+import type { ItemPreview } from "./batch-core.js";
 import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { isPinnedTool } from "./policy.js";

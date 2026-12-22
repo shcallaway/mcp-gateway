@@ -28,16 +28,10 @@ import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
-import {
-  type BatchRow,
-  BatchError,
-  approveBatch,
-  checkSelection,
-  denyBatch,
-  previewsOf,
-  runBatch,
-  runSequentially,
-} from "./batch.js";
+import { type BatchRow, BatchError, previewsOf } from "./batch-core.js";
+import { runSequentially } from "./batch-multi.js";
+import { runBatch } from "./batch-run.js";
+import { approveBatch, checkSelection, denyBatch } from "./batch.js";
 import { notifyDecided } from "./notifier.js";
 import { loadPolicies } from "./policy-store.js";
 import { canonicalJson } from "./redact.js";

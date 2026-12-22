@@ -27,7 +27,7 @@ import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { pushSubscriptions } from "../db/schema.js";
 import { describeError } from "../log.js";
-import type { ItemPreview } from "./batch.js";
+import type { ItemPreview } from "./batch-core.js";
 import type {
   ApprovalNotifier,
   PendingApproval,

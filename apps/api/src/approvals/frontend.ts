@@ -14,7 +14,7 @@ import type { ApprovalPolicy } from "shared";
 
 import { db } from "../db/client.js";
 import { approvalBatches } from "../db/schema.js";
-import { type BatchRow, batchItems, previewsOf } from "./batch.js";
+import { type BatchRow, batchItems, previewsOf } from "./batch-core.js";
 import { ruleLabel } from "./labels.js";
 import {
   approvalUrl,
