@@ -19,7 +19,6 @@ RUN bun install --production --frozen-lockfile --filter api --filter agent
 
 COPY --chown=bun:bun apps/api apps/api
 COPY --chown=bun:bun packages/shared packages/shared
-COPY --chown=bun:bun tsconfig.base.json ./
 
 EXPOSE 3001
 USER bun

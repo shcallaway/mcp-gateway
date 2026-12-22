@@ -1,8 +1,9 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "@shcallaway/lint/tsconfig/bun.json",
   "compilerOptions": {
-    "types": ["bun-types"],
     "noEmit": true
   },
-  "include": ["server"]
+  "include": [
+    "server"
+  ]
 }
