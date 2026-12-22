@@ -11,7 +11,7 @@ import { useState } from "react";
 import type { UpstreamTestResult, UpstreamView } from "shared";
 
 import { isNonEmpty } from "../lib/strings";
-import { HEALTH_STATUS, timeAgo } from "../lib/upstreams";
+import { serverStatus, timeAgo } from "../lib/upstreams";
 
 type FixAction = "connect" | "test" | "edit" | null;
 
@@ -141,7 +141,7 @@ export function serverItem(
     description,
     meta,
     onOpen: h.onBrowse,
-    status: u.enabled ? HEALTH_STATUS[health.status] : "off",
+    status: serverStatus(u),
     ...(primary === null
       ? {}
       : {

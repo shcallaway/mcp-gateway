@@ -1,4 +1,4 @@
-import type { Status } from "@shcallaway/gui";
+import type { Status, StatusValue } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
 import { upstreamViewSchema } from "shared";
@@ -45,7 +45,7 @@ export const HEALTH_LABEL = {
 } as const satisfies Record<UpstreamHealthStatus, string>;
 
 /** gui status per health: auth gaps and routine issues are attention, outages are failing. */
-export const HEALTH_STATUS = {
+const HEALTH_TONE = {
   ok: "ok",
   healthy: "ok",
   degraded: "attention",
@@ -57,6 +57,26 @@ export const HEALTH_STATUS = {
   offline: "attention",
   no_operations: "attention",
 } as const satisfies Record<UpstreamHealthStatus, Status>;
+
+/** The badge for a server: the tone above and the gateway's own word for the health. */
+export function healthStatus(status: UpstreamHealthStatus): StatusValue {
+  const word = HEALTH_LABEL[status];
+  return {
+    tone: HEALTH_TONE[status],
+    label: `${word.charAt(0).toUpperCase()}${word.slice(1)}`,
+  };
+}
+
+/** A server's badge: off when it is disabled, otherwise its health. */
+export function serverStatus(u: UpstreamView): StatusValue {
+  return u.enabled
+    ? healthStatus(u.health.status)
+    : { tone: "off", label: "Disabled" };
+}
+
+export function isFailing(status: UpstreamHealthStatus): boolean {
+  return HEALTH_TONE[status] === "failing";
+}
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(iso: string | null, now = Date.now()): string | null {

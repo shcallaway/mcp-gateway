@@ -168,7 +168,7 @@ function CredentialList({
           .filter((part) => part !== null)
           .join(" · "),
         ...("expiresAt" in item && Date.parse(item.expiresAt) <= now
-          ? { status: "failing" as const }
+          ? { status: { tone: "failing", label: "Expired" } as const }
           : {}),
         menu: busy
           ? []

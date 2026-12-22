@@ -4,7 +4,7 @@ import {
   AlertDescription,
   SettingsPage,
   StatusBadge,
-  type Status,
+  type StatusValue,
   Button,
   FormActions,
   Facts,
@@ -25,11 +25,11 @@ import { pageStatus } from "../lib/page-status";
 import { isNonEmpty } from "../lib/strings";
 
 const STATUS_OF = {
-  disabled: "off",
-  starting: "pending",
-  connected: "ok",
-  error: "failing",
-} as const satisfies Record<TailnetView["status"], Status>;
+  disabled: { tone: "off", label: "Off" },
+  starting: { tone: "pending", label: "Starting" },
+  connected: { tone: "ok", label: "Connected" },
+  error: { tone: "failing", label: "Error" },
+} as const satisfies Record<TailnetView["status"], StatusValue>;
 
 export function Settings() {
   const queryClient = useQueryClient();
@@ -144,7 +144,7 @@ export function Settings() {
                       status={STATUS_OF[tailnet.networks.personal.status]}
                     />
                   ) : (
-                    <StatusBadge status="off" />
+                    <StatusBadge status={STATUS_OF.disabled} />
                   ),
                 },
               ]}

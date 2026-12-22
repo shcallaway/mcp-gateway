@@ -19,7 +19,7 @@ import { upstreamOperationsResultSchema } from "shared";
 
 import { apiTyped } from "../lib/api";
 import { isNonEmpty } from "../lib/strings";
-import { HEALTH_STATUS } from "../lib/upstreams";
+import { isFailing, serverStatus } from "../lib/upstreams";
 import { NETWORK_LABEL, AUTH_LABEL } from "./ServerForm";
 
 /** Human labels for how the gateway talks to a server. */
@@ -54,12 +54,7 @@ export function ServerDetail({
   onClose: () => void;
 }) {
   return (
-    <DetailSheet
-      open
-      onClose={onClose}
-      title={u.name}
-      status={u.enabled ? HEALTH_STATUS[u.health.status] : "off"}
-    >
+    <DetailSheet open onClose={onClose} title={u.name} status={serverStatus(u)}>
       <Stack>
         <Facts
           items={[
@@ -86,11 +81,7 @@ export function ServerDetail({
           ].filter((item) => item !== null)}
         />
         {isNonEmpty(problemOf(u)) && (
-          <Alert
-            tone={
-              HEALTH_STATUS[u.health.status] === "failing" ? "danger" : "info"
-            }
-          >
+          <Alert tone={isFailing(u.health.status) ? "danger" : "info"}>
             <AlertDescription>{problemOf(u)}</AlertDescription>
           </Alert>
         )}
