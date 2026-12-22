@@ -288,8 +288,8 @@ export interface HealthRow {
   enabled: boolean;
   oauthTokensCiphertext: string | null;
   /** oauth upstreams: 'gateway' | 'loopback' (paste-back sign-in). */
-  oauthRedirectMode?: string;
-  toolHealth?: import("shared").ToolHealth | null;
+  oauthRedirectMode?: string | undefined;
+  toolHealth?: import("shared").ToolHealth | null | undefined;
   healthStatus: string;
   healthReason: string | null;
   healthCheckedAt: Date | null;
@@ -417,7 +417,7 @@ export function describeHealth(
 // ---- alerting -----------------------------------------------------------------
 
 /** Statuses worth an email. Offline agents are routine (laptops sleep) — dashboard/MCP only. */
-const ALERTABLE: readonly UpstreamHealthStatus[] = new Set([
+const ALERTABLE: ReadonlySet<UpstreamHealthStatus> = new Set([
   "needs_auth",
   "unreachable",
   "no_operations",

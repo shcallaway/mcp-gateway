@@ -13,9 +13,9 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.14",
-    "@hono/mcp": "^0.1.4",
+    "@hono/mcp": "0.4.1",
     "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/api-logs": "^0.223.2",
     "@opentelemetry/context-async-hooks": "^2.12.1",

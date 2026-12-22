@@ -229,7 +229,7 @@ export interface SetPinInput {
   slug: string;
   tool: string;
   pinned: boolean;
-  removePatterns?: string[];
+  removePatterns?: string[] | undefined;
 }
 
 export interface SetPinResult {

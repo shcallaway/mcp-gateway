@@ -99,7 +99,7 @@ app.use("/auth/:prefix{mcp|oauth2}/register", async (c, next) => {
     const { body, headers } = rateLimitedResponse(decision);
     return c.json(body, 429, headers);
   }
-  await next();
+  return next();
 });
 app.use("/mcp", async (c, next) => {
   const decision = unauthenticatedLimiter.check(
@@ -111,7 +111,7 @@ app.use("/mcp", async (c, next) => {
     const { body, headers } = rateLimitedResponse(decision);
     return c.json(body, 429, headers);
   }
-  await next();
+  return next();
 });
 
 app.get("/api/public-config", (c) =>
@@ -186,10 +186,10 @@ function atPath(
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   return copyClientIp(
     req,
-    new Request(url, {
+    new Request(url.href, {
       method: req.method,
       headers: init?.headers ?? req.headers,
-      body: hasBody ? (init?.body ?? req.body) : undefined,
+      body: hasBody ? (init?.body ?? req.body) : null,
       redirect: req.redirect,
     }),
   );
@@ -305,7 +305,7 @@ app.use("/api/*", async (c, next) => {
   }
   c.set("userId", session.user.id);
   c.set("userEmail", session.user.email);
-  await next();
+  return next();
 });
 
 app.route("/api/upstreams", upstreamsRoute);

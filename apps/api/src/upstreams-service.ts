@@ -397,7 +397,11 @@ export async function updateUpstream(
     if (rest.slug !== undefined && rest.slug !== existing.slug)
       await assertPolicyChangeAllowed(existing.userId, rest.slug);
   }
-  const patch: Partial<typeof upstreams.$inferInsert> = { ...rest };
+  const patch: {
+    [K in keyof typeof upstreams.$inferInsert]?:
+      | (typeof upstreams.$inferInsert)[K]
+      | undefined;
+  } = { ...rest };
   if (newNetwork !== undefined) {
     patch.network = newNetwork;
     patch.useTailnet = legacyUseTailnet(newNetwork);

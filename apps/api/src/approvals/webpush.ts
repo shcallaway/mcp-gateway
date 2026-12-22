@@ -136,7 +136,7 @@ export async function saveSubscription(input: {
   endpoint: string;
   keys: PushKeys;
   origin: string | null;
-  label?: string;
+  label?: string | undefined;
 }): Promise<number> {
   const keysSealed = seal(JSON.stringify(input.keys));
   await db

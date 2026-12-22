@@ -80,30 +80,30 @@ export type { UpstreamCatalog } from "./catalog.js";
 
 export interface UpstreamConn {
   id: string;
-  enabled?: boolean;
+  enabled?: boolean | undefined;
   slug: string;
   name: string;
   /** User-provided summary of what the server does, for agent context. */
-  description?: string;
+  description?: string | undefined;
   /** Operator/agent-curated usage notes, surfaced in search results and on failed calls. */
-  notes?: string;
+  notes?: string | undefined;
   transport: "http" | "agent";
   /** Owner; locates the providing agent connection for agent upstreams. */
   userId: string;
   /** MCP endpoint — present iff transport is "http". */
-  url?: string;
+  url?: string | undefined;
   /** Which network the gateway dials this server through (default public). */
-  network?: UpstreamNetwork;
-  authToken?: string;
-  authProvider?: OAuthClientProvider;
+  network?: UpstreamNetwork | undefined;
+  authToken?: string | undefined;
+  authProvider?: OAuthClientProvider | undefined;
   /** "oauth" | "bearer" | "none" (agent upstreams: "none"). */
-  authType?: string;
+  authType?: string | undefined;
   /** For oauth upstreams: tokens are stored. A call without them can't succeed. */
-  oauthConnected?: boolean;
+  oauthConnected?: boolean | undefined;
   /** For oauth upstreams: 'gateway' or 'loopback' redirect (paste-back). */
-  oauthRedirectMode?: string;
+  oauthRedirectMode?: string | undefined;
   /** Last-known effective health when the descriptor was built. */
-  health?: UpstreamHealth;
+  health?: UpstreamHealth | undefined;
 }
 
 /** The slice of the MCP client both transports provide to fetchCatalog/execute. */

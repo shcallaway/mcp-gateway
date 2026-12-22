@@ -5,12 +5,12 @@ import type { CatalogOperation } from "shared";
 export const MAX_SEARCH_BYTES = 128 * 1024;
 type Operation = CatalogOperation & { server: string };
 interface PageInput {
-  query?: string;
-  server?: string;
-  limit?: number;
-  cursor?: string;
-  includeInputSchema?: boolean;
-  context?: unknown;
+  query?: string | undefined;
+  server?: string | undefined;
+  limit?: number | undefined;
+  cursor?: string | undefined;
+  includeInputSchema?: boolean | undefined;
+  context?: unknown | undefined;
 }
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 

@@ -260,7 +260,10 @@ async function drainInto(
 }
 
 /** The daemon of an established connection died — log why and come back up. */
-function onDaemonCrash(code: number | null, signal: string | null): void {
+function onDaemonCrash(
+  code: number | null,
+  signal: string | number | null,
+): void {
   const detail = describeExit(code, signal);
   const output = daemonOutput.snapshot();
   restartAttempts++;

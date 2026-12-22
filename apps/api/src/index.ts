@@ -41,7 +41,9 @@ startKnownRecipientSeed();
 
 Bun.serve({
   port: config.PORT,
-  hostname: config.LISTEN_HOST,
+  ...(config.LISTEN_HOST === undefined
+    ? {}
+    : { hostname: config.LISTEN_HOST }),
   idleTimeout: 120,
   maxRequestBodySize: 1024 * 1024,
   fetch(req, server) {

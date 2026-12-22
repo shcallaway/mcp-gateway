@@ -123,9 +123,11 @@ export interface GatewayContext {
    * Tool-approval policy check (approvals/store.ts gate). Unset = no
    * approvals (tests, and APPROVALS_MODE=off).
    */
-  approvalGate?: (
-    call: Omit<GateInput, "userId" | "credential" | "clientLabel">,
-  ) => Promise<GateOutcome>;
+  approvalGate?:
+    | ((
+        call: Omit<GateInput, "userId" | "credential" | "clientLabel">,
+      ) => Promise<GateOutcome>)
+    | undefined;
 }
 
 /** A call that passed every pre-policy check (see prepareCall). */

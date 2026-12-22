@@ -23,7 +23,7 @@ import { forgetPasskeyCount } from "./store.js";
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const challenges = new Map<
   string,
-  { challenge: string; at: number; rpId?: string }
+  { challenge: string; at: number; rpId?: string | undefined }
 >();
 /** How long a passkey-add step-up on one host lets a new host enroll (see passkeyAddGrants). */
 const ENROLL_GRANT_TTL_MS = 10 * 60_000;

@@ -121,7 +121,7 @@ export async function openModernSession(opts: {
   url: string;
   fetch: FetchLike;
   authProvider?: unknown;
-  authToken?: string;
+  authToken?: string | undefined;
 }): Promise<ModernSession> {
   const client = new Client(
     { name: "mcp-gateway", version: VERSION },

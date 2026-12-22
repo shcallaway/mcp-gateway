@@ -34,7 +34,7 @@ approverClientsRoute.use("*", async (c, next) => {
   if (!accountId)
     return c.json({ error: "Linked owner account required." }, 403);
   c.set("accountId", accountId);
-  await next();
+  return next();
 });
 
 approverClientsRoute.get("/", async (c) => {

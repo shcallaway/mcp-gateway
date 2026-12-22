@@ -373,7 +373,10 @@ async function verifyOrFalse(
   });
 }
 
-const selectionOf = (body: { itemIds?: string[]; selected?: string[] }) =>
+const selectionOf = (body: {
+  itemIds?: string[] | undefined;
+  selected?: string[] | undefined;
+}) =>
   body.itemIds ?? body.selected;
 
 /** BatchError -> JSON; on v1 a batch that's no longer pending is already_decided. */

@@ -14,10 +14,12 @@ import { dashboardConfig } from "./runtime-config";
 const root = resolve(process.env.DIST_DIR ?? join(import.meta.dir, "dist"));
 const port = Number(process.env.PORT ?? 8080);
 
+const listenHost = process.env.LISTEN_HOST?.trim();
+
 const { headers: security, script: configJs } = dashboardConfig(process.env);
 
 function respond(
-  body: BodyInit | null,
+  body: string | Bun.BunFile | null,
   init: { status?: number; type?: string; cache: string },
 ): Response {
   return new Response(body, {
@@ -50,7 +52,7 @@ async function fileFor(pathname: string): Promise<Bun.BunFile | null> {
 
 Bun.serve({
   port,
-  hostname: process.env.LISTEN_HOST?.trim() || undefined,
+  ...(listenHost ? { hostname: listenHost } : {}),
   async fetch(req) {
     if (req.method !== "GET" && req.method !== "HEAD")
       return respond("method not allowed", {

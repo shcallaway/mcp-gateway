@@ -237,7 +237,7 @@ export interface GateInput {
   /** Secret-free approval-card preview replacing the generic redacted args. */
   preview?: unknown;
   /** Read-only lookup on this server for new_recipient rules with `lookup`. */
-  lookup?: RecipientLookup;
+  lookup?: RecipientLookup | undefined;
 }
 
 export type GateOutcome =

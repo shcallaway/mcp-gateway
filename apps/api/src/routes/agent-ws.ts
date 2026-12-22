@@ -190,7 +190,7 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
       (err) =>
         console.error("[audit] network check failed", describeError(err)),
     );
-    await next();
+    return next();
   })
   .get(
     "/ws",

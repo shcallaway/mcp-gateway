@@ -40,8 +40,8 @@ function offersOnlyIdentityScopes(offered: readonly string[]): boolean {
 export function scopeWithOfflineAccess(
   resourceScopes: readonly string[] | undefined,
   server: {
-    scopes_supported?: readonly string[];
-    grant_types_supported?: readonly string[];
+    scopes_supported?: readonly string[] | undefined;
+    grant_types_supported?: readonly string[] | undefined;
   },
 ): string | undefined {
   const base = resourceScopes?.filter(Boolean) ?? [];
