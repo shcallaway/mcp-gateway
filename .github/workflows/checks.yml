@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   checks:
-    uses: shcallaway/lint/.github/workflows/checks.yml@f18089ffa601239e82fe711814f6d61ea1ab62b3 # v0.3.1
+    uses: shcallaway/lint/.github/workflows/checks.yml@387f5b2c6db1f0fab28f1c06551cb8a17878a8a0 # v0.3.2
     with:
       runtime: bun
     permissions:
