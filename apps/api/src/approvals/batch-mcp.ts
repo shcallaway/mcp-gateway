@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
+import { parseJson } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import {
   type BatchItemView,
@@ -28,7 +29,7 @@ const contextField = z
     (v) => {
       if (typeof v !== "string") return v;
       try {
-        return JSON.parse(v);
+        return parseJson(v);
       } catch {
         return v;
       }

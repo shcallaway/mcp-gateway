@@ -11,8 +11,6 @@ import {
   type GatewayContext,
   gatedGatewayOpsCatalog,
   explainApprovalOperation,
-  softenResult,
-  type ToolResult,
   type GatewayState,
 } from "./gateway-core.js";
 import { registerExecuteTool } from "./gateway-execute.js";
@@ -55,18 +53,6 @@ export function createGatewayServer(
       }),
     },
   );
-  if (ctx.softErrors === true) {
-    // Wrap every tool handler so failures come back without isError.
-    const register = server.registerTool.bind(server);
-    server.registerTool = ((
-      name: string,
-      config: unknown,
-      callback: (...args: unknown[]) => Promise<ToolResult>,
-    ) =>
-      register(name, config as never, async (...args: unknown[]) =>
-        softenResult(await callback(...args), true),
-      )) as unknown as typeof server.registerTool;
-  }
   const state: GatewayState = {
     ctx,
     allUpstreams,

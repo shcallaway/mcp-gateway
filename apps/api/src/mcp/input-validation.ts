@@ -3,6 +3,8 @@ import addFormats from "ajv-formats";
 import Ajv2019 from "ajv/dist/2019.js";
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { isObject } from "../guards.js";
+
 const options = {
   strict: false,
   allErrors: true,
@@ -41,10 +43,7 @@ export function validateOperationInput(
   let validate = cache.get(key);
   if (validate === undefined) {
     try {
-      const declared =
-        typeof schema === "object"
-          ? (schema as Record<string, unknown>).$schema
-          : undefined;
+      const declared = isObject(schema) ? schema.$schema : undefined;
       const dialect = typeof declared === "string" ? declared : "";
       const ajv = validatorForDialect(dialect);
       validate = ajv.compile(schema);

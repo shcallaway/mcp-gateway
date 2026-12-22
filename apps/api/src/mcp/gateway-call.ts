@@ -6,6 +6,7 @@ import { holdForDecision } from "../approvals/hold.js";
 import { type GateOutcome } from "../approvals/policy-store.js";
 import { type RecipientLookup } from "../approvals/recipients.js";
 import { config } from "../config.js";
+import { parseJson } from "../guards.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
 import { reservedContextKeys } from "./catalog.js";
@@ -125,7 +126,7 @@ export function recipientLookupFor(
       throw new Error(`${operation} returned an error`);
     const start = text.search(/[[{]/);
     if (start < 0) throw new Error(`${operation} returned no JSON`);
-    return JSON.parse(text.slice(start));
+    return parseJson(text.slice(start));
   };
 }
 

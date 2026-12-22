@@ -141,9 +141,10 @@ async function loadUserUpstreams(
   allowedUpstreamSlugs: string[] | null = null,
 ): Promise<UpstreamConn[]> {
   if (allowedUpstreamSlugs?.length === 0) return [];
-  const rows = (await upstreamsCache.get(userId, () =>
+  const rows = await upstreamsCache.get(userId, () =>
     queryUserUpstreams(userId),
-  )) as UpstreamConn[];
+  );
+  if (rows === null) throw new Error("upstream list unavailable");
   if (allowedUpstreamSlugs === null) return rows;
   const allowed = new Set(allowedUpstreamSlugs);
   return rows.filter((row) => allowed.has(row.slug));

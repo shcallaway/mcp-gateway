@@ -15,6 +15,7 @@ import {
 } from "../approvals/manage.js";
 import { recordRecipients } from "../approvals/recipients.js";
 import { config } from "../config.js";
+import { required } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import { UpstreamServiceError } from "../upstreams-service.js";
 import { splitNamespacedId } from "./catalog.js";
@@ -34,6 +35,7 @@ import {
   type ToolResult,
   untrustedText,
   wrapUntrusted,
+  softenResult,
 } from "./gateway-core.js";
 import {
   explainApproval,
@@ -74,33 +76,45 @@ export function registerExecuteTool(server: McpServer, s: GatewayState): void {
       },
       annotations: { readOnlyHint: false },
     },
-    async (args) => {
-      const split = splitNamespacedId(args.operation_id);
-      if (!split) {
-        return errorResult(
-          `Operation ID must be namespaced as "<server>:<operation>" (got "${args.operation_id}"). ` +
-            `Connected servers: ${s.slugs}. Use \`search\` to list operations.`,
-        );
-      }
-      const { slug, operationId } = split;
-      s.ctx.onExecute?.(args.operation_id, auditKind(slug, operationId));
-      if (slug === "gateway") {
-        const builtin = await runBuiltinOperation(s, operationId, args.input);
-        if (builtin) return builtin;
-      }
-      const prepared = await prepareCall(
-        s,
-        slug,
-        operationId,
-        args.input,
-        args.context,
-      );
-      if ("error" in prepared) return prepared.error;
-      if (slug === "gateway")
-        return executeGatewayManage(s, operationId, prepared, args.input);
-      return forwardToUpstream(s, prepared, args.input);
-    },
+    async (args) =>
+      softenResult(await executeOperation(s, args), s.ctx.softErrors),
   );
+}
+
+interface ExecuteArgs {
+  operation_id: string;
+  input?: Record<string, unknown> | undefined;
+  context?: Record<string, Record<string, unknown>> | undefined;
+}
+
+async function executeOperation(
+  s: GatewayState,
+  args: ExecuteArgs,
+): Promise<ToolResult> {
+  const split = splitNamespacedId(args.operation_id);
+  if (!split) {
+    return errorResult(
+      `Operation ID must be namespaced as "<server>:<operation>" (got "${args.operation_id}"). ` +
+        `Connected servers: ${s.slugs}. Use \`search\` to list operations.`,
+    );
+  }
+  const { slug, operationId } = split;
+  s.ctx.onExecute?.(args.operation_id, auditKind(slug, operationId));
+  if (slug === "gateway") {
+    const builtin = await runBuiltinOperation(s, operationId, args.input);
+    if (builtin) return builtin;
+  }
+  const prepared = await prepareCall(
+    s,
+    slug,
+    operationId,
+    args.input,
+    args.context,
+  );
+  if ("error" in prepared) return prepared.error;
+  if (slug === "gateway")
+    return executeGatewayManage(s, operationId, prepared, args.input);
+  return forwardToUpstream(s, prepared, args.input);
 }
 
 /** Run `fn`, turning a validation failure of the operation's input into an error result. */
@@ -250,7 +264,7 @@ async function forwardToUpstream(
   input: Record<string, unknown> | undefined,
 ): Promise<ToolResult> {
   const { slug, operationId } = prepared;
-  const up = prepared.up as UpstreamConn;
+  const up = required(prepared.up, "upstream connection");
   try {
     const approval = await applyApproval(
       s,

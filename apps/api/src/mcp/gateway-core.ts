@@ -3,6 +3,7 @@ import { type CatalogOperation } from "shared";
 import { z } from "zod";
 
 import { type GateInput, type GateOutcome } from "../approvals/policy-store.js";
+import { parseJson } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import type { Credential } from "../security.js";
 import { isNonEmpty } from "../strings.js";
@@ -235,7 +236,7 @@ export function contextSchema(description: string) {
       (v) => {
         if (typeof v !== "string") return v;
         try {
-          return JSON.parse(v);
+          return parseJson(v);
         } catch {
           return v;
         }

@@ -18,8 +18,10 @@ import {
   matches,
   contextSchema,
   exactSearchQueries,
+  type GatewayState,
+  softenResult,
+  type ToolResult,
 } from "./gateway-core.js";
-import { type GatewayState, type ToolResult } from "./gateway-core.js";
 import { cannotDial, healthOf, recheckedHealth } from "./gateway-status.js";
 import {
   catalogOutcome,
@@ -85,7 +87,8 @@ export function registerSearchTool(server: McpServer, s: GatewayState): void {
       },
       annotations: { readOnlyHint: true },
     },
-    async (args) => searchOperations(s, args),
+    async (args) =>
+      softenResult(await searchOperations(s, args), s.ctx.softErrors),
   );
 }
 

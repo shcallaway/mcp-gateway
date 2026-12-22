@@ -1,5 +1,5 @@
 /** The gateway:* management operations (split from gateway.ts). */
-import { networkOfInput, type UpstreamNetwork } from "shared";
+import { networkOfInput, upstreamCreateSchema } from "shared";
 import { z } from "zod";
 
 import { type BatchItemInput } from "../approvals/batch-core.js";
@@ -341,14 +341,7 @@ async function prepareBatchItem(
     split.slug === "gateway" &&
     split.operationId === "add_server"
   ) {
-    const added = item.input as {
-      slug: string;
-      name: string;
-      url: string;
-      authType?: string;
-      network?: UpstreamNetwork;
-      useTailnet?: boolean;
-    };
+    const added = upstreamCreateSchema.parse(item.input);
     pendingAdds.set(added.slug, {
       name: added.name,
       url: added.url,

@@ -128,7 +128,8 @@ export async function resolveModeToken(userId: string, ref: string) {
   const byId = rows.find((r) => r.id === ref);
   if (byId) return byId;
   const byName = rows.filter((r) => r.name === ref);
-  if (byName.length === 1) return byName[0] as (typeof rows)[number];
+  const only = byName[0];
+  if (byName.length === 1 && only !== undefined) return only;
   throw new UpstreamServiceError(
     byName.length > 1
       ? `several access tokens are named "${ref}"; pass the token id`

@@ -13,6 +13,7 @@ import {
   type ToolHealth,
   type UpstreamHealth,
   type UpstreamHealthStatus,
+  upstreamHealthStatuses,
 } from "shared";
 
 import { prop } from "../guards.js";
@@ -319,7 +320,7 @@ export interface HealthRow {
 }
 
 function asStatus(value: string): UpstreamHealthStatus {
-  return value in HEALTH_LABEL ? (value as UpstreamHealthStatus) : "unknown";
+  return upstreamHealthStatuses.find((status) => status === value) ?? "unknown";
 }
 
 function needsAuthFix(
