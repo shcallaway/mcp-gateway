@@ -26,6 +26,7 @@ import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
 
 import { ignoreError, sleep } from "../async-utils.js";
+import { prop, isObject } from "../guards.js";
 import { fetchForNetwork } from "../network-dial.js";
 import { isNonEmpty } from "../strings.js";
 import { observeCall } from "../telemetry.js";
@@ -47,7 +48,7 @@ import {
   type SearchPaging,
   type ToolResult,
   type UpstreamCatalog,
-  type UpstreamTool,
+  isUpstreamTool,
 } from "./catalog.js";
 import {
   CONNECT_THROTTLE_RETRIES,
@@ -118,6 +119,21 @@ interface UpstreamClient {
   getInstructions?(): string | undefined;
 }
 
+function isToolResult(value: unknown): value is ToolResult {
+  return isObject(value) && Array.isArray(value.content);
+}
+
+/** Call a tool on the upstream; a reply without a content list is a protocol fault. */
+async function callToolResult(
+  client: UpstreamClient,
+  req: { name: string; arguments?: Record<string, unknown> },
+): Promise<ToolResult> {
+  const result = await client.callTool(req);
+  if (!isToolResult(result))
+    throw new Error(`upstream returned a malformed result for ${req.name}`);
+  return result;
+}
+
 /** Per-call timeout for HTTP upstream tool calls (SDK default is 60s). */
 const HTTP_CALL_TOOL_TIMEOUT_MS = 110_000;
 
@@ -159,9 +175,12 @@ async function withAgentClient<T>(
 ): Promise<T> {
   // Relayed through the providing agent's WebSocket; no connection to manage.
   return fn({
-    listTools: async () => ({
-      tools: (await agentRpc(up.userId, up.slug, "list_tools")) as unknown[],
-    }),
+    listTools: async () => {
+      const tools = await agentRpc(up.userId, up.slug, "list_tools");
+      if (!Array.isArray(tools))
+        throw new TypeError("agent returned a malformed tool list");
+      return { tools };
+    },
     callTool: (req) =>
       agentRpc(up.userId, up.slug, "call_tool", {
         name: req.name,
@@ -378,10 +397,10 @@ async function crawlSearchCatalog(
     if (paging.pageSize !== undefined) args.limit = paging.pageSize;
     if (cursor !== undefined) args.cursor = cursor;
     else if (rawSeen > 0 && paging.offset) args.offset = rawSeen;
-    const res = (await client.callTool({
+    const res = await callToolResult(client, {
       name: "search",
       arguments: args,
-    })) as ToolResult;
+    });
     if (res.isError === true)
       throw new UpstreamSearchError(
         `upstream search failed: ${firstText(res)}`,
@@ -411,7 +430,7 @@ async function crawlSearchCatalog(
 /** Fetch the upstream's catalog, auto-detecting its dialect. */
 async function fetchCatalog(up: UpstreamConn): Promise<UpstreamCatalog> {
   return withClient(up, async (client) => {
-    const tools = (await client.listTools()).tools as UpstreamTool[];
+    const tools = (await client.listTools()).tools.filter(isUpstreamTool);
     const execTool = findExecuteTool(tools);
     const instructions = client.getInstructions?.();
 
@@ -459,10 +478,10 @@ export async function searchUpstream(
       // upstream's own search call; the structural query/limit always win.
       const args: Record<string, unknown> = { ...context, query };
       if (limit !== undefined) args.limit = limit;
-      const res = (await client.callTool({
+      const res = await callToolResult(client, {
         name: "search",
         arguments: args,
-      })) as ToolResult;
+      });
       if (res.isError === true)
         throw new UpstreamSearchError(
           `upstream search failed: ${firstText(res)}`,
@@ -493,15 +512,11 @@ async function trackUpstreamCall<T>(
           up.slug,
           operation,
           call,
-          (r) =>
-            Boolean((r as ToolResult | null | undefined)?.isError) ||
-            envelopeFault(r),
+          (r) => Boolean(prop(r, "isError")) || envelopeFault(r),
         )
       : call());
     if (isNonEmpty(operation)) {
-      const isError =
-        Boolean((result as ToolResult | null | undefined)?.isError) ||
-        envelopeFault(result);
+      const isError = Boolean(prop(result, "isError")) || envelopeFault(result);
       // Health is written after the tool result, which may clear a sticky
       // auth failure that this success disproves.
       void noteToolResult(up.id, operation, isError).then(() => {
@@ -672,13 +687,11 @@ export async function executeOnUpstream(
     return trackUpstreamCall(
       up,
       () =>
-        withClient(
-          up,
-          (client) =>
-            client.callTool({
-              name: operationId,
-              arguments: input ?? {},
-            }) as Promise<ToolResult>,
+        withClient(up, (client) =>
+          callToolResult(client, {
+            name: operationId,
+            arguments: input ?? {},
+          }),
         ),
       operationId,
     );
@@ -691,13 +704,11 @@ export async function executeOnUpstream(
   return trackUpstreamCall(
     up,
     () =>
-      withClient(
-        up,
-        (client) =>
-          client.callTool({
-            name: "execute",
-            arguments: args,
-          }) as Promise<ToolResult>,
+      withClient(up, (client) =>
+        callToolResult(client, {
+          name: "execute",
+          arguments: args,
+        }),
       ),
     operationId,
   );

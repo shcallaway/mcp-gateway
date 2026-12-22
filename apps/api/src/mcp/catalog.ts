@@ -38,6 +38,10 @@ export interface ToolResult {
   content?: Array<{ type: string; text?: string }>;
 }
 
+export function isUpstreamTool(value: unknown): value is UpstreamTool {
+  return isObject(value) && typeof value.name === "string";
+}
+
 export interface UpstreamTool {
   name: string;
   description?: string;
