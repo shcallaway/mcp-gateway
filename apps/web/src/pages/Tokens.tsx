@@ -43,6 +43,32 @@ import type {
 
 import { api, API_URL } from "../lib/api";
 
+const connectCommand = (token: string) =>
+  `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ${token}"`;
+
+type TokenAccess = "execute" | "manage_gated" | "manage" | "agent";
+
+const ACCESS_HINT: Record<TokenAccess, string> = {
+  manage: "Can add, edit and remove servers over MCP. Expires after 7 days.",
+  manage_gated:
+    "Reads run directly; every change waits for your approval. Expires after 90 days.",
+  agent:
+    "Connect a local agent without access to hosted operations. Expires after 90 days.",
+  execute:
+    "Search and execute operations on your servers. Expires after 90 days.",
+};
+
+const isTokenAccess = (value: string): value is TokenAccess =>
+  value === "execute" ||
+  value === "manage_gated" ||
+  value === "manage" ||
+  value === "agent";
+
+function pageStatus(isLoading: boolean, isError: boolean) {
+  if (isLoading) return "loading";
+  return isError ? "error" : "ready";
+}
+
 export function Tokens() {
   const queryClient = useQueryClient();
   const {
@@ -60,82 +86,12 @@ export function Tokens() {
     queryFn: () => api<UpstreamView[]>("/api/upstreams"),
   });
 
-  const [name, setName] = useState("");
-  const [access, setAccess] = useState<
-    "execute" | "manage_gated" | "manage" | "agent"
-  >("execute");
-  const [agent, setAgent] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
-  const [ipLock, setIpLock] = useState("");
-  const [editingIps, setEditingIps] = useState<GatewayTokenView | null>(null);
-  const [editIps, setEditIps] = useState("");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [selectedSlugs, setSelectedSlugs] = useState<string[] | null>(null);
   const [created, setCreated] = useState<GatewayTokenCreated | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<GatewayTokenView | null>(null);
   const [creating, setCreating] = useState(false);
-  const [editGated, setEditGated] = useState(false);
+  const [editing, setEditing] = useState<GatewayTokenView | null>(null);
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["tokens"] });
-
-  const create = useMutation({
-    mutationFn: () =>
-      api<GatewayTokenCreated>("/api/tokens", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          // Management rides the /mcp connection, so it implies execute.
-          execute: access !== "agent",
-          manage: access === "manage",
-          manageGated: access === "manage_gated",
-          agent: access === "agent" || agent,
-          readOnly,
-          ...(selectedSlugs === null ? {} : { upstreamSlugs: selectedSlugs }),
-          ...(parseIpList(ipLock).length > 0
-            ? { allowedCidrs: parseIpList(ipLock) }
-            : {}),
-        }),
-      }),
-    onSuccess: (token) => {
-      setCreated(token);
-      setCreating(false);
-      setName("");
-      setAccess("execute");
-      setAgent(false);
-      setReadOnly(false);
-      setIpLock("");
-      setSelectedSlugs(null);
-      setError(null);
-      void invalidate();
-    },
-    onError: (err) => setError(err.message),
-  });
-
-  const updateIps = useMutation({
-    mutationFn: ({
-      id,
-      cidrs,
-      gated,
-    }: {
-      id: string;
-      cidrs: string[];
-      gated?: boolean;
-    }) =>
-      api<GatewayTokenView>(`/api/tokens/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          allowedCidrs: cidrs.length > 0 ? cidrs : null,
-          ...(gated === undefined ? {} : { manageGated: gated }),
-        }),
-      }),
-    onSuccess: () => {
-      setEditingIps(null);
-      setEditError(null);
-      void invalidate();
-    },
-    onError: (err) => setEditError(err.message),
-  });
 
   const revoke = useMutation({
     mutationFn: (id: string) => api(`/api/tokens/${id}`, { method: "DELETE" }),
@@ -145,15 +101,12 @@ export function Tokens() {
     },
   });
 
-  const connectCommand = (token: string) =>
-    `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ${token}"`;
-
   return (
     <Page
       title="Access tokens"
       description="A token is the single credential an MCP client needs to reach every connected server."
       actions={<Button onClick={() => setCreating(true)}>Create token</Button>}
-      status={isLoading ? "loading" : isError ? "error" : "ready"}
+      status={pageStatus(isLoading, isError)}
       error={
         loadError
           ? `Couldn't load your tokens (${loadError.message}).`
@@ -186,86 +139,7 @@ export function Tokens() {
             </EmptyStateActions>
           </EmptyState>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead className="hidden md:table-cell">Access</TableHead>
-                <TableHead className="hidden lg:table-cell">Created</TableHead>
-                <TableHead className="hidden sm:table-cell">
-                  Last used
-                </TableHead>
-                <TableHead className="hidden sm:table-cell">Expires</TableHead>
-                <TableHead>
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell className="max-w-0 min-w-40 whitespace-normal">
-                    <div className="flex flex-wrap items-center gap-x-2">
-                      <span className="font-medium">{t.name}</span>
-                      {t.scopes.includes("manage") && (
-                        <Badge tone="warning">full management</Badge>
-                      )}
-                    </div>
-                    <Code className="text-xs text-muted-foreground">
-                      {t.prefix}…
-                    </Code>
-                    <div className="text-xs text-muted-foreground md:hidden">
-                      {accessSummary(t)}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden whitespace-normal text-muted-foreground md:table-cell">
-                    {accessSummary(t)}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground lg:table-cell">
-                    {fmtDate(t.createdAt)}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {t.lastUsedAt ? fmtDate(t.lastUsedAt) : "Never"}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {t.expiresAt ? fmtDate(t.expiresAt) : "No expiry"}
-                  </TableCell>
-                  <TableCell className="w-px">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`Actions for ${t.name}`}
-                        >
-                          <MoreHorizontal />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            setEditingIps(t);
-                            setEditIps(t.allowedCidrs?.join(", ") ?? "");
-                            setEditGated(t.scopes.includes("manage_gated"));
-                            setEditError(null);
-                          }}
-                        >
-                          Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => setRevoking(t)}
-                        >
-                          Revoke
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <TokensTable rows={rows} onEdit={setEditing} onRevoke={setRevoking} />
         )}
       </PageSection>
 
@@ -283,176 +157,21 @@ export function Tokens() {
         />
       </PageSection>
 
-      <Dialog
+      <CreateTokenDialog
         open={creating}
         onOpenChange={setCreating}
-        title="Create token"
-        footer={
-          <Button
-            type="submit"
-            form="create-token"
-            loading={create.isPending}
-            disabled={name.length === 0}
-          >
-            {create.isPending ? "Creating…" : "Create token"}
-          </Button>
-        }
-      >
-        <form
-          id="create-token"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <Stack>
-            <Field label="Name">
-              <Input
-                required
-                placeholder="Claude Code on my laptop"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </Field>
-            <Field
-              label="Access"
-              hint={
-                access === "manage"
-                  ? "Can add, edit and remove servers over MCP. Expires after 7 days."
-                  : access === "manage_gated"
-                    ? "Reads run directly; every change waits for your approval. Expires after 90 days."
-                    : access === "agent"
-                      ? "Connect a local agent without access to hosted operations. Expires after 90 days."
-                      : "Search and execute operations on your servers. Expires after 90 days."
-              }
-            >
-              <Select
-                value={access}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (
-                    value === "execute" ||
-                    value === "manage_gated" ||
-                    value === "manage" ||
-                    value === "agent"
-                  )
-                    setAccess(value);
-                }}
-              >
-                <option value="execute">Search and execute</option>
-                <option value="manage_gated">
-                  Search, execute and manage with approval
-                </option>
-                <option value="agent">Local agent only</option>
-                <option value="manage">
-                  Search, execute and manage (no approval)
-                </option>
-              </Select>
-            </Field>
-            <Stack gap="sm">
-              <Label>Limits</Label>
-              <CheckRow
-                id="token-read-only"
-                checked={readOnly}
-                onChange={setReadOnly}
-                label="Read-only: only operations marked read-only"
-              />
-              <CheckRow
-                id="token-limit-servers"
-                checked={selectedSlugs !== null}
-                onChange={(v) =>
-                  setSelectedSlugs(v ? upstreams.map((up) => up.slug) : null)
-                }
-                label="Only selected servers"
-              />
-              {selectedSlugs !== null &&
-                upstreams.map((upstream) => (
-                  <div className="ml-6" key={upstream.id}>
-                    <CheckRow
-                      id={`token-server-${upstream.slug}`}
-                      checked={selectedSlugs.includes(upstream.slug)}
-                      onChange={(v) =>
-                        setSelectedSlugs((current) => {
-                          const list = current ?? [];
-                          return v
-                            ? [...new Set([...list, upstream.slug])]
-                            : list.filter((slug) => slug !== upstream.slug);
-                        })
-                      }
-                      label={`${upstream.name} (${upstream.slug})`}
-                    />
-                  </div>
-                ))}
-              <CheckRow
-                id="token-agent"
-                checked={access === "agent" || agent}
-                disabled={access === "agent"}
-                onChange={setAgent}
-                label="Allow a local agent to connect (e.g. 1Password)"
-              />
-            </Stack>
-            <Field
-              label="IP allowlist (optional)"
-              hint="The token only works from these IPs or CIDR ranges. Leave empty for clients without a fixed IP."
-            >
-              <Input
-                placeholder="203.0.113.7, 198.51.100.0/24"
-                value={ipLock}
-                onChange={(e) => setIpLock(e.target.value)}
-              />
-            </Field>
-            <ActionMessage tone="error">{error}</ActionMessage>
-          </Stack>
-        </form>
-      </Dialog>
-
-      <Dialog
-        open={editingIps !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingIps(null);
+        upstreams={upstreams}
+        onCreated={(token) => {
+          setCreated(token);
+          void invalidate();
         }}
-        title={`Edit "${editingIps?.name ?? ""}"`}
-        footer={
-          <Button type="submit" form="edit-token" loading={updateIps.isPending}>
-            Save
-          </Button>
-        }
-      >
-        <form
-          id="edit-token"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!editingIps) return;
-            updateIps.mutate({
-              id: editingIps.id,
-              cidrs: parseIpList(editIps),
-              ...(editingIps.scopes.includes("manage") ||
-              editGated === editingIps.scopes.includes("manage_gated")
-                ? {}
-                : { gated: editGated }),
-            });
-          }}
-        >
-          <Stack>
-            {editingIps && !editingIps.scopes.includes("manage") ? (
-              <CheckRow
-                id="edit-token-gated"
-                checked={editGated}
-                onChange={setEditGated}
-                label="Manage servers with approval"
-              />
-            ) : null}
-            <Field label="IP allowlist" hint="Empty means any IP.">
-              <Input
-                placeholder="203.0.113.7, 198.51.100.0/24"
-                value={editIps}
-                onChange={(e) => setEditIps(e.target.value)}
-              />
-            </Field>
-            <ActionMessage tone="error">{editError}</ActionMessage>
-          </Stack>
-        </form>
-      </Dialog>
+      />
+
+      <EditTokenDialog
+        token={editing}
+        onClose={() => setEditing(null)}
+        onSaved={() => void invalidate()}
+      />
 
       <ConfirmDialog
         open={revoking !== null}
@@ -469,6 +188,347 @@ export function Tokens() {
         }}
       />
     </Page>
+  );
+}
+
+function TokensTable({
+  rows,
+  onEdit,
+  onRevoke,
+}: {
+  rows: GatewayTokenView[];
+  onEdit: (token: GatewayTokenView) => void;
+  onRevoke: (token: GatewayTokenView) => void;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Name</TableHead>
+          <TableHead className="hidden md:table-cell">Access</TableHead>
+          <TableHead className="hidden lg:table-cell">Created</TableHead>
+          <TableHead className="hidden sm:table-cell">Last used</TableHead>
+          <TableHead className="hidden sm:table-cell">Expires</TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((t) => (
+          <TableRow key={t.id}>
+            <TableCell className="max-w-0 min-w-40 whitespace-normal">
+              <div className="flex flex-wrap items-center gap-x-2">
+                <span className="font-medium">{t.name}</span>
+                {t.scopes.includes("manage") && (
+                  <Badge tone="warning">full management</Badge>
+                )}
+              </div>
+              <Code className="text-xs text-muted-foreground">{t.prefix}…</Code>
+              <div className="text-xs text-muted-foreground md:hidden">
+                {accessSummary(t)}
+              </div>
+            </TableCell>
+            <TableCell className="hidden whitespace-normal text-muted-foreground md:table-cell">
+              {accessSummary(t)}
+            </TableCell>
+            <TableCell className="hidden text-muted-foreground lg:table-cell">
+              {fmtDate(t.createdAt)}
+            </TableCell>
+            <TableCell className="hidden text-muted-foreground sm:table-cell">
+              {t.lastUsedAt ? fmtDate(t.lastUsedAt) : "Never"}
+            </TableCell>
+            <TableCell className="hidden text-muted-foreground sm:table-cell">
+              {t.expiresAt ? fmtDate(t.expiresAt) : "No expiry"}
+            </TableCell>
+            <TableCell className="w-px">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Actions for ${t.name}`}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => onEdit(t)}>
+                    Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => onRevoke(t)}
+                  >
+                    Revoke
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function CreateTokenDialog({
+  open,
+  onOpenChange,
+  upstreams,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  upstreams: UpstreamView[];
+  onCreated: (token: GatewayTokenCreated) => void;
+}) {
+  const [name, setName] = useState("");
+  const [access, setAccess] = useState<TokenAccess>("execute");
+  const [agent, setAgent] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
+  const [ipLock, setIpLock] = useState("");
+  const [selectedSlugs, setSelectedSlugs] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const create = useMutation({
+    mutationFn: () =>
+      api<GatewayTokenCreated>("/api/tokens", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          // Management rides the /mcp connection, so it implies execute.
+          execute: access !== "agent",
+          manage: access === "manage",
+          manageGated: access === "manage_gated",
+          agent: access === "agent" || agent,
+          readOnly,
+          ...(selectedSlugs === null ? {} : { upstreamSlugs: selectedSlugs }),
+          ...(parseIpList(ipLock).length > 0
+            ? { allowedCidrs: parseIpList(ipLock) }
+            : {}),
+        }),
+      }),
+    onSuccess: (token) => {
+      onCreated(token);
+      onOpenChange(false);
+      setName("");
+      setAccess("execute");
+      setAgent(false);
+      setReadOnly(false);
+      setIpLock("");
+      setSelectedSlugs(null);
+      setError(null);
+    },
+    onError: (err) => setError(err.message),
+  });
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Create token"
+      footer={
+        <Button
+          type="submit"
+          form="create-token"
+          loading={create.isPending}
+          disabled={name.length === 0}
+        >
+          {create.isPending ? "Creating…" : "Create token"}
+        </Button>
+      }
+    >
+      <form
+        id="create-token"
+        onSubmit={(e) => {
+          e.preventDefault();
+          create.mutate();
+        }}
+      >
+        <Stack>
+          <Field label="Name">
+            <Input
+              required
+              placeholder="Claude Code on my laptop"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field label="Access" hint={ACCESS_HINT[access]}>
+            <Select
+              value={access}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (isTokenAccess(value)) setAccess(value);
+              }}
+            >
+              <option value="execute">Search and execute</option>
+              <option value="manage_gated">
+                Search, execute and manage with approval
+              </option>
+              <option value="agent">Local agent only</option>
+              <option value="manage">
+                Search, execute and manage (no approval)
+              </option>
+            </Select>
+          </Field>
+          <Stack gap="sm">
+            <Label>Limits</Label>
+            <CheckRow
+              id="token-read-only"
+              checked={readOnly}
+              onChange={setReadOnly}
+              label="Read-only: only operations marked read-only"
+            />
+            <CheckRow
+              id="token-limit-servers"
+              checked={selectedSlugs !== null}
+              onChange={(v) =>
+                setSelectedSlugs(v ? upstreams.map((up) => up.slug) : null)
+              }
+              label="Only selected servers"
+            />
+            {selectedSlugs !== null &&
+              upstreams.map((upstream) => (
+                <div className="ml-6" key={upstream.id}>
+                  <CheckRow
+                    id={`token-server-${upstream.slug}`}
+                    checked={selectedSlugs.includes(upstream.slug)}
+                    onChange={(v) =>
+                      setSelectedSlugs((current) => {
+                        const list = current ?? [];
+                        return v
+                          ? [...new Set([...list, upstream.slug])]
+                          : list.filter((slug) => slug !== upstream.slug);
+                      })
+                    }
+                    label={`${upstream.name} (${upstream.slug})`}
+                  />
+                </div>
+              ))}
+            <CheckRow
+              id="token-agent"
+              checked={access === "agent" || agent}
+              disabled={access === "agent"}
+              onChange={setAgent}
+              label="Allow a local agent to connect (e.g. 1Password)"
+            />
+          </Stack>
+          <Field
+            label="IP allowlist (optional)"
+            hint="The token only works from these IPs or CIDR ranges. Leave empty for clients without a fixed IP."
+          >
+            <Input
+              placeholder="203.0.113.7, 198.51.100.0/24"
+              value={ipLock}
+              onChange={(e) => setIpLock(e.target.value)}
+            />
+          </Field>
+          <ActionMessage tone="error">{error}</ActionMessage>
+        </Stack>
+      </form>
+    </Dialog>
+  );
+}
+
+function EditTokenDialog({
+  token,
+  onClose,
+  onSaved,
+}: {
+  token: GatewayTokenView | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [editIps, setEditIps] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editGated, setEditGated] = useState(false);
+  // Start from the token being edited each time a different one is opened.
+  const [seen, setSeen] = useState<GatewayTokenView | null>(null);
+  if (token !== seen) {
+    setSeen(token);
+    if (token) {
+      setEditIps(token.allowedCidrs?.join(", ") ?? "");
+      setEditGated(token.scopes.includes("manage_gated"));
+      setEditError(null);
+    }
+  }
+
+  const updateIps = useMutation({
+    mutationFn: ({
+      id,
+      cidrs,
+      gated,
+    }: {
+      id: string;
+      cidrs: string[];
+      gated?: boolean;
+    }) =>
+      api<GatewayTokenView>(`/api/tokens/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          allowedCidrs: cidrs.length > 0 ? cidrs : null,
+          ...(gated === undefined ? {} : { manageGated: gated }),
+        }),
+      }),
+    onSuccess: () => {
+      onClose();
+      setEditError(null);
+      onSaved();
+    },
+    onError: (err) => setEditError(err.message),
+  });
+
+  return (
+    <Dialog
+      open={token !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`Edit "${token?.name ?? ""}"`}
+      footer={
+        <Button type="submit" form="edit-token" loading={updateIps.isPending}>
+          Save
+        </Button>
+      }
+    >
+      <form
+        id="edit-token"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!token) return;
+          updateIps.mutate({
+            id: token.id,
+            cidrs: parseIpList(editIps),
+            ...(token.scopes.includes("manage") ||
+            editGated === token.scopes.includes("manage_gated")
+              ? {}
+              : { gated: editGated }),
+          });
+        }}
+      >
+        <Stack>
+          {token && !token.scopes.includes("manage") ? (
+            <CheckRow
+              id="edit-token-gated"
+              checked={editGated}
+              onChange={setEditGated}
+              label="Manage servers with approval"
+            />
+          ) : null}
+          <Field label="IP allowlist" hint="Empty means any IP.">
+            <Input
+              placeholder="203.0.113.7, 198.51.100.0/24"
+              value={editIps}
+              onChange={(e) => setEditIps(e.target.value)}
+            />
+          </Field>
+          <ActionMessage tone="error">{editError}</ActionMessage>
+        </Stack>
+      </form>
+    </Dialog>
   );
 }
 
@@ -501,25 +561,24 @@ function CheckRow({
   );
 }
 
+function accessLevel(t: GatewayTokenView): string {
+  if (t.scopes.includes("manage")) return "Search, execute and manage";
+  if (t.scopes.includes("manage_gated"))
+    return "Search, execute, manage with approval";
+  if (t.scopes.includes("execute")) return "Search and execute";
+  return t.scopes.includes("agent") ? "Local agent only" : "No access";
+}
+
 /** One plain sentence of what the token may do, instead of a badge per scope. */
 function accessSummary(t: GatewayTokenView): string {
-  const parts = [
-    t.scopes.includes("manage")
-      ? "Search, execute and manage"
-      : t.scopes.includes("manage_gated")
-        ? "Search, execute, manage with approval"
-        : t.scopes.includes("execute")
-          ? "Search and execute"
-          : t.scopes.includes("agent")
-            ? "Local agent only"
-            : "No access",
-  ];
+  const level = accessLevel(t);
+  const parts = [level];
   if (t.readOnly) parts.push("read-only");
   if (t.allowedUpstreamSlugs !== null)
     parts.push(
       `${t.allowedUpstreamSlugs.length} server${t.allowedUpstreamSlugs.length === 1 ? "" : "s"}`,
     );
-  if (t.scopes.includes("agent") && parts[0] !== "Local agent only")
+  if (t.scopes.includes("agent") && level !== "Local agent only")
     parts.push("local agent");
   if (t.allowedCidrs !== null)
     parts.push(`only from ${t.allowedCidrs.join(", ")}`);
