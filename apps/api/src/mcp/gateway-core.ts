@@ -1,11 +1,17 @@
 /** Types and helpers shared by the gateway's tools (split from gateway.ts). */
 import { type CatalogOperation } from "shared";
 import { z } from "zod";
+
 import { type GateInput, type GateOutcome } from "../approvals/policy-store.js";
 import { truncate } from "../json-safe.js";
 import type { Credential } from "../security.js";
 import { gatewayOpsCatalog } from "./gateway-ops.js";
-import { type UpstreamConn } from "./upstream.js";
+import {
+  type executeOnUpstream,
+  type getCatalog,
+  type searchUpstream,
+  type UpstreamConn,
+} from "./upstream.js";
 
 export interface GatewayContext {
   userId: string;
@@ -59,27 +65,28 @@ export interface PreparedCall {
  * gateway:* catalog as a manage_gated token sees it: every change says up
  * front that it waits for the operator’s approval.
  */
-export const gatedGatewayOpsCatalog: CatalogOperation[] = gatewayOpsCatalog.map((op) =>
-  op.read_only === true
-    ? op
-    : op.operation_id === "add_server" || op.operation_id === "connect_oauth"
-      ? {
-          ...op,
-          description:
-            "RUNS WITHOUT APPROVAL for a new public server (network public, the default) and for connect_oauth; a " +
-            "tailnet add (network org or personal) is held for the operator’s approval. Later changes to the server (update/remove/notes/" +
-            "policy) are held. " +
-            op.description,
-        }
-      : {
-          ...op,
-          description:
-            "APPROVAL REQUIRED: this token's gateway changes are always held for the operator’s approval (passkey for " +
-            "removals and URL/credential/tailnet changes). The call returns {status:'pending_approval', id, " +
-            "approval_url}: send the operator the link, then poll gateway:approval_result. Several changes for one task " +
-            "go in ONE gateway:execute_batch (one link). " +
-            op.description,
-        },
+export const gatedGatewayOpsCatalog: CatalogOperation[] = gatewayOpsCatalog.map(
+  (op) =>
+    op.read_only === true
+      ? op
+      : op.operation_id === "add_server" || op.operation_id === "connect_oauth"
+        ? {
+            ...op,
+            description:
+              "RUNS WITHOUT APPROVAL for a new public server (network public, the default) and for connect_oauth; a " +
+              "tailnet add (network org or personal) is held for the operator’s approval. Later changes to the server (update/remove/notes/" +
+              "policy) are held. " +
+              op.description,
+          }
+        : {
+            ...op,
+            description:
+              "APPROVAL REQUIRED: this token's gateway changes are always held for the operator’s approval (passkey for " +
+              "removals and URL/credential/tailnet changes). The call returns {status:'pending_approval', id, " +
+              "approval_url}: send the operator the link, then poll gateway:approval_result. Several changes for one task " +
+              "go in ONE gateway:execute_batch (one link). " +
+              op.description,
+          },
 );
 
 /** Built-in ops that make no sense inside a batch. */
@@ -275,3 +282,20 @@ export function unknownOperationText(
       : ` Use \`search\` with server "${slug}" to list its operations.`;
   return `Unknown operation "${slug}:${operationId}": "${slug}" has no such operation.${hint}`;
 }
+
+/** What every gateway tool handler needs: the caller, its upstreams and the upstream calls. */
+export interface GatewayState {
+  ctx: GatewayContext;
+  allUpstreams: UpstreamConn[];
+  upstreams: UpstreamConn[];
+  catalogFor: typeof getCatalog;
+  searchFor: typeof searchUpstream;
+  executeFor: typeof executeOnUpstream;
+  slugs: string;
+  describedServers: string;
+  gatewayOps: CatalogOperation[];
+  manageGated: boolean;
+}
+
+export const wrapUntrusted = (source: string, value: string) =>
+  untrustedText(source, value, 1_000_000);
