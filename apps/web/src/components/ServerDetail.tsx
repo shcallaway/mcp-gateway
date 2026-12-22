@@ -22,6 +22,7 @@ import type {
 } from "shared";
 
 import { api } from "../lib/api";
+import { isNonEmpty } from "../lib/strings";
 import { HEALTH_TONE } from "../lib/upstreams";
 import { NETWORK_LABEL, AUTH_LABEL } from "./ServerForm";
 
@@ -37,8 +38,7 @@ function problemOf(u: UpstreamView): string | null {
   return u.enabled &&
     h.status !== "ok" &&
     h.status !== "unknown" &&
-    typeof h.reason === "string" &&
-    h.reason !== ""
+    isNonEmpty(h.reason)
     ? `${h.reason}${
         h.status === "offline"
           ? " Start the local agent on the machine that hosts it."
@@ -63,7 +63,7 @@ export function ServerDetail({
       <Stack>
         <div className="pr-8">
           <h2 className="text-lg font-semibold">{u.name}</h2>
-          {typeof u.description === "string" && u.description !== "" && (
+          {isNonEmpty(u.description) && (
             <p className="text-muted-foreground">{u.description}</p>
           )}
         </div>
@@ -86,7 +86,7 @@ export function ServerDetail({
             { label: "Network", value: NETWORK_LABEL[u.network] },
           ]}
         />
-        {typeof problemOf(u) === "string" && problemOf(u) !== "" && (
+        {isNonEmpty(problemOf(u)) && (
           <Alert
             tone={HEALTH_TONE[u.health.status] === "danger" ? "danger" : "info"}
           >
@@ -179,7 +179,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
 
   return (
     <Stack gap="sm">
-      {typeof data.instructions === "string" && data.instructions !== "" && (
+      {isNonEmpty(data.instructions) && (
         <CodeBlock
           label="Server instructions (published by the server itself)"
           value={data.instructions}

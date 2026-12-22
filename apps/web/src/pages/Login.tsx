@@ -8,6 +8,7 @@ import {
   signInWithOIDC,
   useSession,
 } from "../lib/auth";
+import { isNonEmpty } from "../lib/strings";
 
 export function Login() {
   const { data: session, isPending } = useSession();
@@ -18,9 +19,7 @@ export function Login() {
       ? `${window.location.origin}/approver-clients`
       : null);
   const [error, setError] = useState<string | null>(
-    typeof params.get("error") === "string" && params.get("error") !== ""
-      ? "Sign-in failed. Try again."
-      : null,
+    isNonEmpty(params.get("error")) ? "Sign-in failed. Try again." : null,
   );
   const [redirecting, setRedirecting] = useState(false);
 
@@ -46,24 +45,15 @@ export function Login() {
   }, []);
 
   useEffect(() => {
-    if (
-      !isPending &&
-      session &&
-      typeof resumeURL === "string" &&
-      resumeURL !== ""
-    )
+    if (!isPending && session && isNonEmpty(resumeURL))
       window.location.assign(resumeURL);
   }, [isPending, session, resumeURL]);
 
-  if (
-    !isPending &&
-    session &&
-    (typeof resumeURL !== "string" || resumeURL === "")
-  )
+  if (!isPending && session && !isNonEmpty(resumeURL))
     return <Navigate to="/" replace />;
 
   async function oidcSignIn() {
-    if (typeof providerId !== "string" || providerId === "") return;
+    if (!isNonEmpty(providerId)) return;
     setError(null);
     setRedirecting(true);
     const result = await signInWithOIDC(providerId, resumeURL ?? undefined);
@@ -78,7 +68,7 @@ export function Login() {
       title="MCP Gateway"
       description="One connection to all your MCP servers."
     >
-      {typeof oidcLabel === "string" && oidcLabel !== "" && (
+      {isNonEmpty(oidcLabel) && (
         <Button
           loading={redirecting}
           disabled={redirecting}

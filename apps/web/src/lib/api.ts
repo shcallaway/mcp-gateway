@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./strings";
 /** Browser-visible settings served by the dashboard host, not the build. */
 declare global {
   interface Window {
@@ -35,8 +36,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     let message = res.statusText;
     try {
       const body = (await res.json()) as { error?: string };
-      if (typeof body.error === "string" && body.error !== "")
-        message = body.error;
+      if (isNonEmpty(body.error)) message = body.error;
     } catch {
       // non-json error body
     }

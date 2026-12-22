@@ -17,6 +17,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import { api } from "../lib/api";
 import { useSession } from "../lib/auth";
+import { isNonEmpty } from "../lib/strings";
 
 /**
  * OAuth consent for inbound MCP clients (e.g. a claude.ai custom connector).
@@ -68,9 +69,7 @@ export function OAuthConsent() {
           <>
             You need to{" "}
             <TextLink asChild>
-              <Link
-                to={`/login${typeof oauthQuery === "string" && oauthQuery !== "" ? search : ""}`}
-              >
+              <Link to={`/login${isNonEmpty(oauthQuery) ? search : ""}`}>
                 sign in
               </Link>
             </TextLink>{" "}
@@ -81,7 +80,7 @@ export function OAuthConsent() {
     );
   }
 
-  if (typeof oauthQuery !== "string" || oauthQuery === "") {
+  if (!isNonEmpty(oauthQuery)) {
     return (
       <AuthScreen
         title="MCP Gateway"

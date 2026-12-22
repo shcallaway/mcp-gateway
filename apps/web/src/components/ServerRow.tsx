@@ -18,6 +18,7 @@ import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { Fragment, useState } from "react";
 import type { UpstreamTestResult, UpstreamView } from "shared";
 
+import { isNonEmpty } from "../lib/strings";
 import { HEALTH_LABEL, HEALTH_TONE, timeAgo } from "../lib/upstreams";
 import { TestOutcome } from "./ServerDetail";
 
@@ -149,8 +150,7 @@ export function ServerRow({
   const showSignIn =
     u.authType === "oauth" &&
     u.oauthRedirectMode === "loopback" &&
-    (u.oauthAwaitingPaste ||
-      (typeof signInLink === "string" && signInLink !== ""));
+    (u.oauthAwaitingPaste || isNonEmpty(signInLink));
   return (
     <Fragment>
       <TableRow>
@@ -179,7 +179,7 @@ export function ServerRow({
           <Badge
             tone={statusTone}
             title={
-              typeof checked === "string" && checked !== ""
+              isNonEmpty(checked)
                 ? `Last checked ${checked}`
                 : "Not checked yet"
             }
@@ -296,7 +296,7 @@ function FinishSignIn({
         <Button type="submit" size="sm" loading={busy} disabled={!value.trim()}>
           Finish sign-in
         </Button>
-        {typeof signInLink === "string" && signInLink !== "" && (
+        {isNonEmpty(signInLink) && (
           <Button size="sm" variant="outline" asChild>
             <a href={signInLink} target="_blank" rel="noopener noreferrer">
               Open sign-in page

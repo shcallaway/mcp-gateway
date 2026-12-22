@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
 
 import { api } from "./api";
+import { isNonEmpty } from "./strings";
 
 /**
  * The signed-in user's servers. Shared by the Servers page, the nav's
@@ -59,7 +60,7 @@ export const HEALTH_TONE = {
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(iso: string | null, now = Date.now()): string | null {
-  if (typeof iso !== "string" || iso === "") return null;
+  if (!isNonEmpty(iso)) return null;
   const seconds = Math.max(
     0,
     Math.round((now - new Date(iso).getTime()) / 1000),

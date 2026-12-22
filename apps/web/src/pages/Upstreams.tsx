@@ -33,6 +33,7 @@ import { ServerDetail } from "../components/ServerDetail";
 import { ServerForm } from "../components/ServerForm";
 import { ServerRow } from "../components/ServerRow";
 import { api } from "../lib/api";
+import { isNonEmpty } from "../lib/strings";
 import { HEALTH_LABEL, useUpstreams } from "../lib/upstreams";
 
 function useOauthRedirectBanner(
@@ -43,12 +44,12 @@ function useOauthRedirectBanner(
   // Surface the result of an OAuth redirect (?oauth=connected|error).
   useEffect(() => {
     const oauth = searchParams.get("oauth");
-    if (typeof oauth !== "string" || oauth === "") return;
+    if (!isNonEmpty(oauth)) return;
     const slug = searchParams.get("upstream");
     if (oauth === "connected") {
       setBanner({
         kind: "ok",
-        text: `OAuth connection${typeof slug === "string" && slug !== "" ? ` to ${slug}` : ""} completed. Checking it now…`,
+        text: `OAuth connection${isNonEmpty(slug) ? ` to ${slug}` : ""} completed. Checking it now…`,
       });
       // The API re-checks the server right after connecting; pick that up.
       setTimeout(
@@ -59,7 +60,7 @@ function useOauthRedirectBanner(
       const reason = searchParams.get("reason") ?? "";
       setBanner({
         kind: "error",
-        text: `OAuth connection${typeof slug === "string" && slug !== "" ? ` to ${slug}` : ""} failed: ${
+        text: `OAuth connection${isNonEmpty(slug) ? ` to ${slug}` : ""} failed: ${
           OAUTH_FAILURE[reason] ?? "unexpected error"
         }. Click Connect to try again.`,
       });
@@ -303,17 +304,13 @@ function useOauthSignIn(
         `/api/upstreams/${u.id}/oauth/start`,
         { method: "POST" },
       );
-      if (
-        typeof result.url === "string" &&
-        result.url !== "" &&
-        result.redirectMode === "loopback"
-      ) {
+      if (isNonEmpty(result.url) && result.redirectMode === "loopback") {
         const url = result.url;
         setSignInLinks((links) => ({ ...links, [u.id]: url }));
         if (tab) tab.location.href = url;
         else window.open(url, "_blank", "noopener");
         void invalidate();
-      } else if (typeof result.url === "string" && result.url !== "") {
+      } else if (isNonEmpty(result.url)) {
         tab?.close();
         window.location.href = result.url;
       } else if (result.connected === true) {
@@ -347,6 +344,25 @@ function useOauthSignIn(
   return { signInLinks, connect, finishSignIn };
 }
 
+function useServerTest(invalidate: () => Promise<unknown>) {
+  const [testResults, setTestResults] = useState<
+    Record<string, UpstreamTestResult | "testing">
+  >({});
+  async function test(id: string) {
+    setTestResults((r) => ({ ...r, [id]: "testing" }));
+    const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
+      method: "POST",
+    }).catch((err: unknown): UpstreamTestResult => ({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }));
+    setTestResults((r) => ({ ...r, [id]: result }));
+    // The test recorded fresh health; refresh badges and the nav count.
+    void invalidate();
+  }
+  return { testResults, test };
+}
+
 export function Upstreams() {
   const queryClient = useQueryClient();
   const {
@@ -358,9 +374,6 @@ export function Upstreams() {
 
   const [editing, setEditing] = useState<UpstreamView | "new" | null>(null);
   const [removing, setRemoving] = useState<UpstreamView | null>(null);
-  const [testResults, setTestResults] = useState<
-    Record<string, UpstreamTestResult | "testing">
-  >({});
   const [banner, setBanner] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -390,6 +403,8 @@ export function Upstreams() {
     invalidate,
   );
 
+  const { testResults, test } = useServerTest(invalidate);
+
   const toggle = useMutation({
     mutationFn: (u: UpstreamView) =>
       api(`/api/upstreams/${u.id}`, {
@@ -407,19 +422,6 @@ export function Upstreams() {
       void invalidate();
     },
   });
-
-  async function test(id: string) {
-    setTestResults((r) => ({ ...r, [id]: "testing" }));
-    const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
-      method: "POST",
-    }).catch((err: unknown): UpstreamTestResult => ({
-      ok: false,
-      error: err instanceof Error ? err.message : String(err),
-    }));
-    setTestResults((r) => ({ ...r, [id]: result }));
-    // The test recorded fresh health; refresh badges and the nav count.
-    void invalidate();
-  }
 
   return (
     <ListPage

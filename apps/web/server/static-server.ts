@@ -9,6 +9,7 @@
  */
 import { join, normalize, resolve, sep } from "node:path";
 
+import { isNonEmpty } from "../src/lib/strings";
 import { dashboardConfig } from "./runtime-config";
 
 const root = resolve(process.env.DIST_DIR ?? join(import.meta.dir, "dist"));
@@ -26,9 +27,7 @@ function respond(
     status: init.status ?? 200,
     headers: {
       ...security,
-      ...(typeof init.type === "string" && init.type !== ""
-        ? { "content-type": init.type }
-        : {}),
+      ...(isNonEmpty(init.type) ? { "content-type": init.type } : {}),
       "cache-control": init.cache,
     },
   });
@@ -54,9 +53,7 @@ async function fileFor(pathname: string): Promise<Bun.BunFile | null> {
 
 Bun.serve({
   port,
-  ...(typeof listenHost === "string" && listenHost !== ""
-    ? { hostname: listenHost }
-    : {}),
+  ...(isNonEmpty(listenHost) ? { hostname: listenHost } : {}),
   async fetch(req) {
     if (req.method !== "GET" && req.method !== "HEAD")
       return respond("method not allowed", {

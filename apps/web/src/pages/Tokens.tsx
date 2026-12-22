@@ -43,6 +43,8 @@ import type {
 
 import { api, API_URL } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
+import { isNonEmpty } from "../lib/strings";
+import { fmtDate, parseIpList } from "../lib/token-format";
 
 const connectCommand = (token: string) =>
   `claude mcp add --transport http mcp-gateway ${API_URL}/mcp --header "Authorization: Bearer ${token}"`;
@@ -248,14 +250,10 @@ function TokenRows({
               {fmtDate(t.createdAt)}
             </TableCell>
             <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {typeof t.lastUsedAt === "string" && t.lastUsedAt !== ""
-                ? fmtDate(t.lastUsedAt)
-                : "Never"}
+              {isNonEmpty(t.lastUsedAt) ? fmtDate(t.lastUsedAt) : "Never"}
             </TableCell>
             <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {typeof t.expiresAt === "string" && t.expiresAt !== ""
-                ? fmtDate(t.expiresAt)
-                : "No expiry"}
+              {isNonEmpty(t.expiresAt) ? fmtDate(t.expiresAt) : "No expiry"}
             </TableCell>
             <TableCell className="w-px">
               <DropdownMenu>
@@ -617,21 +615,4 @@ function accessSummary(t: GatewayTokenView): string {
   if (t.allowedCidrs !== null)
     parts.push(`only from ${t.allowedCidrs.join(", ")}`);
   return parts.join(" · ");
-}
-
-/** One date format for every credential date: "Dec 15, 2026". */
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-/** Split a comma/space/newline separated IP list. */
-function parseIpList(value: string): string[] {
-  return value
-    .split(/[\s,]+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
 }

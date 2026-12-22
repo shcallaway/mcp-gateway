@@ -19,6 +19,7 @@ import type { TailnetView } from "shared";
 
 import { APPROVALS_URL, api } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
+import { isNonEmpty } from "../lib/strings";
 
 const STATUS_LABEL: Record<TailnetView["status"], string> = {
   disabled: "Disabled",
@@ -33,6 +34,10 @@ const STATUS_TONE = {
   connected: "success",
   error: "danger",
 } as const satisfies Record<TailnetView["status"], string>;
+
+function ipsSuffix(ips: readonly string[] | undefined): string {
+  return ips !== undefined && ips.length > 0 ? ` (${ips.join(", ")})` : "";
+}
 
 export function Settings() {
   const queryClient = useQueryClient();
@@ -105,18 +110,14 @@ export function Settings() {
                   ),
                 },
                 ...(tailnet.status === "connected" &&
-                typeof tailnet.dnsName === "string" &&
-                tailnet.dnsName !== ""
+                isNonEmpty(tailnet.dnsName)
                   ? [
                       {
                         label: "Device",
                         value: (
                           <span className="break-all">
                             <Code>{tailnet.dnsName}</Code>
-                            {typeof tailnet.ips?.length === "number" &&
-                            tailnet.ips.length !== 0
-                              ? ` (${tailnet.ips.join(", ")})`
-                              : ""}
+                            {ipsSuffix(tailnet.ips)}
                           </span>
                         ),
                       },
@@ -134,16 +135,13 @@ export function Settings() {
                 },
               ]}
             />
-            {tailnet.status === "error" &&
-              typeof tailnet.error === "string" &&
-              tailnet.error !== "" && (
-                <Alert tone="danger">
-                  <AlertDescription>{tailnet.error}</AlertDescription>
-                </Alert>
-              )}
+            {tailnet.status === "error" && isNonEmpty(tailnet.error) && (
+              <Alert tone="danger">
+                <AlertDescription>{tailnet.error}</AlertDescription>
+              </Alert>
+            )}
             {tailnet.networks.personal.status === "error" &&
-              typeof tailnet.networks.personal.error === "string" &&
-              tailnet.networks.personal.error !== "" && (
+              isNonEmpty(tailnet.networks.personal.error) && (
                 <Alert tone="danger">
                   <AlertDescription>
                     {tailnet.networks.personal.error}
@@ -228,7 +226,7 @@ export function Settings() {
         description="Manage server policies, gated calls and passkeys."
       >
         <div className="flex flex-wrap gap-2">
-          {typeof APPROVALS_URL === "string" && APPROVALS_URL !== "" ? (
+          {isNonEmpty(APPROVALS_URL) ? (
             <Button asChild variant="outline">
               <a href={APPROVALS_URL}>Open approvals</a>
             </Button>

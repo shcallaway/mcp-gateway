@@ -39,6 +39,7 @@ import { useEffect, useState } from "react";
 
 import { api, APPROVALS_URL, runtime } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
+import { isNonEmpty } from "../lib/strings";
 
 interface Credential {
   id: string;
@@ -80,15 +81,11 @@ const INVENTORY = ["approver-clients"] as const;
 const discordReceiver = runtime.discordReceiver;
 const setupUrl = runtime.discordSetupUrl;
 const railwayVariables =
-  typeof discordReceiver === "string" &&
-  discordReceiver !== "" &&
-  setupUrl?.startsWith("https://") === true
+  isNonEmpty(discordReceiver) && setupUrl?.startsWith("https://") === true
     ? setupUrl
     : undefined;
 const approvalsApp =
-  typeof APPROVALS_URL === "string" &&
-  APPROVALS_URL !== "" &&
-  URL.canParse(APPROVALS_URL)
+  isNonEmpty(APPROVALS_URL) && URL.canParse(APPROVALS_URL)
     ? new URL(APPROVALS_URL)
     : undefined;
 
@@ -117,7 +114,7 @@ async function change(operation: Operation): Promise<Credentials> {
 }
 
 function displayDate(value: string | null, missing: string) {
-  return typeof value === "string" && value !== ""
+  return isNonEmpty(value)
     ? new Date(value).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
@@ -363,14 +360,10 @@ export function ApproverClients() {
     try {
       const result = await change(operation);
       const lines = [
-        typeof result.key === "string" &&
-          result.key !== "" &&
-          `APPROVALS_APPROVER_KEY=${result.key}`,
-        typeof result.subscription_id === "string" &&
-          result.subscription_id !== "" &&
+        isNonEmpty(result.key) && `APPROVALS_APPROVER_KEY=${result.key}`,
+        isNonEmpty(result.subscription_id) &&
           `APPROVALS_SUBSCRIPTION_ID=${result.subscription_id}`,
-        typeof result.signing_secret === "string" &&
-          result.signing_secret !== "" &&
+        isNonEmpty(result.signing_secret) &&
           `APPROVALS_WEBHOOK_SECRET=${result.signing_secret}`,
       ].filter(Boolean);
       if (lines.length) setReveal({ block: lines.join("\n"), railway });
