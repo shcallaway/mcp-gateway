@@ -1,4 +1,5 @@
 import { isNonEmpty } from "./strings.js";
+import { parseTailnetStatus } from "./tailnet-status.js";
 import { nonEmpty } from "./text.js";
 
 /**
@@ -139,7 +140,7 @@ export function serveStatusArgs(cfg: TailnetServeConfig): string[] {
 /** Origin the API is reachable on through serve, from `tailscale status --json`. */
 export function servedOriginFromStatus(stdout: string): string | null {
   try {
-    const parsed = JSON.parse(stdout) as { Self?: { DNSName?: string } };
+    const parsed = parseTailnetStatus(stdout);
     const name = parsed.Self?.DNSName?.replace(/\.$/, "");
     return isNonEmpty(name) ? `https://${name}` : null;
   } catch {

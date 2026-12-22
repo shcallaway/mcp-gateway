@@ -1,6 +1,6 @@
 import type { ToolHealth, UpstreamHealthStatus } from "shared";
 
-import { prop } from "../guards.js";
+import { parseJson, prop } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 
 /**
@@ -32,14 +32,12 @@ export function envelopeFault(result: unknown): boolean {
   const text = firstText.trimStart();
   if (!text.startsWith("{") || text.length > MAX_ENVELOPE_BYTES) return false;
   try {
-    const parsed = JSON.parse(text) as {
-      ok?: unknown;
-      error?: { code?: unknown };
-    } | null;
+    const parsed = parseJson(text);
+    const code = prop(prop(parsed, "error"), "code");
     return (
-      parsed?.ok === false &&
-      typeof parsed.error?.code === "string" &&
-      SERVER_FAULT_CODES.has(parsed.error.code)
+      prop(parsed, "ok") === false &&
+      typeof code === "string" &&
+      SERVER_FAULT_CODES.has(code)
     );
   } catch {
     return false;

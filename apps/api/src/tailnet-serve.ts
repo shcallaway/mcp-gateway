@@ -36,6 +36,7 @@ import {
   type TailnetServeConfig,
 } from "./tailnet-serve-config.js";
 import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
+import { parseTailnetStatus } from "./tailnet-status.js";
 import {
   describeExit,
   RESTART_STABLE_MS,
@@ -155,9 +156,7 @@ async function peerAddress(host: string): Promise<string | null> {
     const byName = new Map<string, string>();
     if (status.ok) {
       try {
-        const parsed = JSON.parse(status.stdout) as {
-          Peer?: Record<string, { DNSName?: string; TailscaleIPs?: string[] }>;
-        };
+        const parsed = parseTailnetStatus(status.stdout);
         for (const peer of Object.values(parsed.Peer ?? {})) {
           const name = peer.DNSName?.replace(/\.$/, "").toLowerCase();
           const ip = peer.TailscaleIPs?.find(isTailscaleIPv4);
@@ -236,8 +235,7 @@ async function refreshSelf(cfg: TailnetServeConfig): Promise<void> {
   const status = await run(serveStatusArgs(cfg));
   if (!status.ok) return;
   try {
-    const self = (JSON.parse(status.stdout) as { Self?: { DNSName?: string } })
-      .Self;
+    const self = parseTailnetStatus(status.stdout).Self;
     const name = self?.DNSName?.replace(/\.$/, "");
     if (isNonEmpty(name) && name !== selfDnsName) {
       log(`node name is now ${name}`);
@@ -272,11 +270,7 @@ async function runOnce(cfg: TailnetServeConfig, port: number): Promise<string> {
     servedOrigin = status.ok ? servedOriginFromStatus(status.stdout) : null;
     if (status.ok) {
       try {
-        const self = (
-          JSON.parse(status.stdout) as {
-            Self?: { DNSName?: string; TailscaleIPs?: string[] };
-          }
-        ).Self;
+        const self = parseTailnetStatus(status.stdout).Self;
         selfDnsName = self?.DNSName?.replace(/\.$/, "") ?? null;
         selfIps = self?.TailscaleIPs ?? [];
       } catch {

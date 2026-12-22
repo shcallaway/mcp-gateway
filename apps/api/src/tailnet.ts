@@ -44,6 +44,7 @@ import {
   personalTailnetState,
 } from "./tailnet-serve.js";
 import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
+import { parseTailnetStatus } from "./tailnet-status.js";
 import {
   describeExit,
   OutputRing,
@@ -412,9 +413,7 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
     ]);
     if (status.ok) {
       try {
-        const parsed = JSON.parse(status.stdout) as {
-          Self?: { DNSName?: string; TailscaleIPs?: string[] };
-        };
+        const parsed = parseTailnetStatus(status.stdout);
         if (
           typeof parsed.Self?.DNSName === "string" &&
           parsed.Self.DNSName !== ""
