@@ -7,7 +7,6 @@ import {
   Field,
   ActionMessage,
   Input,
-  Label,
   Stack,
   Textarea,
   ToggleGroup,
@@ -161,32 +160,21 @@ function AuthFields({
             />
           </Field>
         )}
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="up-loopback"
-              checked={form.oauthRedirectMode === "loopback"}
-              onCheckedChange={(v) => {
-                setForm((f) => ({
-                  ...f,
-                  oauthRedirectMode: v === true ? "loopback" : "gateway",
-                }));
-              }}
-            />
-            <Label htmlFor="up-loopback" className="font-normal">
-              Finish sign-in by pasting the address (loopback)
-            </Label>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            For providers that refuse the gateway's own sign-in callback.
-            Connect switches to this automatically when the provider rejects the
-            callback during registration.
-          </p>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          After saving, click <strong>Connect</strong> on the server card to
-          authorize.
-        </p>
+        <Field
+          label="Loopback"
+          hint="Finish sign-in by pasting the address. For providers that refuse the gateway's own sign-in callback. Connect switches to this automatically when the provider rejects the callback during registration."
+        >
+          <Checkbox
+            checked={form.oauthRedirectMode === "loopback"}
+            onCheckedChange={(v) => {
+              setForm((f) => ({
+                ...f,
+                oauthRedirectMode: v === true ? "loopback" : "gateway",
+              }));
+            }}
+          />
+        </Field>
+        <p>After saving, click Connect on the server to authorize.</p>
       </>
     );
   }
@@ -257,7 +245,7 @@ export function ServerForm({
       title={upstream ? `Edit ${upstream.name}` : "Add server"}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" form="upstream-form" loading={busy}>
@@ -337,11 +325,13 @@ export function ServerForm({
               onChange={set("url")}
             />
           </Field>
-          <div className="grid gap-1.5">
-            <Label id="up-network-label">Network</Label>
+          <Field
+            label="Network"
+            hint="How the gateway dials this server. A tailnet server errors when its tailnet is down — it never falls back to the public internet. Personal accepts only hosts matching the configured MagicDNS suffixes."
+          >
             <ToggleGroup
               type="single"
-              aria-labelledby="up-network-label"
+              aria-label="Network"
               value={form.network}
               onValueChange={(v) => {
                 const network = upstreamNetworkSchema.safeParse(v);
@@ -357,18 +347,16 @@ export function ServerForm({
                 Personal tailnet
               </ToggleGroupItem>
             </ToggleGroup>
-            <p className="text-xs text-muted-foreground">
-              How the gateway dials this server. A tailnet server errors when
-              its tailnet is down — it never falls back to the public internet.
-              Personal accepts only hosts matching the configured MagicDNS
-              suffixes.
-            </p>
-          </div>
-          <div className="grid gap-1.5">
-            <Label id="up-auth-label">Authentication</Label>
+          </Field>
+          <Field
+            label="Authentication"
+            {...(upstream
+              ? { hint: "Auth type can't change after creation." }
+              : {})}
+          >
             <ToggleGroup
               type="single"
-              aria-labelledby="up-auth-label"
+              aria-label="Authentication"
               value={form.authType}
               disabled={Boolean(upstream)}
               onValueChange={(v) => {
@@ -376,7 +364,6 @@ export function ServerForm({
                 if (authType.success)
                   setForm((f) => ({ ...f, authType: authType.data }));
               }}
-              className="w-full"
             >
               {(["bearer", "oauth", "none"] as const).map((t) => (
                 <ToggleGroupItem key={t} value={t}>
@@ -384,12 +371,7 @@ export function ServerForm({
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            {upstream && (
-              <p className="text-xs text-muted-foreground">
-                Auth type can't change after creation.
-              </p>
-            )}
-          </div>
+          </Field>
           <AuthFields
             form={form}
             upstream={upstream}

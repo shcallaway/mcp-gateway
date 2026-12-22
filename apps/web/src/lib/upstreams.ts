@@ -1,3 +1,4 @@
+import type { Status } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
 import { upstreamViewSchema } from "shared";
@@ -43,22 +44,19 @@ export const HEALTH_LABEL = {
   unknown: "not checked",
 } as const satisfies Record<UpstreamHealthStatus, string>;
 
-/**
- * Status tone per health (gui's shared Badge/StatusDot tone): auth and
- * outages are danger, routine gaps are warning.
- */
-export const HEALTH_TONE = {
-  ok: "success",
-  healthy: "success",
-  degraded: "warning",
-  disabled: "neutral",
-  unknown: "neutral",
-  needs_auth: "danger",
-  unreachable: "danger",
-  error: "danger",
-  offline: "warning",
-  no_operations: "warning",
-} as const satisfies Record<UpstreamHealthStatus, string>;
+/** gui status per health: auth gaps and routine issues are attention, outages are failing. */
+export const HEALTH_STATUS = {
+  ok: "ok",
+  healthy: "ok",
+  degraded: "attention",
+  disabled: "off",
+  unknown: "pending",
+  needs_auth: "attention",
+  unreachable: "failing",
+  error: "failing",
+  offline: "attention",
+  no_operations: "attention",
+} as const satisfies Record<UpstreamHealthStatus, Status>;
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(iso: string | null, now = Date.now()): string | null {

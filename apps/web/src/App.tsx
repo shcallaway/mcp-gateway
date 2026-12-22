@@ -15,6 +15,7 @@ import {
 } from "react-router-dom";
 
 import { signOut, useSession } from "./lib/auth";
+import { isNonEmpty } from "./lib/strings";
 import { attentionRows, useUpstreams } from "./lib/upstreams";
 import { ApproverClients } from "./pages/ApproverClients";
 import { Login } from "./pages/Login";
@@ -32,16 +33,9 @@ const NAV = [
 function AlertCount({ count }: { count: number }) {
   return (
     <Badge
-      tone="danger"
-      size="sm"
-      className="tabular-nums"
       title={`${count} connection${count === 1 ? " needs" : "s need"} attention`}
     >
       {count}
-      <span className="sr-only">
-        {" "}
-        {count === 1 ? "connection needs" : "connections need"} attention
-      </span>
     </Badge>
   );
 }
@@ -51,7 +45,7 @@ function Shell() {
   const { data: upstreams } = useUpstreams({ enabled: Boolean(session) });
   const { pathname } = useLocation();
   const alerts = attentionRows(upstreams).length;
-  if (isPending) return <LoadingState className="min-h-dvh" />;
+  if (isPending) return <LoadingState />;
   if (!session)
     return (
       <Navigate
@@ -90,7 +84,9 @@ function Shell() {
         },
       ]}
       user={{
-        name: session.user.name,
+        name: isNonEmpty(session.user.name)
+          ? session.user.name
+          : session.user.email,
         email: session.user.email,
         onSignOut: () => void signOut(),
       }}

@@ -1,34 +1,23 @@
 import {
-  Alert,
-  AlertDescription,
+  Dialog,
+  ActionMessage,
   Button,
-  Code,
-  ConfirmDialog,
-  EmptyState,
-  EmptyStateActions,
-  EmptyStateDescription,
-  EmptyStateTitle,
   ListPage,
   type ListStatus,
-  FilterBar,
-  StatStrip,
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-  ToggleGroup,
-  ToggleGroupItem,
 } from "@shcallaway/gui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { UpstreamTestResult, UpstreamView } from "shared";
 import { oauthStartResultSchema, upstreamTestResultSchema } from "shared";
 
-import { ServerDetail } from "../components/ServerDetail";
+import { ServerDetail, TestResult } from "../components/ServerDetail";
 import { ServerForm } from "../components/ServerForm";
-import { ServerRow } from "../components/ServerRow";
+import {
+  FinishSignIn,
+  serverItem,
+  type ServerItemHandlers,
+} from "../components/ServerItems";
 import { api, apiTyped } from "../lib/api";
 import { isNonEmpty } from "../lib/strings";
 import { HEALTH_LABEL, useUpstreams } from "../lib/upstreams";
@@ -81,7 +70,6 @@ function useServerSearch(rows: UpstreamView[]) {
   // local state: router navigations are async, so binding it straight to the
   // URL drops keystrokes when typing fast.
   const [searchText, setSearchText] = useState(searchParams.get("q") ?? "");
-  const searchRef = useRef<HTMLInputElement>(null);
   const query = searchText.trim();
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const attentionOnly = searchParams.get("attention") === "1";
@@ -137,30 +125,8 @@ function useServerSearch(rows: UpstreamView[]) {
     updateSearch("");
   };
 
-  // Press "/" anywhere on the page to jump to the search box.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target;
-      if (
-        el instanceof HTMLElement &&
-        (el.tagName === "INPUT" ||
-          el.tagName === "TEXTAREA" ||
-          el.tagName === "SELECT" ||
-          el.isContentEditable)
-      )
-        return;
-      e.preventDefault();
-      searchRef.current?.focus();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
-  }, []);
   return {
     searchText,
-    searchRef,
     query,
     attentionOnly,
     attentionCount,
@@ -183,106 +149,10 @@ function listStatus(
   return shownRows.length === 0 ? "no-results" : "ready";
 }
 
-function ServerTableHeader() {
-  return (
-    <TableHeader>
-      <TableRow>
-        <TableHead>Server</TableHead>
-        <TableHead className="hidden sm:table-cell">Status</TableHead>
-        <TableHead className="hidden md:table-cell">Auth</TableHead>
-        <TableHead numeric className="hidden md:table-cell">
-          Operations
-        </TableHead>
-        <TableHead className="hidden lg:table-cell">Checked</TableHead>
-        <TableHead>
-          <span className="sr-only">Actions</span>
-        </TableHead>
-      </TableRow>
-    </TableHeader>
-  );
-}
-
-function NoServers() {
-  return (
-    <EmptyState>
-      <EmptyStateTitle>No servers yet</EmptyStateTitle>
-      <EmptyStateDescription>
-        Add your first MCP server — you'll need its <Code>/mcp</Code> URL and
-        either a bearer token or an OAuth-capable endpoint.
-      </EmptyStateDescription>
-    </EmptyState>
-  );
-}
-
-function NoResults({
-  attentionOnly,
-  attentionCount,
-  query,
-  onShowAll,
-  onClearSearch,
-}: {
-  attentionOnly: boolean;
-  attentionCount: number;
-  query: string;
-  onShowAll: () => void;
-  onClearSearch: () => void;
-}) {
-  return attentionOnly && attentionCount === 0 ? (
-    <EmptyState>
-      <EmptyStateTitle>No connections need attention</EmptyStateTitle>
-      <EmptyStateDescription>
-        Nothing needs attention right now.
-      </EmptyStateDescription>
-      <EmptyStateActions>
-        <Button variant="outline" onClick={onShowAll}>
-          Show all servers
-        </Button>
-      </EmptyStateActions>
-    </EmptyState>
-  ) : (
-    <EmptyState>
-      <EmptyStateTitle>No servers match "{query}"</EmptyStateTitle>
-      <EmptyStateActions>
-        <Button variant="outline" onClick={onClearSearch}>
-          Clear search
-        </Button>
-      </EmptyStateActions>
-    </EmptyState>
-  );
-}
-
-function ServerStats({
-  rows,
-  attentionCount,
-}: {
-  rows: UpstreamView[];
-  attentionCount: number;
-}) {
-  return (
-    <StatStrip
-      items={[
-        { label: "Servers", value: rows.length },
-        {
-          label: "Connected",
-          value: rows.filter(
-            (u) =>
-              u.enabled &&
-              (u.health.status === "ok" || u.health.status === "healthy"),
-          ).length,
-        },
-        { label: "Need attention", value: attentionCount },
-        {
-          label: "Operations",
-          value: rows.reduce((n, u) => n + (u.operationCount ?? 0), 0),
-        },
-      ]}
-    />
-  );
-}
-
 function useOauthSignIn(
   setBanner: (banner: { kind: "ok" | "error"; text: string } | null) => void,
   invalidate: () => Promise<void> | void,
+  onLoopback: (id: string) => void,
 ) {
   // Loopback sign-in pages opened this session, so the paste box can offer
   // the link again if the browser blocked the new tab.
@@ -305,6 +175,7 @@ function useOauthSignIn(
       if (isNonEmpty(result.url) && result.redirectMode === "loopback") {
         const url = result.url;
         setSignInLinks((links) => ({ ...links, [u.id]: url }));
+        onLoopback(u.id);
         if (tab) tab.location.href = url;
         else window.open(url, "_blank", "noopener");
         void invalidate();
@@ -375,7 +246,8 @@ export function Upstreams() {
   } = useUpstreams();
 
   const [editing, setEditing] = useState<UpstreamView | "new" | null>(null);
-  const [removing, setRemoving] = useState<UpstreamView | null>(null);
+  const [finishing, setFinishing] = useState<string | null>(null);
+  const [showTest, setShowTest] = useState<string | null>(null);
   const [banner, setBanner] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -385,8 +257,6 @@ export function Upstreams() {
 
   const {
     searchText,
-    searchRef,
-    query,
     attentionOnly,
     attentionCount,
     shownRows,
@@ -403,6 +273,7 @@ export function Upstreams() {
   const { signInLinks, connect, finishSignIn } = useOauthSignIn(
     setBanner,
     invalidate,
+    setFinishing,
   );
 
   const { testResults, test } = useServerTest(invalidate);
@@ -419,124 +290,104 @@ export function Upstreams() {
   const remove = useMutation({
     mutationFn: (id: string) =>
       api(`/api/upstreams/${id}`, { method: "DELETE" }),
-    onSettled: () => {
-      setRemoving(null);
-      void invalidate();
-    },
+    onSettled: invalidate,
   });
 
+  const handlersFor = (u: UpstreamView): ServerItemHandlers => ({
+    test: testResults[u.id],
+    signInLink: signInLinks[u.id] ?? null,
+    onConnect: () => void connect(u),
+    onFinishSignIn: () => {
+      setFinishing(u.id);
+    },
+    onBrowse: () => {
+      setBrowsing(u.id);
+    },
+    onTest: () => {
+      setShowTest(u.id);
+      void test(u.id);
+    },
+    onToggle: () => {
+      toggle.mutate(u);
+    },
+    onEdit: () => {
+      setEditing(u);
+    },
+    onRemove: () => {
+      remove.mutate(u.id);
+    },
+  });
+  const finishingServer = rows.find((u) => u.id === finishing) ?? null;
+  const testedServer = rows.find((u) => u.id === showTest) ?? null;
+  const testedResult = showTest === null ? undefined : testResults[showTest];
+
   return (
-    <ListPage
-      title="Connected servers"
-      description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
-      actions={
-        <Button
-          onClick={() => {
-            setEditing("new");
-          }}
-        >
-          Add server
-        </Button>
-      }
-      status={status}
-      error={
-        loadError
-          ? `Couldn't load your servers (${loadError.message}).`
-          : undefined
-      }
-      onRetry={() => void refetch()}
-      filters={
-        <FilterBar
-          search={{
-            ref: searchRef,
-            "aria-label": "Search servers",
-            placeholder: "Search servers",
-            value: searchText,
-            onChange: (e) => {
-              updateSearch(e.target.value);
-            },
-            onKeyDown: (e) => {
-              if (e.key === "Escape") {
-                updateSearch("");
-                e.currentTarget.blur();
-              }
-            },
-          }}
-          trailing={
-            query
-              ? `${shownRows.length} of ${rows.length} servers match`
-              : undefined
-          }
-        >
-          {(attentionCount > 0 || attentionOnly) && (
-            <ToggleGroup
-              type="single"
-              aria-label="Filter servers"
-              value={attentionOnly ? "attention" : "all"}
-              onValueChange={(v) => {
-                if (v) setAttentionOnly(v === "attention");
-              }}
-              className="w-fit"
-            >
-              <ToggleGroupItem value="all">All ({rows.length})</ToggleGroupItem>
-              <ToggleGroupItem value="attention">
-                Needs attention ({attentionCount})
-              </ToggleGroupItem>
-            </ToggleGroup>
-          )}
-        </FilterBar>
-      }
-      emptyState={<NoServers />}
-      noResultsState={
-        <NoResults
-          attentionOnly={attentionOnly}
-          attentionCount={attentionCount}
-          query={query}
-          onShowAll={() => {
-            setAttentionOnly(false);
-          }}
-          onClearSearch={clearSearch}
-        />
-      }
-    >
-      <>
-        {rows.length > 0 && (
-          <ServerStats rows={rows} attentionCount={attentionCount} />
-        )}
-        {banner ? (
-          <Alert tone={banner.kind === "ok" ? "success" : "danger"}>
-            <AlertDescription>{banner.text}</AlertDescription>
-          </Alert>
-        ) : null}
-      </>
-      <Table>
-        <ServerTableHeader />
-        <TableBody>
-          {shownRows.map((u) => (
-            <ServerRow
-              key={u.id}
-              upstream={u}
-              test={testResults[u.id]}
-              signInLink={signInLinks[u.id] ?? null}
-              onConnect={() => void connect(u)}
-              onFinishSignIn={(url) => finishSignIn(u, url)}
-              onBrowse={() => {
-                setBrowsing(u.id);
-              }}
-              onTest={() => void test(u.id)}
-              onToggle={() => {
-                toggle.mutate(u);
-              }}
-              onEdit={() => {
-                setEditing(u);
-              }}
-              onRemove={() => {
-                setRemoving(u);
-              }}
-            />
-          ))}
-        </TableBody>
-      </Table>
+    <>
+      <ListPage
+        title="Connected servers"
+        description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
+        action={
+          <Button
+            onClick={() => {
+              setEditing("new");
+            }}
+          >
+            Add server
+          </Button>
+        }
+        {...(banner
+          ? {
+              meta: (
+                <ActionMessage tone={banner.kind === "ok" ? "notice" : "error"}>
+                  {banner.text}
+                </ActionMessage>
+              ),
+            }
+          : {})}
+        status={status}
+        error={
+          loadError
+            ? `Couldn't load your servers (${loadError.message}).`
+            : undefined
+        }
+        onRetry={() => void refetch()}
+        search={{
+          value: searchText,
+          onChange: updateSearch,
+          placeholder: "Search servers",
+        }}
+        filters={
+          attentionCount > 0 || attentionOnly
+            ? [
+                {
+                  label: "Show",
+                  value: attentionOnly ? "attention" : "all",
+                  onChange: (v: string) => {
+                    setAttentionOnly(v === "attention");
+                  },
+                  options: [
+                    { value: "all", label: `All (${rows.length})` },
+                    {
+                      value: "attention",
+                      label: `Needs attention (${attentionCount})`,
+                    },
+                  ],
+                },
+              ]
+            : []
+        }
+        onClearFilters={() => {
+          clearSearch();
+          setAttentionOnly(false);
+        }}
+        empty={{
+          title: "No servers yet",
+          description:
+            "Add your first MCP server — you'll need its /mcp URL and either a bearer token or an OAuth-capable endpoint.",
+        }}
+        aria-label="Servers"
+        items={shownRows.map((u) => serverItem(u, handlersFor(u)))}
+      />
 
       {browsingServer && (
         <ServerDetail
@@ -558,21 +409,37 @@ export function Upstreams() {
         />
       )}
 
-      <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null);
-        }}
-        title={`Remove "${removing?.name ?? ""}"?`}
-        description="Its operations disappear from the gateway."
-        confirmLabel="Remove"
-        destructive
-        loading={remove.isPending}
-        onConfirm={() => {
-          if (removing) remove.mutate(removing.id);
-        }}
-      />
-    </ListPage>
+      {finishingServer && (
+        <Dialog
+          open
+          title={`Finish sign-in to ${finishingServer.name}`}
+          onOpenChange={(open) => {
+            if (!open) setFinishing(null);
+          }}
+        >
+          <FinishSignIn
+            signInLink={signInLinks[finishingServer.id] ?? null}
+            onSubmit={async (url) => {
+              await finishSignIn(finishingServer, url);
+              setFinishing(null);
+            }}
+            onStartOver={() => void connect(finishingServer)}
+          />
+        </Dialog>
+      )}
+
+      {testedServer && testedResult !== undefined && (
+        <Dialog
+          open
+          title={`Test ${testedServer.name}`}
+          onOpenChange={(open) => {
+            if (!open) setShowTest(null);
+          }}
+        >
+          <TestResult result={testedResult} />
+        </Dialog>
+      )}
+    </>
   );
 }
 

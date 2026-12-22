@@ -1,39 +1,21 @@
 import {
   SettingsPage,
-  Badge,
   Button,
   Card,
   CardBody,
   CodeBlock,
   ConfirmDialog,
-  DataList,
-  DataListItem,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   EmptyState,
   Field,
+  ResourceList,
   ActionMessage,
   Input,
-  ListRow,
-  ListRowContent,
-  ListRowDescription,
-  ListRowTitle,
   PageSection,
   SectionHeader,
   Select,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TextLink,
 } from "@shcallaway/gui";
-import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -159,92 +141,53 @@ function CredentialList({
   const [now] = useState(() => Date.now());
   if (!items.length)
     return (
-      <EmptyState>
-        {kind === "key"
-          ? "No approver keys."
-          : "No notification subscriptions."}
-      </EmptyState>
+      <EmptyState
+        title={
+          kind === "key"
+            ? "No approver keys."
+            : "No notification subscriptions."
+        }
+      />
     );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{kind === "key" ? "Label" : "Subscription"}</TableHead>
-          <TableHead className="hidden md:table-cell">Created</TableHead>
-          {kind === "key" && (
-            <TableHead className="hidden md:table-cell">Expires</TableHead>
-          )}
-          <TableHead className="hidden sm:table-cell">
-            {kind === "key" ? "Last used" : "Last delivered"}
-          </TableHead>
-          <TableHead>
-            <span className="sr-only">Actions</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((item) => (
-          <TableRow key={item.id}>
-            <TableCell className="max-w-0 min-w-40 whitespace-normal">
-              <div className="font-medium">
-                {item.label ?? "Unlabeled subscription"}
-              </div>
-              {"url" in item && (
-                <div className="text-xs break-all text-muted-foreground">
-                  {item.url}
-                </div>
-              )}
-            </TableCell>
-            <TableCell className="hidden text-muted-foreground md:table-cell">
-              {displayDate(item.createdAt, "not recorded")}
-            </TableCell>
-            {"expiresAt" in item && (
-              <TableCell className="hidden text-muted-foreground md:table-cell">
-                {Date.parse(item.expiresAt) <= now ? (
-                  <Badge tone="danger">Expired</Badge>
-                ) : null}{" "}
-                {displayDate(item.expiresAt, "not recorded")}
-              </TableCell>
-            )}
-            <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {displayDate(item.lastUsedAt, "not recorded")}
-            </TableCell>
-            <TableCell className="w-px">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={busy}
-                    aria-label={`Actions for ${item.label ?? "subscription"}`}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      update({ action: "rotate", kind, item });
-                    }}
-                  >
-                    Rotate
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => {
-                      update({ action: "revoke", kind, item });
-                    }}
-                  >
-                    Revoke
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <ResourceList
+      aria-label={
+        kind === "key" ? "Approver keys" : "Notification subscriptions"
+      }
+      items={items.map((item) => ({
+        id: item.id,
+        title: item.label ?? "Unlabeled subscription",
+        description: [
+          "url" in item ? item.url : null,
+          `Created ${displayDate(item.createdAt, "not recorded")}`,
+          "expiresAt" in item
+            ? `${Date.parse(item.expiresAt) <= now ? "Expired " : "Expires "}${displayDate(item.expiresAt, "not recorded")}`
+            : null,
+          `${kind === "key" ? "Last used" : "Last delivered"} ${displayDate(item.lastUsedAt, "not recorded")}`,
+        ]
+          .filter((part) => part !== null)
+          .join(" · "),
+        ...("expiresAt" in item && Date.parse(item.expiresAt) <= now
+          ? { status: "failing" as const }
+          : {}),
+        menu: busy
+          ? []
+          : [
+              {
+                label: "Rotate",
+                onSelect: () => {
+                  update({ action: "rotate", kind, item });
+                },
+              },
+              {
+                label: "Revoke",
+                onSelect: () => {
+                  update({ action: "revoke", kind, item });
+                },
+              },
+            ],
+      }))}
+    />
   );
 }
 
@@ -321,7 +264,7 @@ function ConnectClientForm({
       </CardBody>
     </Card>
   ) : (
-    <EmptyState>No notification URLs have been allowlisted.</EmptyState>
+    <EmptyState title="No notification URLs have been allowlisted." />
   );
 }
 
@@ -411,22 +354,18 @@ export function ApproverClients() {
       {approvalsApp && ["http:", "https:"].includes(approvalsApp.protocol) && (
         <PageSection>
           <SectionHeader title="Built-in" />
-          <DataList>
-            <DataListItem>
-              <ListRow>
-                <ListRowContent>
-                  <ListRowTitle>
-                    <TextLink href={approvalsApp.href}>
-                      approvals-app ({approvalsApp.host})
-                    </TextLink>
-                  </ListRowTitle>
-                  <ListRowDescription>
-                    Signs in as you with your passkey, no key needed.
-                  </ListRowDescription>
-                </ListRowContent>
-              </ListRow>
-            </DataListItem>
-          </DataList>
+          <ResourceList
+            aria-label="Built-in"
+            items={[
+              {
+                id: "approvals-app",
+                title: `approvals-app (${approvalsApp.host})`,
+                description:
+                  "Signs in as you with your passkey, no key needed.",
+                href: approvalsApp.href,
+              },
+            ]}
+          />
         </PageSection>
       )}
       {inventory.data && (
