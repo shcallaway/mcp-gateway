@@ -43,7 +43,7 @@ import {
 } from "@shcallaway/gui";
 import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment,useEffect,useRef,useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
   CatalogOperation,
