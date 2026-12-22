@@ -2,6 +2,8 @@ import {
   type ApprovalPolicyInput,
   networkOfInput,
   type UpstreamNetwork,
+  tailnetSettingsUpdateSchema,
+  upstreamCreateSchema,
   upstreamUpdateSchema,
 } from "shared";
 /**
@@ -182,28 +184,26 @@ type HoldFn = (
   preview: Record<string, unknown>,
 ) => ManageHold;
 
+const slugInputSchema = z.object({ slug: z.string() });
+const notesInputSchema = z.object({
+  slug: z.string(),
+  notes: z.string().nullable(),
+});
+const modeInputSchema = z.object({
+  token: z.string(),
+  mode: z.enum(["policy", "read-only", "auto", "yolo"]),
+  ttl: z.string().optional(),
+  server: z.string().optional(),
+});
+
 async function holdAddServer(
   userId: string,
   input: unknown,
   hold: HoldFn,
   pendingAdds: PendingAdds | undefined,
 ): Promise<ManageHold> {
-  const v = input as {
-    slug: string;
-    name: string;
-    url: string;
-    authType: string;
-    network?: UpstreamNetwork;
-    useTailnet?: boolean;
-    description?: string;
-    notes?: string;
-    authToken?: string;
-    oauthClientId?: string;
-    oauthClientSecret?: string;
-    oauthRedirectMode?: string;
-    oauthLoopbackPort?: number;
-    approval?: unknown;
-  };
+  const v = upstreamCreateSchema.parse(input);
+
   if (
     pendingAdds?.has(v.slug) === true ||
     (await getOwnedUpstreamBySlug(userId, v.slug))
@@ -360,7 +360,7 @@ async function holdRemoveServer(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const { slug } = input as { slug: string };
+  const { slug } = slugInputSchema.parse(input);
   return hold("strong", {
     server: serverSummary(await existing(userId, slug)),
   });
@@ -371,7 +371,7 @@ async function holdSetNotes(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const { slug, notes } = input as { slug: string; notes: string | null };
+  const { slug, notes } = notesInputSchema.parse(input);
   const row = await existing(userId, slug);
   return hold("any", {
     server: serverSummary(row),
@@ -384,11 +384,8 @@ async function holdSetTailnet(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const v = input as {
-    enabled?: boolean;
-    authKey?: string | null;
-    hostname?: string;
-  };
+  const v = tailnetSettingsUpdateSchema.parse(input);
+
   let current: { enabled: boolean; hostname: string | null } | null = null;
   try {
     current = await tailnetView(userId);
@@ -419,12 +416,8 @@ async function holdSetApprovalMode(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const v = input as {
-    token: string;
-    mode: "policy" | "read-only" | "auto" | "yolo";
-    ttl?: string;
-    server?: string;
-  };
+  const v = modeInputSchema.parse(input);
+
   const token = await resolveModeToken(userId, v.token);
   if (isNonEmpty(v.server)) await existing(userId, v.server);
   if (!isLoosening(v.mode))
@@ -457,7 +450,7 @@ async function holdConnectOauth(
   hold: HoldFn,
   pendingAdds: PendingAdds | undefined,
 ): Promise<ManageHold> {
-  const { slug } = input as { slug: string };
+  const { slug } = slugInputSchema.parse(input);
   const added = pendingAdds?.get(slug);
   if (added && !(await getOwnedUpstreamBySlug(userId, slug))) {
     if (added.authType !== "oauth")
