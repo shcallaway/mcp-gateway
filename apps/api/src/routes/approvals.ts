@@ -12,31 +12,15 @@
  *   prefix only. /approvals/api/* (no version) are aliases kept for the page.
  */
 
-import type {
-  ApprovalList,
-  BulkDecisionResult,
-  DecisionResult,
-  Error as ApprovalError,
-} from "@shcallaway/approvals-protocol";
-import type {
-  AuthenticationResponseJSON,
-  RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import { type Context, Hono } from "hono";
+import type { ApprovalList } from "@shcallaway/approvals-protocol";
+import { Hono } from "hono";
 import {
-  approvalPolicySchema,
   approvalsApiV1JsonSchema,
   autoApproveCreateV1Schema,
-  batchDecisionV1Schema,
-  bulkDecisionV1Schema,
-  bulkOptionsV1Schema,
   pinSetV1Schema,
   pushSubscribeV1Schema,
   pushTestV1Schema,
   pushUnsubscribeV1Schema,
-  requestDecisionV1Schema,
-  selectionV1Schema,
-  stepUpOptionsV1Schema,
   upstreamSlugSchema,
 } from "shared";
 import { z } from "zod";
@@ -58,33 +42,14 @@ import {
   revokeWindow,
   WindowError,
 } from "../approvals/auto-approve.js";
-import {
-  BatchError,
-  getBatch,
-  listPendingBatches,
-  previewsOf,
-} from "../approvals/batch-core.js";
-import {
-  approveMulti,
-  checkMulti,
-  runSequentially,
-} from "../approvals/batch-multi.js";
-import { runBatch } from "../approvals/batch-run.js";
-import { approveBatch, checkSelection, denyBatch } from "../approvals/batch.js";
+import { getBatch, listPendingBatches } from "../approvals/batch-core.js";
 import { bearerToken, verifyApprovalsBearer } from "../approvals/bearer.js";
-import {
-  bulkChallengeKey,
-  BulkError,
-  decideBulk,
-} from "../approvals/bulk-decide.js";
-import { runApproved } from "../approvals/execute.js";
 import {
   batchV1,
   listRecentBatches,
   requestV1,
 } from "../approvals/frontend.js";
 import { listActiveModes, revertModeById } from "../approvals/modes.js";
-import { notifyDecided } from "../approvals/notifier.js";
 import {
   callbackAddress,
   callbackUrl,
@@ -98,32 +63,15 @@ import {
   pinServer,
   setPin,
 } from "../approvals/pins.js";
+import { effectiveMode, loadPolicies } from "../approvals/policy-store.js";
+import { getRequest, listRequests } from "../approvals/store.js";
 import {
-  effectiveMode,
-  getPolicy,
-  loadPolicies,
-  setPolicy,
-} from "../approvals/policy-store.js";
-import { decide, getRequest, listRequests, viaOf } from "../approvals/store.js";
-import {
-  assertionOptions,
-  deletePasskey,
   isCeremonyOrigin,
   listPasskeys,
   passkeyRpId,
-  registerPasskey,
-  registrationOptions,
   rpId,
-  type StepUpPurpose,
-  stepUpOptions,
-  verifyAssertion,
-  verifyStepUp,
 } from "../approvals/webauthn.js";
-import {
-  webhookAllowedBy,
-  webhookClient,
-  webhookMethod,
-} from "../approvals/webhook-config.js";
+import { webhookClient } from "../approvals/webhook-config.js";
 import {
   deleteSubscription,
   isPushEndpoint,
@@ -134,35 +82,21 @@ import {
   TEST_MESSAGE,
   vapidPublicKey,
 } from "../approvals/webpush.js";
-import { ignoreError } from "../async-utils.js";
 import { auth } from "../auth.js";
 import { config } from "../config.js";
-import { describeError } from "../log.js";
 import {
   FixedWindowRateLimiter,
   rateLimitedResponse,
   requestIp,
 } from "../rate-limit.js";
-import { recordAudit } from "../security.js";
-
-type Variables = {
-  userId: string;
-  userEmail: string;
-  /** Request is on the versioned Frontend API (/approvals/api/v1/*). */
-  v1: boolean;
-  /** How the caller authenticated. */
-  authKind: "session" | "bearer" | "approver";
-  approverLabel?: string;
-  /**
-   * Name of the registered webhook frontend whose OAuth client the bearer was
-   * issued to (Dispatch), else null. Such callers decide as `webhook:<name>`.
-   */
-  webhook: string | null;
-  /** Page origin for WebAuthn ceremonies (picks the passkey RP id); null = any. */
-  ceremonyOrigin: string | null;
-};
-
-type Ctx = Context<{ Variables: Variables }>;
+import { registerDecisionRoutes } from "./approvals-decisions.js";
+import {
+  type Variables,
+  type Ctx,
+  json,
+  requireStepUp,
+  auditSession,
+} from "./approvals-support.js";
 
 export const approvalsRoute = new Hono<{ Variables: Variables }>();
 
@@ -286,515 +220,7 @@ approvalsRoute.use("*", async (c, next) => {
 
 // ---- JSON API (/approvals/api/v1/*) -----------------------------------------------
 
-async function json(c: Context): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    return {};
-  }
-}
-
-/** 409 for a request/batch someone already decided (first decision wins). */
-function alreadyDecided(c: Ctx, outcome: string) {
-  return c.json(
-    {
-      error: "already_decided",
-      outcome,
-      message: `already ${outcome}`,
-    } satisfies ApprovalError,
-    409,
-  );
-}
-
-/** Verify the body's step-up assertion; a Response when it fails. */
-async function requireStepUp(
-  c: Ctx,
-  purpose: StepUpPurpose,
-  body: { assertion?: unknown },
-): Promise<Response | null> {
-  if (
-    await verifyStepUp(
-      c.get("userId"),
-      purpose,
-      body.assertion,
-      c.get("ceremonyOrigin"),
-    )
-  )
-    return null;
-  return c.json(
-    { error: "confirm with one of your registered passkeys first" },
-    403,
-  );
-}
-
-function auditSession(
-  c: Ctx,
-  event: Parameters<typeof recordAudit>[0]["event"],
-  operation: string | null = null,
-): void {
-  const userId = c.get("userId");
-  const label =
-    c.get("authKind") === "bearer"
-      ? `${c.get("userEmail")} (approvals app)`
-      : c.get("userEmail");
-  void recordAudit(
-    {
-      userId,
-      credential: { kind: "session", id: userId, label },
-      event,
-      operation,
-    },
-    {
-      ip: requestIp(c.req.raw.headers),
-      userAgent: c.req.header("user-agent") ?? null,
-    },
-  ).catch(ignoreError);
-}
-
-async function verifyOrFalse(
-  userId: string,
-  key: string,
-  assertion: unknown,
-  what: string,
-): Promise<boolean> {
-  if (!assertion) return false;
-  return verifyAssertion(
-    userId,
-    key,
-    assertion as AuthenticationResponseJSON,
-  ).catch((err) => {
-    console.error(
-      `[approvals] ${what} passkey assertion failed`,
-      describeError(err),
-    );
-    return false;
-  });
-}
-
-const selectionOf = (body: {
-  itemIds?: string[] | undefined;
-  selected?: string[] | undefined;
-}) => body.itemIds ?? body.selected;
-
-/** BatchError -> JSON; on v1 a batch that's no longer pending is already_decided. */
-async function batchErrorResponse(
-  c: Ctx,
-  err: unknown,
-  batchId?: string,
-): Promise<Response> {
-  if (!(err instanceof BatchError)) throw err;
-  if (err.status === 409 && batchId && c.get("v1")) {
-    const batch = await getBatch(c.get("userId"), batchId);
-    if (batch && batch.status !== "pending")
-      return alreadyDecided(c, batch.status);
-  }
-  return c.json({ error: err.message }, err.status);
-}
-
-/** The decision/options/passkey/policy endpoints under /api/v1. */
-function registerDecisionRoutes() {
-  const prefix = "/api/v1";
-  /** Challenge for a passkey step-up; {required:false} before any passkey exists. */
-  approvalsRoute.post(`${prefix}/step-up/options`, async (c) => {
-    const parsed = stepUpOptionsV1Schema.safeParse(await json(c));
-    if (!parsed.success) return c.json({ error: "invalid purpose" }, 400);
-    const options = await stepUpOptions(
-      c.get("userId"),
-      parsed.data.purpose,
-      c.get("ceremonyOrigin"),
-    );
-    return c.json(options ? { required: true, options } : { required: false });
-  });
-
-  // Adding a passkey once one exists needs a step-up with an existing one, so a
-  // stolen session can't enroll the attacker's authenticator.
-  approvalsRoute.post(`${prefix}/passkeys/options`, async (c) => {
-    const body = (await json(c)) as { assertion?: unknown };
-    const denied = await requireStepUp(c, "passkey-add", body);
-    if (denied) return denied;
-    const options = await registrationOptions(
-      c.get("userId"),
-      c.get("userEmail"),
-      c.get("ceremonyOrigin"),
-    );
-    if (!options)
-      return c.json({ error: "no passkey RP id fits this page's origin" }, 400);
-    return c.json(options);
-  });
-
-  approvalsRoute.post(`${prefix}/passkeys`, async (c) => {
-    const userId = c.get("userId");
-    const body = (await json(c)) as {
-      response?: RegistrationResponseJSON;
-      name?: string;
-    };
-    if (!body.response) return c.json({ error: "missing response" }, 400);
-    try {
-      const ok = await registerPasskey(
-        userId,
-        body.response,
-        String(body.name ?? "Passkey"),
-      );
-      if (!ok) return c.json({ error: "passkey verification failed" }, 400);
-    } catch (err) {
-      console.error(
-        "[approvals] passkey registration failed",
-        describeError(err),
-      );
-      return c.json({ error: "passkey verification failed" }, 400);
-    }
-    auditSession(c, "passkey_registered");
-    return c.json({ ok: true });
-  });
-
-  approvalsRoute.post(`${prefix}/passkeys/:id/delete`, async (c) => {
-    const body = (await json(c)) as { assertion?: unknown };
-    const denied = await requireStepUp(c, "passkey-delete", body);
-    if (denied) return denied;
-    await deletePasskey(c.get("userId"), c.req.param("id"));
-    auditSession(c, "passkey_removed");
-    return c.json({ ok: true });
-  });
-
-  approvalsRoute.post(`${prefix}/requests/:id/options`, async (c) => {
-    const options = await assertionOptions(
-      c.get("userId"),
-      c.req.param("id"),
-      c.get("ceremonyOrigin"),
-    );
-    if (!options) return c.json({ error: "no passkey registered" }, 400);
-    return c.json(options);
-  });
-
-  approvalsRoute.post(`${prefix}/requests/:id/decision`, async (c) => {
-    const userId = c.get("userId");
-    const id = c.req.param("id");
-    const parsed = requestDecisionV1Schema.safeParse(await json(c));
-    if (!parsed.success) return c.json({ error: "invalid decision" }, 400);
-    const row = await getRequest(userId, id);
-    if (!row) return c.json({ error: "not found" }, 404);
-    if (row.status !== "pending") return alreadyDecided(c, row.status);
-    if (row.batchId)
-      return c.json(
-        { error: "this request is part of a batch; decide on the batch page" },
-        409,
-      );
-    const hook = c.get("webhook");
-    const label = c.get("approverLabel");
-    let method = label ?? (hook ? webhookMethod(hook) : "web");
-    if (label && row.strength === "strong")
-      return c.json({ error: "passkey_required" }, 403);
-    if (label && !webhookAllowedBy(await getPolicy(userId, row.upstreamSlug)))
-      return c.json({ error: "method_not_allowed" }, 403);
-    if (hook && parsed.data.decision === "approved") {
-      // Webhook frontends never hold a passkey: strong requests are approved
-      // on the web only, and a server's policy can switch webhooks off.
-      if (row.strength === "strong")
-        return c.json(
-          {
-            error: "passkey_required",
-            message: "strong request: approve it in the approvals app",
-          },
-          403,
-        );
-      if (!webhookAllowedBy(await getPolicy(userId, row.upstreamSlug)))
-        return c.json(
-          {
-            error: "method_not_allowed",
-            message: "this server's policy doesn't allow approving from here",
-          },
-          403,
-        );
-    } else if (
-      parsed.data.decision === "approved" &&
-      row.strength === "strong"
-    ) {
-      if (!(await verifyOrFalse(userId, id, parsed.data.assertion, "request")))
-        return c.json({ error: "passkey verification failed" }, 403);
-      method = "web+passkey";
-    }
-    const decided = await decide(userId, id, parsed.data.decision, {
-      userId,
-      method,
-    });
-    if (!decided) {
-      const now = await getRequest(userId, id);
-      return alreadyDecided(c, now?.status ?? "decided");
-    }
-    notifyDecided({ id, status: decided.status, via: viaOf(method) });
-    if (decided.status === "approved")
-      void runApproved(id).catch((err) =>
-        console.error("[approvals] run failed", describeError(err)),
-      );
-    return c.json({
-      ok: true,
-      status: decided.status,
-    } satisfies DecisionResult);
-  });
-
-  // ---- batches (PRDs/MCP gateway bulk approvals) ----------------------------------
-
-  /**
-   * Passkey options bound to (batch id, selected ids + their STORED args
-   * hashes): the challenge is filed under that digest, so a decision for any
-   * other selection finds no challenge and fails.
-   */
-  approvalsRoute.post(`${prefix}/batches/:id/options`, async (c) => {
-    const userId = c.get("userId");
-    const id = c.req.param("id");
-    const parsed = selectionV1Schema.safeParse(await json(c));
-    const ids = parsed.success ? selectionOf(parsed.data) : undefined;
-    if (!ids) return c.json({ error: "invalid selection" }, 400);
-    try {
-      const sel = await checkSelection(userId, id, ids);
-      const options = await assertionOptions(
-        userId,
-        `batch:${sel.batch.id}:${sel.digest}`,
-        c.get("ceremonyOrigin"),
-      );
-      if (!options) return c.json({ error: "no passkey registered" }, 400);
-      return c.json(options);
-    } catch (err) {
-      return batchErrorResponse(c, err, id);
-    }
-  });
-
-  approvalsRoute.post(`${prefix}/batches/:id/decision`, async (c) => {
-    const userId = c.get("userId");
-    const id = c.req.param("id");
-    const parsed = batchDecisionV1Schema.safeParse(await json(c));
-    if (!parsed.success) return c.json({ error: "invalid decision" }, 400);
-    const ids = selectionOf(parsed.data) ?? [];
-    const hook = c.get("webhook");
-    const label = c.get("approverLabel");
-    const via = label ?? (hook ? webhookMethod(hook) : "web");
-    if (label) {
-      const batch = await getBatch(userId, id);
-      if (!batch) return c.json({ error: "not found" }, 404);
-      if (batch.status !== "pending") return alreadyDecided(c, batch.status);
-      if (batch.strength === "strong")
-        return c.json({ error: "passkey_required" }, 403);
-      const policies = await loadPolicies(userId);
-      if (
-        !previewsOf(batch)
-          .filter((p) => p.gated)
-          .every((p) => webhookAllowedBy(policies.get(p.slug) ?? null))
-      )
-        return c.json({ error: "method_not_allowed" }, 403);
-    }
-    try {
-      if (parsed.data.decision === "denied") {
-        const ok = await denyBatch(userId, id, via);
-        if (!ok) {
-          const batch = await getBatch(userId, id);
-          if (!batch) return c.json({ error: "not found" }, 404);
-          return alreadyDecided(c, batch.status);
-        }
-        notifyDecided({ id, status: "denied", via });
-        return c.json({ ok: true, status: "denied" } satisfies DecisionResult);
-      }
-      const sel = await checkSelection(userId, id, ids);
-      if (label && sel.strong)
-        return c.json({ error: "passkey_required" }, 403);
-      if (hook) {
-        // Webhook frontends approve a whole non-strong batch or nothing: no
-        // partial selections (the gateway skips everything after an unticked
-        // item), no strong items, and every server's policy must allow it.
-        if (sel.strong || sel.batch.strength === "strong")
-          return c.json(
-            {
-              error: "passkey_required",
-              message: "strong batch: approve it in the approvals app",
-            },
-            403,
-          );
-        if (Number.isFinite(sel.cutoff))
-          return c.json(
-            {
-              error: "whole_batch_only",
-              message: "webhook frontends approve every item of a batch",
-            },
-            400,
-          );
-        const policies = await loadPolicies(userId);
-        const allowed = previewsOf(sel.batch)
-          .filter((p) => p.gated)
-          .every((p) => webhookAllowedBy(policies.get(p.slug) ?? null));
-        if (!allowed || parsed.data.assertion)
-          return c.json(
-            {
-              error: "method_not_allowed",
-              message: "a server's policy doesn't allow approving from here",
-            },
-            403,
-          );
-      }
-      let method = via;
-      if (!hook && !label && (sel.strong || parsed.data.assertion)) {
-        const ok = await verifyOrFalse(
-          userId,
-          `batch:${id}:${sel.digest}`,
-          parsed.data.assertion,
-          "batch",
-        );
-        if (!ok) return c.json({ error: "passkey verification failed" }, 403);
-        method = "web+passkey";
-      }
-      const result = await approveBatch(userId, id, ids, sel.digest, method);
-      void runBatch(id);
-      notifyDecided({ id, status: "approved", via: viaOf(method) });
-      return c.json({
-        ok: true,
-        status: "running",
-        ...result,
-      } satisfies DecisionResult);
-    } catch (err) {
-      return batchErrorResponse(c, err, id);
-    }
-  });
-
-  // ---- multi-select (several single requests at once) -----------------------------
-
-  approvalsRoute.post(`${prefix}/multi/options`, async (c) => {
-    const userId = c.get("userId");
-    const parsed = selectionV1Schema.safeParse(await json(c));
-    const ids = parsed.success ? selectionOf(parsed.data) : undefined;
-    if (!ids) return c.json({ error: "invalid selection" }, 400);
-    try {
-      const sel = await checkMulti(userId, ids);
-      const options = await assertionOptions(
-        userId,
-        `multi:${sel.digest}`,
-        c.get("ceremonyOrigin"),
-      );
-      if (!options) return c.json({ error: "no passkey registered" }, 400);
-      return c.json(options);
-    } catch (err) {
-      return batchErrorResponse(c, err);
-    }
-  });
-
-  approvalsRoute.post(`${prefix}/multi/decision`, async (c) => {
-    const userId = c.get("userId");
-    const parsed = batchDecisionV1Schema.safeParse(await json(c));
-    const selected = parsed.success ? selectionOf(parsed.data) : undefined;
-    if (!parsed.success || !selected?.length)
-      return c.json({ error: "invalid decision" }, 400);
-    try {
-      const sel = await checkMulti(userId, selected);
-      if (parsed.data.decision === "denied") {
-        let denied = 0;
-        for (const row of sel.rows)
-          if (
-            await decide(userId, row.id, "denied", { userId, method: "web" })
-          ) {
-            denied++;
-            notifyDecided({ id: row.id, status: "denied", via: "web" });
-          }
-        return c.json({ ok: true, status: "denied", denied });
-      }
-      let method = "web";
-      if (sel.strong || parsed.data.assertion) {
-        const ok = await verifyOrFalse(
-          userId,
-          `multi:${sel.digest}`,
-          parsed.data.assertion,
-          "multi",
-        );
-        if (!ok) return c.json({ error: "passkey verification failed" }, 403);
-        method = "web+passkey";
-      }
-      const rows = await approveMulti(userId, selected, sel.digest, method);
-      for (const row of rows)
-        notifyDecided({ id: row.id, status: "approved", via: "web" });
-      void runSequentially(rows);
-      return c.json({ ok: true, status: "approved", approved: rows.length });
-    } catch (err) {
-      return batchErrorResponse(c, err);
-    }
-  });
-
-  // ---- select-all bulk decision (requests and batches, one passkey step) ---------
-
-  approvalsRoute.post(`${prefix}/decisions/options`, async (c) => {
-    const parsed = bulkOptionsV1Schema.safeParse(await json(c));
-    if (!parsed.success) return c.json({ error: "invalid selection" }, 400);
-    try {
-      const key = await bulkChallengeKey(
-        c.get("userId"),
-        parsed.data.decision,
-        parsed.data.items,
-      );
-      const options = await assertionOptions(
-        c.get("userId"),
-        key,
-        c.get("ceremonyOrigin"),
-      );
-      if (!options) return c.json({ error: "no passkey registered" }, 400);
-      return c.json(options);
-    } catch (err) {
-      if (err instanceof BulkError)
-        return c.json({ error: err.message }, err.status);
-      throw err;
-    }
-  });
-
-  approvalsRoute.post(`${prefix}/decisions`, async (c) => {
-    const userId = c.get("userId");
-    const parsed = bulkDecisionV1Schema.safeParse(await json(c));
-    if (!parsed.success) return c.json({ error: "invalid decision" }, 400);
-    try {
-      const { results } = await decideBulk(
-        userId,
-        parsed.data.decision,
-        parsed.data.items,
-        parsed.data.assertion,
-        (key, assertion) => verifyOrFalse(userId, key, assertion, "bulk"),
-        c.get("approverLabel"),
-      );
-      const count = (o: string) =>
-        results.filter((r) => r.outcome === o).length;
-      return c.json({
-        ok: true,
-        decision: parsed.data.decision,
-        decided: count("decided"),
-        already_decided: count("already_decided"),
-        expired: count("expired"),
-        failed: count("failed"),
-        results,
-      } satisfies BulkDecisionResult);
-    } catch (err) {
-      if (err instanceof BulkError)
-        return c.json({ error: err.message }, err.status);
-      throw err;
-    }
-  });
-
-  approvalsRoute.post(`${prefix}/policies/:slug`, async (c) => {
-    const userId = c.get("userId");
-    const slug = c.req.param("slug");
-    if (slug !== "gateway" && !upstreamSlugSchema.safeParse(slug).success)
-      return c.json({ error: "invalid slug" }, 400);
-    const body = (await json(c)) as { policy?: unknown; assertion?: unknown };
-    const parsed =
-      body.policy === null ? null : approvalPolicySchema.safeParse(body.policy);
-    if (parsed && !parsed.success)
-      return c.json({ error: z.prettifyError(parsed.error) }, 400);
-    // Policies are the approval barrier itself: with a passkey registered, every
-    // change (weakening, removal) needs a step-up, not just the session.
-    const denied = await requireStepUp(c, "policy", body);
-    if (denied) return denied;
-    await setPolicy(userId, slug, parsed ? parsed.data : null);
-    auditSession(
-      c,
-      parsed ? "approval_policy_set" : "approval_policy_removed",
-      slug,
-    );
-    return c.json({ ok: true });
-  });
-}
-
-registerDecisionRoutes();
+registerDecisionRoutes(approvalsRoute);
 
 // Credential and notification management is session-only (including the
 // dashboard origin check above), never delegated to either kind of bearer.

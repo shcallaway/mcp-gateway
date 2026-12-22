@@ -4,10 +4,22 @@
  */
 
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+
 import { and, eq } from "drizzle-orm";
-import type { AgentServerAnnouncement, UpstreamCreate, UpstreamNetwork, UpstreamUpdate, UpstreamView } from "shared";
+import type {
+  AgentServerAnnouncement,
+  UpstreamCreate,
+  UpstreamNetwork,
+  UpstreamUpdate,
+  UpstreamView,
+} from "shared";
 import { networkOfInput } from "shared";
-import { policyChangeNeedsStepUp, renamePolicySlug, setPolicy } from "./approvals/policy-store.js";
+
+import {
+  policyChangeNeedsStepUp,
+  renamePolicySlug,
+  setPolicy,
+} from "./approvals/policy-store.js";
 import { seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { upstreams } from "./db/schema.js";
@@ -16,9 +28,22 @@ import { healthOfRow } from "./mcp/conn.js";
 import { rowNeedsAttention } from "./mcp/health-core.js";
 import { probeUpstreamSoon } from "./mcp/health-monitor.js";
 import { resetHealth } from "./mcp/health.js";
-import { loopbackPortOf, redirectModeOf, sealManualClientInfo } from "./mcp/oauth.js";
-import { invalidateCatalog, peekCatalogQueryFirst, peekCatalogSize } from "./mcp/upstream.js";
-import { assertHostAllowedOnNetwork, legacyUseTailnet, NetworkHostError, networkOfRow } from "./network-hosts.js";
+import {
+  loopbackPortOf,
+  redirectModeOf,
+  sealManualClientInfo,
+} from "./mcp/oauth.js";
+import {
+  invalidateCatalog,
+  peekCatalogQueryFirst,
+  peekCatalogSize,
+} from "./mcp/upstream.js";
+import {
+  assertHostAllowedOnNetwork,
+  legacyUseTailnet,
+  NetworkHostError,
+  networkOfRow,
+} from "./network-hosts.js";
 import { OutboundPolicyError, validateOutboundUrl } from "./network-policy.js";
 import { currentPersonalSuffixes } from "./tailnet-serve.js";
 import { assertMayUsePersonalTailnet, TailnetAccessError } from "./tailnet.js";

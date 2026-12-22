@@ -1,23 +1,42 @@
 /** Testing an upstream and the OAuth connect flow (split from upstreams-service.ts). */
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+
 import { auth as oauthFlow } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { and, eq } from "drizzle-orm";
 import type { OauthStartResult, UpstreamTestResult } from "shared";
+
 import { config } from "./config.js";
 import { seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { upstreams } from "./db/schema.js";
 import { describeError } from "./log.js";
 import { connFromRow, healthOfRow } from "./mcp/conn.js";
-import { catalogOutcome, classifyError, describeHealth, fixFor } from "./mcp/health-core.js";
+import {
+  catalogOutcome,
+  classifyError,
+  describeHealth,
+  fixFor,
+} from "./mcp/health-core.js";
 import { DASHBOARD_ATTENTION_URL, recordHealth } from "./mcp/health.js";
 import { connectScope } from "./mcp/oauth-scope.js";
-import { DbOAuthProvider, type LoopbackHost, loopbackPortOf, redirectModeOf } from "./mcp/oauth.js";
+import {
+  DbOAuthProvider,
+  type LoopbackHost,
+  loopbackPortOf,
+  redirectModeOf,
+} from "./mcp/oauth.js";
 import { getCatalog } from "./mcp/upstream.js";
 import { networkAwareFetch } from "./network-dial.js";
 import { networkOfRow } from "./network-hosts.js";
-import { type UpstreamRow, oauthStateIsFresh, UpstreamServiceError, firstRow, getOwnedUpstream, markReconnected } from "./upstreams-service.js";
+import {
+  type UpstreamRow,
+  oauthStateIsFresh,
+  UpstreamServiceError,
+  firstRow,
+  getOwnedUpstream,
+  markReconnected,
+} from "./upstreams-service.js";
 
 export async function testUpstream(
   existing: UpstreamRow,

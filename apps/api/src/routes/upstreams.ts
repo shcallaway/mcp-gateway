@@ -24,8 +24,24 @@ import { networkAwareFetch } from "../network-dial.js";
 import { networkOfRow } from "../network-hosts.js";
 import { requestIp } from "../rate-limit.js";
 import { recordAudit } from "../security.js";
-import { UpstreamServiceError, createUpstream, deleteUpstream, getOwnedUpstream, listUpstreams, markReconnected, toView, updateUpstream, hashOauthBrowserNonce, oauthBrowserNonceMatches, oauthStateIsFresh } from "../upstreams-service.js";
-import { completeLoopbackOauth, startOauth, testUpstream } from "../upstreams-connect.js";
+import {
+  completeLoopbackOauth,
+  startOauth,
+  testUpstream,
+} from "../upstreams-connect.js";
+import {
+  UpstreamServiceError,
+  createUpstream,
+  deleteUpstream,
+  getOwnedUpstream,
+  listUpstreams,
+  markReconnected,
+  toView,
+  updateUpstream,
+  hashOauthBrowserNonce,
+  oauthBrowserNonceMatches,
+  oauthStateIsFresh,
+} from "../upstreams-service.js";
 
 type Env = { Variables: { userId: string; userEmail: string } };
 
