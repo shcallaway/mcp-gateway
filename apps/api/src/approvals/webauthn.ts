@@ -18,7 +18,7 @@ import { and, eq } from "drizzle-orm";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { webauthnCredentials } from "../db/schema.js";
-import { forgetPasskeyCount } from "./store.js";
+import { forgetPasskeyCount } from "./policy-store.js";
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const challenges = new Map<

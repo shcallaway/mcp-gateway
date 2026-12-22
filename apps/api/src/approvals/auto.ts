@@ -24,9 +24,9 @@ import {
 } from "./judge.js";
 import { promoteHoldReason } from "./main-check.js";
 import { endModes } from "./modes.js";
+import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { canonicalJson, redactArgs } from "./redact.js";
-import type { GateInput } from "./store.js";
 
 export type AutoOutcome =
   | { approve: true; reason: string; model: string }

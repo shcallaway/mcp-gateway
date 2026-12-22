@@ -27,7 +27,7 @@ import {
   resolveTtl,
   ENABLED_MODES,
 } from "../approvals/modes.js";
-import { loadPolicies } from "../approvals/store.js";
+import { loadPolicies } from "../approvals/policy-store.js";
 import { db } from "../db/client.js";
 import { gatewayTokens } from "../db/schema.js";
 import {

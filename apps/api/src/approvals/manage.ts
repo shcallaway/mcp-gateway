@@ -45,9 +45,9 @@ import {
   UpstreamServiceError,
 } from "../upstreams-service.js";
 import { ENABLED_MODES, isLoosening, ModeError, resolveTtl } from "./modes.js";
+import { getPolicy } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { looksSecret, SECRET_KEY } from "./redact.js";
-import { getPolicy } from "./store.js";
 
 /** Rule recorded on held management requests (not a policy; can't be edited). */
 export const MANAGE_GATED_RULE = "manage_gated: always (built in)";

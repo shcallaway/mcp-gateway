@@ -26,8 +26,8 @@ import { db } from "../db/client.js";
 import { approvalModes, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit, sendSecurityAlert } from "../security.js";
+import { type GateInput, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
-import { type GateInput, requestValues } from "./store.js";
 
 /** Modes this gateway build lets a token enter. */
 export const ENABLED_MODES: readonly LooseApprovalMode[] = [

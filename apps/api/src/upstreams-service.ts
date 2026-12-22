@@ -28,7 +28,7 @@ import {
   policyChangeNeedsStepUp,
   renamePolicySlug,
   setPolicy,
-} from "./approvals/store.js";
+} from "./approvals/policy-store.js";
 import { config } from "./config.js";
 import { seal } from "./crypto.js";
 import { db } from "./db/client.js";

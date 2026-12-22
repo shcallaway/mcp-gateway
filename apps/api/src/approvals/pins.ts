@@ -27,8 +27,8 @@ import { db } from "../db/client.js";
 import { approvalPolicies, upstreams } from "../db/schema.js";
 import { connFromRow } from "../mcp/conn.js";
 import { getCatalog, peekCatalog } from "../mcp/upstream.js";
+import { forgetPolicies, loadPolicies } from "./policy-store.js";
 import { isPinnedTool, matchToolRule } from "./policy.js";
-import { forgetPolicies, loadPolicies } from "./store.js";
 
 export class PinError extends Error {
   constructor(

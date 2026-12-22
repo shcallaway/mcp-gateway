@@ -41,20 +41,22 @@ import {
 } from "./auto.js";
 import { type CallResult, runApproved, runCall } from "./execute.js";
 import { activeMode, applyMode, recordModePass } from "./modes.js";
-import type { GateDecision } from "./policy.js";
-import { type RecipientLookup, recordRecipients } from "./recipients.js";
-import { argsHash, canonicalJson, redactArgs } from "./redact.js";
 import {
   type ApprovalMode,
   type GateInput,
   decideCall,
-  expireStale,
   loadPolicies,
   newRequestId,
+  requestValues,
+} from "./policy-store.js";
+import type { GateDecision } from "./policy.js";
+import { type RecipientLookup, recordRecipients } from "./recipients.js";
+import { argsHash, canonicalJson, redactArgs } from "./redact.js";
+import {
+  expireStale,
   REQUEST_TTL_MS,
   type RequestRow,
   readResult,
-  requestValues,
   type StoredResult,
   viaOf,
   windowScope,

@@ -65,8 +65,8 @@ import {
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
 import type { ItemPreview } from "./batch.js";
+import { type GateInput, loadPolicies, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
-import { type GateInput, loadPolicies, requestValues } from "./store.js";
 
 export type WindowRow = typeof autoApproveWindows.$inferSelect;
 

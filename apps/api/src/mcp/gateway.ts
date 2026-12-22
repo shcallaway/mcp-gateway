@@ -43,18 +43,18 @@ import {
 } from "../approvals/manage.js";
 import { activeMode, applyMode } from "../approvals/modes.js";
 import {
-  builtinRecipientSpec,
-  describeRecipients,
-  type RecipientLookup,
-  recordRecipients,
-} from "../approvals/recipients.js";
-import {
   decideCall,
   effectiveMode,
   type GateInput,
   type GateOutcome,
   getPolicy,
-} from "../approvals/store.js";
+} from "../approvals/policy-store.js";
+import {
+  builtinRecipientSpec,
+  describeRecipients,
+  type RecipientLookup,
+  recordRecipients,
+} from "../approvals/recipients.js";
 import { config } from "../config.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";

@@ -39,14 +39,9 @@ import {
   runSequentially,
 } from "./batch.js";
 import { notifyDecided } from "./notifier.js";
+import { loadPolicies } from "./policy-store.js";
 import { canonicalJson } from "./redact.js";
-import {
-  decide,
-  expireStale,
-  loadPolicies,
-  type RequestRow,
-  viaOf,
-} from "./store.js";
+import { decide, expireStale, type RequestRow, viaOf } from "./store.js";
 import { webhookAllowedBy } from "./webhook-config.js";
 
 export type BulkKind = "request" | "batch";

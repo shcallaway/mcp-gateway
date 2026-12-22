@@ -13,6 +13,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { approvalRequests, knownRecipients } from "../db/schema.js";
 import { describeError } from "../log.js";
+import { loadPolicies } from "./policy-store.js";
 import { evaluatePolicy } from "./policy.js";
 import {
   builtinRecipientSpec,
@@ -20,7 +21,7 @@ import {
   recipientHash,
   recordRecipients,
 } from "./recipients.js";
-import { loadPolicies, readResult } from "./store.js";
+import { readResult } from "./store.js";
 
 const UNUSABLE = /^\[masked\]$|^\[nested\]$|… \[\d+ more chars\]$/;
 

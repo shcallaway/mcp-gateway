@@ -23,7 +23,7 @@ import type {
   DecidedApproval,
   PendingApproval,
 } from "./notifier.js";
-import { loadPolicies } from "./store.js";
+import { loadPolicies } from "./policy-store.js";
 import { parseWebhooks, type WebhookConfig } from "./webhook-config.js";
 
 export { parseWebhooks, type WebhookConfig };

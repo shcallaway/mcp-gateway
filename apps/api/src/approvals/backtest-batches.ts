@@ -23,9 +23,9 @@ import {
 } from "../db/schema.js";
 import { type BatchItemVerdict, judgeBatchItems } from "./auto.js";
 import type { ItemPreview } from "./batch.js";
+import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { isPinnedTool } from "./policy.js";
-import type { GateInput } from "./store.js";
 
 export const batchBacktestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(30),

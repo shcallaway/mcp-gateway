@@ -10,9 +10,8 @@ import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
 import { runApproved } from "./execute.js";
 import { notifyRequest } from "./methods.js";
+import { type GateOutcome, getPolicy } from "./policy-store.js";
 import {
-  type GateOutcome,
-  getPolicy,
   getRequest,
   readResult,
   type RequestRow,

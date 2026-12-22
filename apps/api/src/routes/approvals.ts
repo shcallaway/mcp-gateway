@@ -99,15 +99,12 @@ import {
   setPin,
 } from "../approvals/pins.js";
 import {
-  decide,
   effectiveMode,
   getPolicy,
-  getRequest,
-  listRequests,
   loadPolicies,
   setPolicy,
-  viaOf,
-} from "../approvals/store.js";
+} from "../approvals/policy-store.js";
+import { decide, getRequest, listRequests, viaOf } from "../approvals/store.js";
 import {
   assertionOptions,
   deletePasskey,
