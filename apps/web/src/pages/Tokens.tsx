@@ -3,7 +3,7 @@ import {
   Page,
   Button,
   Checkbox,
-  Code,
+  CopyField,
   CodeBlock,
   ConfirmDialog,
   FormActions,
@@ -137,15 +137,11 @@ export function Tokens() {
       <PageSection>
         <SectionHeader
           title="Connecting"
-          description={
-            <>
-              The gateway speaks Streamable HTTP at <Code>{API_URL}/mcp</Code>{" "}
-              and exposes two tools: <Code>search</Code> to discover operations
-              across all your servers, and <Code>execute</Code> to run one (IDs
-              look like <Code>spotify:playMusic</Code>).
-            </>
-          }
+          description="The gateway speaks Streamable HTTP and exposes two tools: search, to discover operations across all your servers, and execute, to run one by its ID (for example spotify:playMusic)."
         />
+        <Field label="MCP endpoint">
+          <CopyField value={`${API_URL}/mcp`} label="MCP endpoint" />
+        </Field>
       </PageSection>
 
       <CreateTokenFlow
