@@ -4,7 +4,7 @@ import {
   AlertDescription,
   SettingsPage,
   StatusBadge,
-  type StatusValue,
+  type Status,
   FormActions,
   Facts,
   Field,
@@ -24,11 +24,20 @@ import { pageStatus } from "../lib/page-status";
 import { isNonEmpty } from "../lib/strings";
 
 const STATUS_OF = {
-  disabled: { tone: "off", label: "Off" },
-  starting: { tone: "pending", label: "Starting" },
-  connected: { tone: "ok", label: "Connected" },
-  error: { tone: "failing", label: "Error" },
-} as const satisfies Record<TailnetView["status"], StatusValue>;
+  disabled: "off",
+  starting: "pending",
+  connected: "ok",
+  error: "failing",
+} as const satisfies Record<TailnetView["status"], Status>;
+
+/** A tailnet's state: gui's badge, or plain "Connected" (gui does not badge ok). */
+function TailnetState({ status }: { status: TailnetView["status"] }) {
+  return status === "connected" ? (
+    "Connected"
+  ) : (
+    <StatusBadge status={STATUS_OF[status]} />
+  );
+}
 
 function ToolApprovals() {
   return (
@@ -105,7 +114,6 @@ export function Settings() {
   return (
     <SettingsPage
       title="Settings"
-      menuLabel="the Organization tailnet"
       {...(tailnet === undefined || (!tailnet.enabled && !tailnet.authKeySet)
         ? {}
         : {
@@ -147,7 +155,7 @@ export function Settings() {
               items={[
                 {
                   label: "Organization tailnet",
-                  value: <StatusBadge status={STATUS_OF[tailnet.status]} />,
+                  value: <TailnetState status={tailnet.status} />,
                 },
                 ...(tailnet.status === "connected" &&
                 isNonEmpty(tailnet.dnsName)
@@ -171,11 +179,9 @@ export function Settings() {
                 {
                   label: "Personal tailnet",
                   value: tailnet.networks.personal.configured ? (
-                    <StatusBadge
-                      status={STATUS_OF[tailnet.networks.personal.status]}
-                    />
+                    <TailnetState status={tailnet.networks.personal.status} />
                   ) : (
-                    <StatusBadge status={STATUS_OF.disabled} />
+                    <TailnetState status="disabled" />
                   ),
                 },
               ]}
