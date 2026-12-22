@@ -126,7 +126,9 @@ function AuthFields({
     return (
       <Field
         label="Bearer token"
-        {...(upstream ? { hint: "Leave blank to keep the current token." } : {})}
+        {...(upstream
+          ? { hint: "Leave blank to keep the current token." }
+          : {})}
       >
         <Input
           type="password"
@@ -145,10 +147,7 @@ function AuthFields({
           label="OAuth client ID (optional)"
           hint="Leave blank to auto-register with the server. After saving, click Connect on the server to authorize."
         >
-          <Input
-            value={form.oauthClientId}
-            onChange={set("oauthClientId")}
-          />
+          <Input value={form.oauthClientId} onChange={set("oauthClientId")} />
         </Field>
         {form.oauthClientId && (
           <Field label="OAuth client secret (optional)">
