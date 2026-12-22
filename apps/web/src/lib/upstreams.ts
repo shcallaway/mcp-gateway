@@ -59,7 +59,7 @@ const HEALTH_TONE = {
 } as const satisfies Record<UpstreamHealthStatus, Status>;
 
 /** The badge for a server: the tone above and the gateway's own word for the health. */
-export function healthStatus(status: UpstreamHealthStatus): StatusValue {
+function healthStatus(status: UpstreamHealthStatus): StatusValue {
   const word = HEALTH_LABEL[status];
   return {
     tone: HEALTH_TONE[status],
