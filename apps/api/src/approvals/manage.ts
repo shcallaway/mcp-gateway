@@ -231,6 +231,9 @@ async function holdAddServer(
   });
 }
 
+const previewIfUrl = (value: unknown) =>
+  typeof value === "string" ? previewUrl(value) : value;
+
 async function holdUpdateServer(
   userId: string,
   input: unknown,
@@ -267,15 +270,13 @@ async function holdUpdateServer(
     if (next === undefined || next === was) return;
     changes[field] = { was: show(was), becomes: show(next) };
   };
-  const url = (value: unknown) =>
-    typeof value === "string" ? previewUrl(value) : value;
   compare("slug", before.slug, patch.slug);
   compare("name", before.name, patch.name);
   compare("description", before.description, patch.description);
   compare("notes", before.notes, patch.notes, (value) =>
     typeof value === "string" ? clip(value) : value,
   );
-  compare("url", before.url, patch.url, url);
+  compare("url", before.url, patch.url, previewIfUrl);
   compare("network", before.network, networkOfInput(patch));
   compare("enabled", before.enabled, patch.enabled);
   compare(

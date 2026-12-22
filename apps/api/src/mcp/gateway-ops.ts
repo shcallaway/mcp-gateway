@@ -35,17 +35,8 @@ import {
   tailnetView,
   updateTailnetSettings,
 } from "../tailnet.js";
-import {
-  UpstreamServiceError,
-  createUpstream,
-  deleteUpstream,
-  getOwnedUpstreamBySlug,
-  listUpstreams,
-  startOauth,
-  testUpstream,
-  toView,
-  updateUpstream,
-} from "../upstreams-service.js";
+import { UpstreamServiceError, createUpstream, deleteUpstream, getOwnedUpstreamBySlug, listUpstreams, toView, updateUpstream } from "../upstreams-service.js";
+import { startOauth, testUpstream } from "../upstreams-connect.js";
 import { connFromRow } from "./conn.js";
 import { getCatalog } from "./upstream.js";
 

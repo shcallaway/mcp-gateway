@@ -111,6 +111,16 @@ const OAUTH_FLOW_FAILURE =
   /trying to load (well-known OAuth|OAuth|OpenID provider)|Protected Resource Metadata|Protected resource .* does not match|Incompatible auth server|OAuth client information|client authentication method|client_secret_basic/;
 const AUTH_SERVER_DOWN = /^HTTP (5\d\d) trying to load/;
 
+/** Health outcome for the MCP protocol errors that mean a timeout or a dropped connection. */
+function mcpErrorOutcome(e: unknown): HealthOutcome | null {
+  if (!(e instanceof McpError)) return null;
+  if (e.code === ErrorCode.RequestTimeout)
+    return { status: "unreachable", reason: "the request timed out" };
+  if (e.code === ErrorCode.ConnectionClosed)
+    return { status: "unreachable", reason: "the connection was closed" };
+  return null;
+}
+
 /** Health outcome for the plain-Error messages the SDK's OAuth client raises, if `message` is one. */
 function oauthFlowOutcome(message: string): HealthOutcome | null {
   const down = AUTH_SERVER_DOWN.exec(message);
@@ -177,12 +187,8 @@ export function classifyError(err: unknown): HealthOutcome {
         reason: `no response within ${Math.round(e.timeoutMs / 1000)}s`,
       };
     }
-    if (e instanceof McpError && e.code === ErrorCode.RequestTimeout) {
-      return { status: "unreachable", reason: "the request timed out" };
-    }
-    if (e instanceof McpError && e.code === ErrorCode.ConnectionClosed) {
-      return { status: "unreachable", reason: "the connection was closed" };
-    }
+    const mcpOutcome = mcpErrorOutcome(e);
+    if (mcpOutcome) return mcpOutcome;
     if (e instanceof TailnetUnavailableError) {
       return {
         status: "unreachable",
