@@ -191,6 +191,21 @@ function AuthFields({
   return null;
 }
 
+function initialForm(upstream: UpstreamView | null): UpstreamForm {
+  if (!upstream) return emptyForm;
+  return {
+    ...emptyForm,
+    slug: upstream.slug,
+    name: upstream.name,
+    description: upstream.description ?? "",
+    notes: upstream.notes ?? "",
+    url: upstream.url ?? "",
+    authType: upstream.authType,
+    network: upstream.network,
+    oauthRedirectMode: upstream.oauthRedirectMode,
+  };
+}
+
 export function ServerForm({
   upstream,
   onClose,
@@ -198,21 +213,7 @@ export function ServerForm({
   upstream: UpstreamView | null;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState<UpstreamForm>(
-    upstream
-      ? {
-          ...emptyForm,
-          slug: upstream.slug,
-          name: upstream.name,
-          description: upstream.description ?? "",
-          notes: upstream.notes ?? "",
-          url: upstream.url ?? "",
-          authType: upstream.authType,
-          network: upstream.network,
-          oauthRedirectMode: upstream.oauthRedirectMode,
-        }
-      : emptyForm,
-  );
+  const [form, setForm] = useState<UpstreamForm>(initialForm(upstream));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
