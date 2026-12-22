@@ -181,6 +181,10 @@ export interface SearchPage {
   nextCursor?: string;
 }
 
+function records(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value) ? value.map(recordOf) : [];
+}
+
 /**
  * Parse a gateway-dialect `search` result page. Payloads vary:
  * {operations: [...]} (spotify/instagram), a bare array (warp), or a query-first server’s
@@ -191,8 +195,6 @@ export function parseSearchPage(
   preferName: boolean,
 ): SearchPage {
   const parsed = parseJson(firstText(searchRes));
-  const records = (value: unknown): Array<Record<string, unknown>> =>
-    Array.isArray(value) ? value.map(recordOf) : [];
   const meta = Array.isArray(parsed) ? {} : recordOf(parsed);
   const rawOps = Array.isArray(parsed)
     ? records(parsed)
