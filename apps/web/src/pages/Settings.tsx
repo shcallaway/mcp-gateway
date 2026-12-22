@@ -1,11 +1,10 @@
 import {
-  Inline,
+  ResourceList,
   Alert,
   AlertDescription,
   SettingsPage,
   StatusBadge,
   type StatusValue,
-  Button,
   FormActions,
   Facts,
   Field,
@@ -30,6 +29,38 @@ const STATUS_OF = {
   connected: { tone: "ok", label: "Connected" },
   error: { tone: "failing", label: "Error" },
 } as const satisfies Record<TailnetView["status"], StatusValue>;
+
+function ToolApprovals() {
+  return (
+    <SettingsSection
+      title="Tool approvals"
+      description="Manage server policies, gated calls and passkeys."
+    >
+      <ResourceList
+        aria-label="Tool approvals"
+        linkAs={Link}
+        items={[
+          ...(isNonEmpty(APPROVALS_URL)
+            ? [
+                {
+                  id: "approvals",
+                  title: "Approvals",
+                  description: "Server policies, gated calls and passkeys.",
+                  href: APPROVALS_URL,
+                },
+              ]
+            : []),
+          {
+            id: "approver-clients",
+            title: "Approver clients",
+            description: "Keys and notification subscriptions.",
+            to: "/approver-clients",
+          },
+        ]}
+      />
+    </SettingsSection>
+  );
+}
 
 export function Settings() {
   const queryClient = useQueryClient();
@@ -216,23 +247,7 @@ export function Settings() {
           </Stack>
         </SettingsSection>
       )}
-      <SettingsSection
-        title="Tool approvals"
-        description="Manage server policies, gated calls and passkeys."
-      >
-        <Inline>
-          {isNonEmpty(APPROVALS_URL) ? (
-            <Button asChild variant="outline">
-              <a href={APPROVALS_URL}>Open approvals</a>
-            </Button>
-          ) : (
-            <p>Approvals UI not configured</p>
-          )}
-          <Button asChild variant="outline">
-            <Link to="/approver-clients">Approver clients</Link>
-          </Button>
-        </Inline>
-      </SettingsSection>
+      <ToolApprovals />
     </SettingsPage>
   );
 }

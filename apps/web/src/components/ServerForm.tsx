@@ -3,7 +3,7 @@ import {
   ChoiceGroup,
   Checkbox,
   Code,
-  Dialog,
+  DetailSheet,
   Field,
   ActionMessage,
   Input,
@@ -143,7 +143,11 @@ function AuthFields({
   if (form.authType === "oauth") {
     return (
       <>
-        <Field label="OAuth client ID" optional>
+        <Field
+          label="OAuth client ID"
+          optional
+          hint="After saving, click Connect on the server to authorize."
+        >
           <Input
             placeholder="leave blank to auto-register with the server"
             value={form.oauthClientId}
@@ -173,7 +177,6 @@ function AuthFields({
             }}
           />
         </Field>
-        <p>After saving, click Connect on the server to authorize.</p>
       </>
     );
   }
@@ -238,7 +241,7 @@ export function ServerForm({
     };
 
   return (
-    <Dialog
+    <DetailSheet
       open
       onClose={onClose}
       title={upstream ? `Edit ${upstream.name}` : "Add server"}
@@ -341,27 +344,30 @@ export function ServerForm({
               }))}
             />
           </Field>
-          <Field
-            label="Authentication"
-            {...(upstream
-              ? { hint: "Auth type can't change after creation." }
-              : {})}
-          >
-            <ChoiceGroup
-              aria-label="Authentication"
-              value={form.authType}
-              disabled={Boolean(upstream)}
-              onValueChange={(v) => {
-                const authType = upstreamAuthTypeSchema.safeParse(v);
-                if (authType.success)
-                  setForm((f) => ({ ...f, authType: authType.data }));
-              }}
-              options={(["bearer", "oauth", "none"] as const).map((t) => ({
-                value: t,
-                label: AUTH_LABEL[t],
-              }))}
-            />
-          </Field>
+          {upstream ? (
+            <Field
+              label="Authentication"
+              hint="Can't change after the server is added."
+            >
+              <Input readOnly value={AUTH_LABEL[form.authType]} />
+            </Field>
+          ) : (
+            <Field label="Authentication">
+              <ChoiceGroup
+                aria-label="Authentication"
+                value={form.authType}
+                onValueChange={(v) => {
+                  const authType = upstreamAuthTypeSchema.safeParse(v);
+                  if (authType.success)
+                    setForm((f) => ({ ...f, authType: authType.data }));
+                }}
+                options={(["bearer", "oauth", "none"] as const).map((t) => ({
+                  value: t,
+                  label: AUTH_LABEL[t],
+                }))}
+              />
+            </Field>
+          )}
           <AuthFields
             form={form}
             upstream={upstream}
@@ -371,6 +377,6 @@ export function ServerForm({
           <ActionMessage tone="error">{error}</ActionMessage>
         </Stack>
       </form>
-    </Dialog>
+    </DetailSheet>
   );
 }

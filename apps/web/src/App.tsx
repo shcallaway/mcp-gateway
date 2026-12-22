@@ -71,9 +71,10 @@ function Shell() {
         },
       ]}
       user={{
-        name: isNonEmpty(session.user.name)
-          ? session.user.name
-          : session.user.email,
+        ...(isNonEmpty(session.user.name) &&
+        session.user.name.toLowerCase() !== session.user.email.toLowerCase()
+          ? { name: session.user.name }
+          : {}),
         email: session.user.email,
         onSignOut: () => void signOut(),
       }}

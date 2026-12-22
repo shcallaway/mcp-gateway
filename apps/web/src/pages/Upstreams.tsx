@@ -15,6 +15,7 @@ import { ServerDetail, TestResult } from "../components/ServerDetail";
 import { ServerForm } from "../components/ServerForm";
 import {
   FinishSignIn,
+  primaryActionOf,
   serverItem,
   type ServerItemHandlers,
 } from "../components/ServerItems";
@@ -393,6 +394,7 @@ export function Upstreams() {
         <ServerDetail
           upstream={browsingServer}
           test={testResults[browsingServer.id]}
+          action={primaryActionOf(browsingServer, handlersFor(browsingServer))}
           onClose={() => {
             setBrowsing(null);
           }}

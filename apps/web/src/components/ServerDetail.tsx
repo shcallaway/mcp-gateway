@@ -4,6 +4,7 @@ import {
   ResourceList,
   Alert,
   AlertDescription,
+  AlertTitle,
   CodeBlock,
   Input,
   LoadingState,
@@ -11,6 +12,11 @@ import {
   DetailSheet,
   MetaLine,
   Stack,
+  Button,
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+  Prose,
 } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -47,14 +53,31 @@ function problemOf(u: UpstreamView): string | null {
 export function ServerDetail({
   upstream: u,
   test: t,
+  action,
   onClose,
 }: {
   upstream: UpstreamView;
   test: UpstreamTestResult | "testing" | undefined;
+  /** The server's one fix (Connect, Reconnect, Test again), so you can act without closing. */
+  action: { label: string; onClick: () => void } | null;
   onClose: () => void;
 }) {
   return (
-    <DetailSheet open onClose={onClose} title={u.name} status={serverStatus(u)}>
+    <DetailSheet
+      open
+      onClose={onClose}
+      title={u.name}
+      status={serverStatus(u)}
+      {...(action === null
+        ? {}
+        : {
+            footer: (
+              <Button type="button" onClick={action.onClick}>
+                {action.label}
+              </Button>
+            ),
+          })}
+    >
       <Stack>
         <Facts
           items={[
@@ -81,7 +104,12 @@ export function ServerDetail({
           ].filter((item) => item !== null)}
         />
         {isNonEmpty(problemOf(u)) && (
-          <Alert tone={isFailing(u.health.status) ? "danger" : "info"}>
+          <Alert tone={isFailing(u.health.status) ? "danger" : "warning"}>
+            <AlertTitle>
+              {isFailing(u.health.status)
+                ? "This server is failing"
+                : "This server needs attention"}
+            </AlertTitle>
             <AlertDescription>{problemOf(u)}</AlertDescription>
           </Alert>
         )}
@@ -101,6 +129,7 @@ export function TestResult({
   if (!t.ok)
     return (
       <Alert tone="danger">
+        <AlertTitle>The last test failed</AlertTitle>
         <AlertDescription>{t.error}</AlertDescription>
       </Alert>
     );
@@ -133,6 +162,7 @@ export function TestResult({
 function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const { data, isLoading, error } = useQuery({
     queryKey: ["operations", upstream.id],
     queryFn: () =>
@@ -165,11 +195,40 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   return (
     <Stack gap="sm">
       {isNonEmpty(data.instructions) && (
-        <CodeBlock
-          label="Server instructions (published by the server itself)"
-          value={data.instructions}
-          wrap
-        />
+        <Disclosure>
+          <DisclosureTrigger>Server instructions</DisclosureTrigger>
+          <DisclosureContent>
+            <Stack gap="sm">
+              <Prose>
+                {data.instructions
+                  .split(/\n\s*\n/)
+                  .map((paragraph) => paragraph.trim())
+                  .filter((paragraph) => paragraph !== "")
+                  .map((paragraph) => (
+                    <p key={paragraph}>{paragraph}</p>
+                  ))}
+              </Prose>
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(data.instructions ?? "")
+                      .then(() => {
+                        setCopied(true);
+                        setTimeout(() => {
+                          setCopied(false);
+                        }, 1500);
+                      });
+                  }}
+                >
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            </Stack>
+          </DisclosureContent>
+        </Disclosure>
       )}
       <Stack gap="sm">
         <Input
@@ -182,8 +241,9 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
         />
         <MetaLine
           items={[
-            `${shown.length} of ${data.operations.length} operations`,
-            `via ${MODE_LABEL[data.mode]}`,
+            q === ""
+              ? `${data.operations.length} operations`
+              : `${shown.length} of ${data.operations.length} operations`,
           ]}
         />
       </Stack>

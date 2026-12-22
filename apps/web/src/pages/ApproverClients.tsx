@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   CardBody,
+  FormActions,
   CodeBlock,
   ConfirmDialog,
   EmptyState,
@@ -157,16 +158,14 @@ function CredentialList({
       items={items.map((item) => ({
         id: item.id,
         title: item.label ?? "Unlabeled subscription",
-        description: [
-          "url" in item ? item.url : null,
+        ...("url" in item ? { description: item.url } : {}),
+        meta: [
           `Created ${displayDate(item.createdAt, "not recorded")}`,
           "expiresAt" in item
             ? `${Date.parse(item.expiresAt) <= now ? "Expired " : "Expires "}${displayDate(item.expiresAt, "not recorded")}`
             : null,
           `${kind === "key" ? "Last used" : "Last delivered"} ${displayDate(item.lastUsedAt, "not recorded")}`,
-        ]
-          .filter((part) => part !== null)
-          .join(" · "),
+        ].filter((part) => part !== null),
         ...("expiresAt" in item && Date.parse(item.expiresAt) <= now
           ? { status: { tone: "failing", label: "Expired" } as const }
           : {}),
@@ -211,58 +210,50 @@ function ConnectClientForm({
   onConnect: () => void;
 }) {
   return urls.length ? (
-    <Card>
-      <CardBody>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onConnect();
-          }}
-        >
-          <Stack>
-            <Field label="Client label">
-              <Input
-                required
-                maxLength={40}
-                pattern={String.raw`[a-z][a-z0-9_\-]{0,39}`}
-                placeholder="discord"
-                value={label}
-                onChange={(e) => {
-                  setLabel(e.target.value);
-                }}
-              />
-            </Field>
-            <Field label="Notify URL">
-              <Select
-                required
-                value={selected}
-                onChange={(e) => {
-                  setUrl(e.target.value);
-                }}
-              >
-                <option value="" disabled>
-                  Select a URL
-                </option>
-                {urls.map((notifyUrl) => (
-                  <option key={notifyUrl} value={notifyUrl}>
-                    {notifyUrl}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <div>
-              <Button
-                type="submit"
-                loading={loading}
-                disabled={disabled || !selected}
-              >
-                Connect client
-              </Button>
-            </div>
-          </Stack>
-        </form>
-      </CardBody>
-    </Card>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onConnect();
+      }}
+    >
+      <Stack>
+        <Field label="Client label">
+          <Input
+            required
+            maxLength={40}
+            pattern={String.raw`[a-z][a-z0-9_\-]{0,39}`}
+            placeholder="discord"
+            value={label}
+            onChange={(e) => {
+              setLabel(e.target.value);
+            }}
+          />
+        </Field>
+        <Field label="Notify URL">
+          <Select
+            required
+            value={selected}
+            onChange={(e) => {
+              setUrl(e.target.value);
+            }}
+          >
+            <option value="" disabled>
+              Select a URL
+            </option>
+            {urls.map((notifyUrl) => (
+              <option key={notifyUrl} value={notifyUrl}>
+                {notifyUrl}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <FormActions
+          submitLabel="Connect client"
+          submitting={loading}
+          submitDisabled={disabled || !selected}
+        />
+      </Stack>
+    </form>
   ) : (
     <EmptyState title="No notification URLs have been allowlisted." />
   );
@@ -403,7 +394,6 @@ export function ApproverClients() {
                       label="Environment variables"
                       value={reveal.block}
                       copyLabel="Copy environment variables"
-                      wrap
                     />
                     {reveal.railway && railwayVariables !== undefined && (
                       <p>

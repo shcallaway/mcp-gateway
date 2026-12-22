@@ -40,12 +40,12 @@ export interface ServerItemHandlers {
   onRemove: () => void;
 }
 
-interface RowAction {
+export interface RowAction {
   label: string;
   onClick: () => void;
 }
 
-function primaryActionOf(
+export function primaryActionOf(
   u: UpstreamView,
   h: ServerItemHandlers,
 ): RowAction | null {
