@@ -17,6 +17,7 @@ import { and, eq } from "drizzle-orm";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { webauthnCredentials } from "../db/schema.js";
+import { required } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import { forgetPasskeyCount } from "./policy-store.js";
 
@@ -208,7 +209,7 @@ export async function assertionOptions(
   const usable = await usablePasskeys(userId, origin);
   if (usable.length === 0) return null;
   const rps = [...new Set(usable.map(passkeyRpId))];
-  const chosen = rps.includes(rpId) ? rpId : (rps[0] as string);
+  const chosen = rps.includes(rpId) ? rpId : required(rps[0], "passkey rp id");
   const existing = usable.filter((c) => passkeyRpId(c) === chosen);
   const options = await generateAuthenticationOptions({
     rpID: chosen,

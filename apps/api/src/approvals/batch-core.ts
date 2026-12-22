@@ -75,6 +75,11 @@ export interface ItemPreview {
   judge?: { verdict: "approve" | "escalate"; reason: string };
 }
 
+/** Batch item rows are never shadow records; treat one defensively as pending. */
+export function itemStatusOf(status: RequestRow["status"]): ItemStatus {
+  return status === "shadow" ? "pending" : status;
+}
+
 export type ItemStatus =
   | "pending"
   | "approved"
@@ -272,7 +277,7 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
     let result: CallResult | null = null;
     const row = isNonEmpty(p.request_id) ? rows.get(p.request_id) : undefined;
     if (row) {
-      status = row.status as ItemStatus;
+      status = itemStatusOf(row.status);
       const stored: StoredResult | null = readResult(row);
       if (stored) {
         result = { isError: stored.isError, content: stored.content };

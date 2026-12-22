@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 /**
  * new_recipient approval rules: who a send reaches, and whether that
  * recipient is already known for the server.
@@ -16,14 +17,13 @@
  * address or conversation id in the clear.
  */
 
-import { createHash, createHmac } from "node:crypto";
-
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ApprovalRecipientSpec } from "shared";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { knownRecipients } from "../db/schema.js";
+import { required } from "../guards.js";
 import { describeError } from "../log.js";
 import { argValue, type GateDecision } from "./policy.js";
 import { looksSecret } from "./redact.js";
@@ -250,7 +250,9 @@ export async function resolveRecipients(
       return gate(`no recipient in the call (${spec.keys.join(", ")})`);
     const hashes = values.map((v) => recipientHash(v.value));
     const known = await knownHashes(userId, slug, hashes);
-    const unknown = values.filter((_, i) => !known.has(hashes[i] as string));
+    const unknown = values.filter(
+      (_, i) => !known.has(required(hashes[i], "hash")),
+    );
     if (unknown.length > 0)
       return {
         decision: {

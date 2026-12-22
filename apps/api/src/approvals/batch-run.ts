@@ -19,6 +19,7 @@ import {
   audit,
   finalBatchStatus,
   batchById,
+  itemStatusOf,
   previewsOf,
   stateOf,
   batchItems,
@@ -47,7 +48,8 @@ async function itemStatus(
       .from(approvalRequests)
       .where(eq(approvalRequests.id, p.request_id))
       .limit(1);
-    return (rows[0]?.status ?? "failed") as ItemStatus;
+    const status = rows[0]?.status;
+    return status === undefined ? "failed" : itemStatusOf(status);
   }
   const batch = await batchById(batchId);
   return (

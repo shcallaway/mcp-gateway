@@ -13,6 +13,7 @@ import { createRemoteJWKSet, errors, jwtVerify } from "jose";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { account, user } from "../db/schema.js";
+import { required } from "../guards.js";
 import { OIDC_PROVIDER_ID } from "../oidc.js";
 import { isNonEmpty } from "../strings.js";
 
@@ -74,6 +75,6 @@ export async function verifyApprovalsBearer(
     )
     .limit(2);
   if (rows.length !== 1) return null;
-  const row = rows[0] as { userId: string; email: string };
+  const row = required(rows[0], "account row");
   return { userId: row.userId, email: row.email, sub, clientId };
 }

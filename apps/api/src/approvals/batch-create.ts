@@ -7,6 +7,7 @@ import { config } from "../config.js";
 import { seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { required } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { type Credential } from "../security.js";
@@ -85,7 +86,7 @@ async function waveThroughModes(
   run: AutoRun,
 ): Promise<void> {
   for (const [i, item] of p.items.entries()) {
-    const decision = decisions[i] as GateDecision;
+    const decision = required(decisions[i], "gate decision");
     if (!decision.gated || item.forced || item.slug === "gateway") continue;
     const active = await activeMode(p.userId, p.credential.id, item.slug);
     if (!active) continue;
@@ -131,7 +132,11 @@ async function waveThroughWindow(
   run: AutoRun,
 ): Promise<void> {
   const gated = p.items
-    .map((item, i) => ({ item, i, decision: decisions[i] as GateDecision }))
+    .map((item, i) => ({
+      item,
+      i,
+      decision: required(decisions[i], "gate decision"),
+    }))
     .filter((x) => x.decision.gated);
   if (gated.length === 0) return;
   const covering = [];
@@ -156,7 +161,7 @@ async function waveThroughWindow(
           clientLabel: p.clientLabel,
         },
         decision,
-        (covering[n] as { id: string }).id,
+        required(covering[n], "covering window").id,
         `batch item ${i + 1}`,
         undefined,
         batchId,
@@ -170,7 +175,7 @@ async function waveThroughWindow(
     );
     return;
   }
-  run.via ??= windowVia((covering[0] as { id: string }).id);
+  run.via ??= windowVia(required(covering[0], "covering window").id);
   for (const { i, decision } of gated)
     decisions[i] = {
       ...decision,
@@ -199,7 +204,11 @@ async function waveThroughJudge(
 ): Promise<void> {
   if (config.APPROVAL_JUDGE_BATCHES !== "on") return;
   const gated = p.items
-    .map((item, i) => ({ item, i, decision: decisions[i] as GateDecision }))
+    .map((item, i) => ({
+      item,
+      i,
+      decision: required(decisions[i], "gate decision"),
+    }))
     .filter((x) => x.decision.gated);
   if (gated.length === 0) return;
   const judged: Array<BatchJudgeItem & { window?: { id: string } }> = [];
@@ -372,7 +381,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
   let strength: "any" | "strong" | null = null;
   p.items.forEach((item, i) => {
     const index = i + 1;
-    const decision = decisions[i] as GateDecision;
+    const decision = required(decisions[i], "gate decision");
     const namespaced = `${item.slug}:${item.operationId}`;
     let requestId: string | null = null;
     let shadowId: string | null = null;

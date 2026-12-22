@@ -1,4 +1,6 @@
 import { type SQL, and, count, eq, gte, notLike, or, sql } from "drizzle-orm";
+
+import { config } from "../config.js";
 /**
  * The judge engine: send one gated call to the judge and turn its answer (or
  * any failure) into approve-or-escalate. Never denies. Breakers turn the
@@ -9,10 +11,9 @@ import { type SQL, and, count, eq, gte, notLike, or, sql } from "drizzle-orm";
  * a token's auto approval mode (credentialScope, modes.ts) and an AI-review
  * auto-approve window (store.ts builds that scope from the window).
  */
-
-import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
+import { required } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
@@ -214,7 +215,7 @@ async function pool<T, R>(
     for (;;) {
       const i = next++;
       if (i >= items.length) return;
-      out[i] = await fn(items[i] as T);
+      out[i] = await fn(required(items[i], "item"));
     }
   };
   await Promise.all(

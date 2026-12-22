@@ -24,6 +24,7 @@ import {
 } from "./judge.js";
 import { checkShaOnMain } from "./main-check.js";
 import { isPinnedTool } from "./policy.js";
+import { parseShard } from "./shard.js";
 
 export const backtestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(90),
@@ -267,12 +268,10 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
   );
   const denied = eligible.filter((r) => r.status === "denied");
   const approved = eligible.filter((r) => r.status !== "denied");
-  const [shardIndex, shardCount] = (shard ?? "0/1").split("/").map(Number) as [
-    number,
-    number,
-  ];
-  if (!shardCount || shardIndex >= shardCount)
+  const parsedShard = parseShard(shard);
+  if (parsedShard === null)
     return { ok: false, error: "shard must be i/n with i < n" };
+  const { shardIndex, shardCount } = parsedShard;
   const approvedShard = approved.filter(
     (_, i) => i % shardCount === shardIndex,
   );

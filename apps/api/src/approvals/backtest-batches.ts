@@ -20,12 +20,14 @@ import {
   approvalPolicies,
   approvalRequests,
 } from "../db/schema.js";
+import { required } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import { type BatchItemVerdict, judgeBatchItems } from "./auto.js";
 import type { ItemPreview } from "./batch-core.js";
 import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { isPinnedTool } from "./policy.js";
+import { parseShard } from "./shard.js";
 
 const batchBacktestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(30),
@@ -327,7 +329,7 @@ async function replaySynthetic(userId: string, s: Synthetic) {
             index: i + 1,
             call: {
               userId,
-              slug: item.operation.split(":")[0] as string,
+              slug: required(item.operation.split(":")[0], "slug"),
               operationId: item.operation.split(":").slice(1).join(":"),
               readOnly: undefined,
               input: item.args,
@@ -482,12 +484,10 @@ export async function batchBacktest(userId: string, rawInput: unknown) {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",
     };
-  const [shardIndex, shardCount] = (shard ?? "0/1").split("/").map(Number) as [
-    number,
-    number,
-  ];
-  if (!shardCount || shardIndex >= shardCount)
+  const parsedShard = parseShard(shard);
+  if (parsedShard === null)
     return { ok: false, error: "shard must be i/n with i < n" };
+  const { shardIndex, shardCount } = parsedShard;
   const since = new Date(Date.now() - days * 86_400_000);
 
   const syntheticOut = synthetic

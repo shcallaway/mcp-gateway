@@ -108,7 +108,7 @@ export async function batchV1(
       note: i.note,
       gated: i.gated,
       request_id: i.id,
-      status: i.status as ApprovalBatchItem["status"],
+      status: i.status,
       rule: i.rule,
       rule_label: ruleLabel(i.rule),
       strength: i.strength,
