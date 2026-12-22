@@ -1,10 +1,11 @@
 import type { CatalogOperation } from "shared";
+
+import { prop, isObject, recordOf, parseJson } from "../guards.js";
 /**
  * Pure helpers for upstream dialect detection, catalog normalization, execute
  * envelope construction, and operation namespacing. No I/O; the network
  * plumbing lives in upstream.ts.
  */
-
 import { isNonEmpty } from "../strings.js";
 
 /**
@@ -115,10 +116,8 @@ export function findExecuteTool(
   const searchTool = tools.find((t) => t.name === "search");
   const execTool = tools.find((t) => t.name === "execute");
   if (!searchTool || !execTool) return undefined;
-  const required = (
-    searchTool.inputSchema as { required?: unknown } | undefined
-  )?.required;
-  if (Array.isArray(required) && required.length > 0) return undefined;
+  const requiredArgs = prop(searchTool.inputSchema, "required");
+  if (Array.isArray(requiredArgs) && requiredArgs.length > 0) return undefined;
   // The dialect's `execute` runs an operation named by a search hit, so its
   // schema declares an operation selector. An `execute` that declares
   // properties but none of the selectors runs something else (Executor's
@@ -126,11 +125,9 @@ export function findExecuteTool(
   // are `{items}` of tool paths). Treating it as the dialect crawls a catalog
   // that parses to nothing and calls with an envelope it rejects. Such a server
   // is plain MCP: its tool list is the catalog.
-  const execProps = (
-    execTool.inputSchema as { properties?: Record<string, unknown> } | undefined
-  )?.properties;
+  const execProps = prop(execTool.inputSchema, "properties");
   if (
-    execProps &&
+    isObject(execProps) &&
     Object.keys(execProps).length > 0 &&
     !EXECUTE_SELECTOR_KEYS.some((key) => key in execProps)
   )
@@ -161,12 +158,7 @@ export function buildToolsCatalog(
 
 /** Which execute arg-shape the upstream's `execute` tool declares. */
 export function detectExecArgStyle(execTool: UpstreamTool): ExecArgStyle {
-  const props =
-    (
-      execTool.inputSchema as
-        | { properties?: Record<string, unknown> }
-        | undefined
-    )?.properties ?? {};
+  const props = recordOf(prop(execTool.inputSchema, "properties"));
   // Prefer the { name, arguments } dialect when offered — it is the current
   // contract on qualified-name servers (operationId/input there is deprecated).
   if ("name" in props) return "name";
@@ -194,19 +186,13 @@ export function parseSearchPage(
   searchRes: ToolResult,
   preferName: boolean,
 ): SearchPage {
-  const parsed = JSON.parse(firstText(searchRes)) as unknown;
+  const parsed = parseJson(firstText(searchRes));
+  const records = (value: unknown): Array<Record<string, unknown>> =>
+    Array.isArray(value) ? value.map(recordOf) : [];
+  const meta = Array.isArray(parsed) ? {} : recordOf(parsed);
   const rawOps = Array.isArray(parsed)
-    ? (parsed as Array<Record<string, unknown>>)
-    : [
-        ...((parsed as { operations?: Array<Record<string, unknown>> } | null)
-          ?.operations ?? []),
-        ...((parsed as { tools?: Array<Record<string, unknown>> } | null)
-          ?.tools ?? []),
-      ];
-  const meta = (Array.isArray(parsed) ? {} : (parsed ?? {})) as Record<
-    string,
-    unknown
-  >;
+    ? records(parsed)
+    : [...records(meta.operations), ...records(meta.tools)];
   const cursor = meta.next_cursor ?? meta.nextCursor;
   return {
     operations: rawOps
@@ -242,19 +228,12 @@ export interface SearchPaging {
 }
 
 export function detectSearchPaging(searchTool: UpstreamTool): SearchPaging {
-  const props =
-    (
-      searchTool.inputSchema as
-        | { properties?: Record<string, unknown> }
-        | undefined
-    )?.properties ?? {};
-  const limit = props.limit as { maximum?: unknown } | undefined;
+  const props = recordOf(prop(searchTool.inputSchema, "properties"));
+  const limit = prop(props.limit, "maximum");
   return {
     offset: "offset" in props,
     cursor: "cursor" in props,
-    ...(typeof limit?.maximum === "number" && limit.maximum > 0
-      ? { pageSize: limit.maximum }
-      : {}),
+    ...(typeof limit === "number" && limit > 0 ? { pageSize: limit } : {}),
   };
 }
 
