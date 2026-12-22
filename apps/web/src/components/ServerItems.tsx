@@ -13,7 +13,7 @@ import type { UpstreamTestResult, UpstreamView } from "shared";
 import { isNonEmpty } from "../lib/strings";
 import { HEALTH_STATUS, timeAgo } from "../lib/upstreams";
 
-export type FixAction = "connect" | "test" | "edit" | null;
+type FixAction = "connect" | "test" | "edit" | null;
 
 /** What would fix a server that needs attention, if anything. */
 function fixActionOf(u: UpstreamView): FixAction {
