@@ -5,7 +5,7 @@
     "": {
       "name": "mcp-gateway",
       "devDependencies": {
-        "@shcallaway/lint": "https://github.com/shcallaway/lint/releases/download/v0.3.5/shcallaway-lint-0.3.5.tgz",
+        "@shcallaway/lint": "https://github.com/shcallaway/lint/releases/download/v0.3.7/shcallaway-lint-0.3.7.tgz",
         "@types/bun": "^1.5.0",
         "@types/node": "^26.6.12",
         "typescript": "7.1.2",
@@ -563,7 +563,7 @@
 
     "@shcallaway/gui": ["@shcallaway/gui@https://github.com/shcallaway/gui/releases/download/v4.0.0-next.8/shcallaway-gui-4.0.0-next.8.tgz", { "dependencies": { "@radix-ui/react-checkbox": "^1.3.11", "@radix-ui/react-dialog": "^1.1.23", "@radix-ui/react-dropdown-menu": "^2.1.24", "@radix-ui/react-slot": "^1.3.3", "@radix-ui/react-tabs": "^1.1.13", "@radix-ui/react-toggle-group": "^1.1.19", "@radix-ui/react-tooltip": "^1.4.1", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "lucide-react": "^1.33.0", "tailwind-merge": "^3.6.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "tailwindcss": "^4.0.0" }, "bin": { "gui-check": "./dist/check.mjs", "gui-codemod": "./dist/codemod.mjs", "gui-check-layout": "./dist/check-layout.mjs" } }, "sha512-8R45bxN0nvtFlFjt0/CqBzbotNY+BmGFuWqp5PWGUnEKEHn6xkXUTJ6zeASe/5NEYokfEZACeVIozNkDu4jeLg=="],
 
-    "@shcallaway/lint": ["@shcallaway/lint@https://github.com/shcallaway/lint/releases/download/v0.3.5/shcallaway-lint-0.3.5.tgz", { "dependencies": { "knip": "6.57.0", "oxfmt": "0.84.0", "oxlint": "1.99.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "bin": { "shcallaway-lint": "./bin/shcallaway-lint.mjs" } }, "sha512-QFHkCdwA1pXDLNQmeoQ9UzAFiwCmtKInfZbSWmFZqP0VDRues4s1Z5KnmgJOw8tB78gaIMryZsdKKjQK31UmNA=="],
+    "@shcallaway/lint": ["@shcallaway/lint@https://github.com/shcallaway/lint/releases/download/v0.3.7/shcallaway-lint-0.3.7.tgz", { "dependencies": { "knip": "6.57.0", "oxfmt": "0.84.0", "oxlint": "1.99.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "bin": { "shcallaway-lint": "./bin/shcallaway-lint.mjs" } }, "sha512-JK4z20J87QkD+HdJwfm2oAx6jVtGTbXe5Z6sWkgmEPMgYBs7RIHPauxSCRHNfIHXfA0xVSgcWJCTHDYuy9/9LA=="],
 
     "@simplewebauthn/server": ["@simplewebauthn/server@14.0.3", "", { "dependencies": { "@hexagon/base64": "^1.1.27", "@levischuck/tiny-cbor": "^0.2.2", "@peculiar/asn1-android": "^2.6.0", "@peculiar/asn1-ecc": "^2.6.1", "@peculiar/asn1-rsa": "^2.6.1", "@peculiar/asn1-schema": "^2.6.0", "@peculiar/asn1-x509": "^2.6.1", "@peculiar/asn1-x509-post-quantum": "^2.9.4", "@peculiar/x509": "^2.1.0", "reflect-metadata": "^0.2.2" } }, "sha512-D39/0fiDiYmGV+nraY9s63D1Ho2AX/waMLy22/9gUadTUuvbAnstfb4bpbHYbwZuV5ZLDYN1SmzDKuiHzKAA4Q=="],
 
