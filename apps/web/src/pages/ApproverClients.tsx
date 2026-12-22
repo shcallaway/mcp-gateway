@@ -167,7 +167,7 @@ function CredentialList({
           `${kind === "key" ? "Last used" : "Last delivered"} ${displayDate(item.lastUsedAt, "not recorded")}`,
         ].filter((part) => part !== null),
         ...("expiresAt" in item && Date.parse(item.expiresAt) <= now
-          ? { status: { tone: "failing", label: "Expired" } as const }
+          ? { status: "failing" as const }
           : {}),
         menu: busy
           ? []

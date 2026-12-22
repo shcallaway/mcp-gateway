@@ -1,4 +1,4 @@
-import type { Status, StatusValue } from "@shcallaway/gui";
+import type { Status } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
 import { upstreamViewSchema } from "shared";
@@ -44,7 +44,7 @@ export const HEALTH_LABEL = {
   unknown: "not checked",
 } as const satisfies Record<UpstreamHealthStatus, string>;
 
-/** gui status per health: auth gaps and routine issues are attention, outages are failing. */
+/** gui status per health (the word is gui's; the specific health is on the detail): auth gaps and routine issues are attention, outages are failing. */
 const HEALTH_TONE = {
   ok: "ok",
   healthy: "ok",
@@ -58,20 +58,9 @@ const HEALTH_TONE = {
   no_operations: "attention",
 } as const satisfies Record<UpstreamHealthStatus, Status>;
 
-/** The badge for a server: the tone above and the gateway's own word for the health. */
-function healthStatus(status: UpstreamHealthStatus): StatusValue {
-  const word = HEALTH_LABEL[status];
-  return {
-    tone: HEALTH_TONE[status],
-    label: `${word.charAt(0).toUpperCase()}${word.slice(1)}`,
-  };
-}
-
 /** A server's badge: off when it is disabled, otherwise its health. */
-export function serverStatus(u: UpstreamView): StatusValue {
-  return u.enabled
-    ? healthStatus(u.health.status)
-    : { tone: "off", label: "Disabled" };
+export function serverStatus(u: UpstreamView): Status {
+  return u.enabled ? HEALTH_TONE[u.health.status] : "off";
 }
 
 export function isFailing(status: UpstreamHealthStatus): boolean {

@@ -68,7 +68,7 @@
     "apps/web": {
       "name": "web",
       "dependencies": {
-        "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v4.0.0-next.15/shcallaway-gui-4.0.0-next.15.tgz",
+        "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v4.0.0-next.16/shcallaway-gui-4.0.0-next.16.tgz",
         "@tanstack/react-query": "^5.101.4",
         "better-auth": "^1.7.14",
         "react": "^19.2.8",
@@ -565,7 +565,7 @@
 
     "@shcallaway/approvals-protocol": ["@shcallaway/approvals-protocol@https://github.com/shcallaway/approvals-protocol/releases/download/v0.3.0/shcallaway-approvals-protocol-0.3.0.tgz", {}, "sha512-A+TfNi+8SHJtS3S/nwtN2kFVF5idyl4E0Pvqc/AaMvNSOl69qOFWEtsFE64fyZZiaYNcwsdKTRCYiyWlGFb5tg=="],
 
-    "@shcallaway/gui": ["@shcallaway/gui@https://github.com/shcallaway/gui/releases/download/v4.0.0-next.15/shcallaway-gui-4.0.0-next.15.tgz", { "dependencies": { "@radix-ui/react-checkbox": "^1.3.11", "@radix-ui/react-dialog": "^1.1.23", "@radix-ui/react-dropdown-menu": "^2.1.24", "@radix-ui/react-slot": "^1.3.3", "@radix-ui/react-switch": "^1.4.6", "@radix-ui/react-tabs": "^1.1.13", "@radix-ui/react-toggle-group": "^1.1.19", "@radix-ui/react-tooltip": "^1.4.1", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "lucide-react": "^1.33.0", "tailwind-merge": "^3.6.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "tailwindcss": "^4.0.0" }, "bin": { "gui-check": "./dist/check.mjs", "gui-codemod": "./dist/codemod.mjs", "gui-check-layout": "./dist/check-layout.mjs" } }, "sha512-MbpD9GxoZJ1sDYZjNgRKr6OT31dOvpEJabdizx/hxlbvo9Pyi5a4XbEdt9ZU9uYHUiSjNbbMUMZ4FpB3EbFjbw=="],
+    "@shcallaway/gui": ["@shcallaway/gui@https://github.com/shcallaway/gui/releases/download/v4.0.0-next.16/shcallaway-gui-4.0.0-next.16.tgz", { "dependencies": { "@radix-ui/react-checkbox": "^1.3.11", "@radix-ui/react-dialog": "^1.1.23", "@radix-ui/react-dropdown-menu": "^2.1.24", "@radix-ui/react-slot": "^1.3.3", "@radix-ui/react-switch": "^1.4.6", "@radix-ui/react-tabs": "^1.1.13", "@radix-ui/react-toggle-group": "^1.1.19", "@radix-ui/react-tooltip": "^1.4.1", "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "lucide-react": "^1.33.0", "tailwind-merge": "^3.6.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "tailwindcss": "^4.0.0" }, "bin": { "gui-check": "./dist/check.mjs", "gui-codemod": "./dist/codemod.mjs", "gui-check-layout": "./dist/check-layout.mjs" } }, "sha512-qvdmtWDq9AOTEpyq3Ny66X6tFnA0ZZiXdxXqLiLjPPhLPpANRpgywOf3pjjOLlnnAsWl7C85eHb7QPOihG3RRA=="],
 
     "@shcallaway/lint": ["@shcallaway/lint@https://github.com/shcallaway/lint/releases/download/v0.4.0/shcallaway-lint-0.4.0.tgz", { "dependencies": { "knip": "6.57.0", "oxfmt": "0.84.0", "oxlint": "1.99.0", "oxlint-tsgolint": "7.1.2000", "typescript": "7.1.2" }, "bin": { "shcallaway-lint": "./bin/shcallaway-lint.mjs" } }, "sha512-/syQYwC+gy7CxPFoSFLSx4YG658ILPf45ZcaPHXesyXMEIh8RXsjMEmpm3fTxWPyR8kpipjzL+ArK6902IdAyA=="],
 

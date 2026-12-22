@@ -144,8 +144,7 @@ function AuthFields({
     return (
       <>
         <Field
-          label="OAuth client ID"
-          optional
+          label="OAuth client ID (optional)"
           hint="After saving, click Connect on the server to authorize."
         >
           <Input
@@ -155,7 +154,7 @@ function AuthFields({
           />
         </Field>
         {form.oauthClientId && (
-          <Field label="OAuth client secret" optional>
+          <Field label="OAuth client secret (optional)">
             <Input
               type="password"
               value={form.oauthClientSecret}
@@ -281,8 +280,7 @@ export function ServerForm({
             />
           </Field>
           <Field
-            label="Description"
-            optional
+            label="Description (optional)"
             hint={
               <>
                 Tells agents what this server does — shown in the{" "}

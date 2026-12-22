@@ -378,8 +378,7 @@ function CreateTokenFlow({
             />
           </>
           <Field
-            label="IP allowlist"
-            optional
+            label="IP allowlist (optional)"
             hint="The token only works from these IPs or CIDR ranges. Leave empty for clients without a fixed IP."
           >
             <Input
@@ -487,7 +486,7 @@ function EditTokenFlow({
               label="Manage servers with approval"
             />
           ) : null}
-          <Field label="IP allowlist" optional hint="Empty means any IP.">
+          <Field label="IP allowlist (optional)" hint="Empty means any IP.">
             <Input
               placeholder="203.0.113.7, 198.51.100.0/24"
               value={editIps}
