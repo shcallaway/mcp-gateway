@@ -87,9 +87,7 @@ export function Login() {
           Dashboard sign-in is not configured.
         </ActionMessage>
       )}
-      <ActionMessage tone="error">
-        {error}
-      </ActionMessage>
+      <ActionMessage tone="error">{error}</ActionMessage>
     </AuthScreen>
   );
 }

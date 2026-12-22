@@ -1,8 +1,10 @@
 /** The server detail panel and test results (split from Upstreams.tsx). */
 import {
+  Dialog,
+  Inline,
+  ResourceList,
   Alert,
   AlertDescription,
-  Badge,
   Code,
   CodeBlock,
   Input,
@@ -14,16 +16,12 @@ import {
 } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type {
-  CatalogOperation,
-  UpstreamTestResult,
-  UpstreamView,
-} from "shared";
+import type { UpstreamTestResult, UpstreamView } from "shared";
 import { upstreamOperationsResultSchema } from "shared";
 
 import { apiTyped } from "../lib/api";
 import { isNonEmpty } from "../lib/strings";
-import { HEALTH_TONE } from "../lib/upstreams";
+import { HEALTH_STATUS } from "../lib/upstreams";
 import { NETWORK_LABEL, AUTH_LABEL } from "./ServerForm";
 
 /** Human labels for how the gateway talks to a server. */
@@ -58,26 +56,19 @@ export function ServerDetail({
   onClose: () => void;
 }) {
   return (
-    <Sheet open onClose={onClose} title={u.name} className="overflow-y-auto">
+    <Sheet open onClose={onClose} title={u.name}>
       <SheetClose />
       <Stack>
-        <div className="pr-8">
-          <h2 className="text-lg font-semibold">{u.name}</h2>
-          {isNonEmpty(u.description) && (
-            <p className="text-muted-foreground">{u.description}</p>
-          )}
-        </div>
+        {isNonEmpty(u.description) && <p>{u.description}</p>}
         <Facts
           items={[
             { label: "Slug", value: <Code>{u.slug}</Code> },
             {
               label: "Endpoint",
               value:
-                u.transport === "agent" ? (
-                  "Local stdio server, relayed by your agent"
-                ) : (
-                  <span className="break-all">{u.url}</span>
-                ),
+                u.transport === "agent"
+                  ? "Local stdio server, relayed by your agent"
+                  : u.url,
             },
             {
               label: "Authentication",
@@ -88,7 +79,9 @@ export function ServerDetail({
         />
         {isNonEmpty(problemOf(u)) && (
           <Alert
-            tone={HEALTH_TONE[u.health.status] === "danger" ? "danger" : "info"}
+            tone={
+              HEALTH_STATUS[u.health.status] === "failing" ? "danger" : "info"
+            }
           >
             <AlertDescription>{problemOf(u)}</AlertDescription>
           </Alert>
@@ -100,22 +93,12 @@ export function ServerDetail({
   );
 }
 
-/** Short outcome of a connection test for a row; the full result is on the detail sheet. */
-export function TestOutcome({
+export function TestResult({
   result: t,
 }: {
   result: UpstreamTestResult | "testing";
 }) {
-  if (t === "testing") return <Badge tone="neutral">Testing…</Badge>;
-  if (!t.ok) return <Badge tone="danger">Test failed</Badge>;
-  if (t.queryFirst === true) return <Badge tone="info">Reachable</Badge>;
-  if (t.operations === 0) return <Badge tone="warning">No operations</Badge>;
-  return <Badge tone="success">Reachable</Badge>;
-}
-
-function TestResult({ result: t }: { result: UpstreamTestResult | "testing" }) {
-  if (t === "testing")
-    return <p className="text-sm text-muted-foreground">Testing…</p>;
+  if (t === "testing") return <p>Testing…</p>;
   if (!t.ok)
     return (
       <Alert tone="danger">
@@ -161,8 +144,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
     staleTime: 60_000,
   });
 
-  if (isLoading)
-    return <LoadingState label="Loading operations…" className="py-6" />;
+  if (isLoading) return <LoadingState label="Loading operations…" />;
   if (error)
     return (
       <Alert tone="danger">
@@ -172,6 +154,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   if (!data) return null;
 
   const q = filter.trim().toLowerCase();
+  const opened = data.operations.find((op) => op.operation_id === expanded);
   const shown = data.operations.filter(
     (op) =>
       q === "" ||
@@ -189,7 +172,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           wrap
         />
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      <Inline>
         <Input
           aria-label="Filter operations"
           placeholder={`Filter ${data.operations.length} operations…`}
@@ -197,86 +180,53 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           onChange={(e) => {
             setFilter(e.target.value);
           }}
-          className="max-w-xs"
         />
-        <span className="text-xs text-muted-foreground">
+        <p>
           {shown.length} of {data.operations.length} · via{" "}
           {MODE_LABEL[data.mode]} · call as{" "}
           <Code>{upstream.slug}:&lt;operation&gt;</Code>
-        </span>
-      </div>
-      <ul className="flex flex-col gap-1">
-        {shown.map((op) => (
-          <OperationRow
-            key={op.operation_id}
-            op={op}
-            slug={upstream.slug}
-            expanded={expanded === op.operation_id}
-            onToggle={() => {
-              setExpanded(
-                expanded === op.operation_id ? null : op.operation_id,
-              );
-            }}
-          />
-        ))}
-      </ul>
-      {shown.length === 0 && (
-        <p className="py-3 text-muted-foreground">
-          No operations match "{filter}".
         </p>
+      </Inline>
+      <ResourceList
+        aria-label="Operations"
+        items={shown.map((op) => ({
+          id: op.operation_id,
+          title: `${upstream.slug}:${op.operation_id}`,
+          description: [
+            op.read_only === true ? "Read-only" : null,
+            op.destructive === true ? "Destructive" : null,
+            op.title ?? op.description,
+          ]
+            .filter((part) => isNonEmpty(part))
+            .join(" · "),
+          action: {
+            label: "Details",
+            onClick: () => {
+              setExpanded(op.operation_id);
+            },
+          },
+        }))}
+      />
+      {opened !== undefined && (
+        <Dialog
+          open
+          title={`${upstream.slug}:${opened.operation_id}`}
+          onOpenChange={(open) => {
+            if (!open) setExpanded(null);
+          }}
+        >
+          <Stack gap="sm">
+            {opened.description && <p>{opened.description}</p>}
+            {opened.input_schema !== undefined && (
+              <CodeBlock
+                label="Input schema"
+                value={JSON.stringify(opened.input_schema, null, 2)}
+              />
+            )}
+          </Stack>
+        </Dialog>
       )}
+      {shown.length === 0 && <p>No operations match "{filter}".</p>}
     </Stack>
-  );
-}
-
-function OperationRow({
-  op,
-  slug,
-  expanded,
-  onToggle,
-}: {
-  op: CatalogOperation;
-  slug: string;
-  expanded: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <li className="py-2">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-nowrap"
-      >
-        {/* Long operation ids wrap on phones instead of widening the page. */}
-        <Code className="min-w-0 font-medium [overflow-wrap:anywhere] sm:shrink-0">
-          {slug}:{op.operation_id}
-        </Code>
-        {op.read_only === true && (
-          <Badge variant="secondary" size="sm" className="uppercase">
-            read-only
-          </Badge>
-        )}
-        {op.destructive === true && (
-          <Badge tone="danger" size="sm" className="uppercase">
-            destructive
-          </Badge>
-        )}
-        <span className="min-w-0 basis-full truncate text-muted-foreground sm:basis-auto">
-          {op.title ?? op.description}
-        </span>
-      </button>
-      {expanded && (
-        <Stack gap="sm" className="mt-2 pl-1">
-          {op.description && <p>{op.description}</p>}
-          {op.input_schema !== undefined && (
-            <CodeBlock
-              label="Input schema"
-              value={JSON.stringify(op.input_schema, null, 2)}
-            />
-          )}
-        </Stack>
-      )}
-    </li>
   );
 }

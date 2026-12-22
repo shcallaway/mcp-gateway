@@ -1,4 +1,22 @@
-import { ResourceList, Page, Button, Checkbox, Code, CodeBlock, ConfirmDialog, Dialog, EmptyState, Field, ActionMessage, Input, PageSection, SecretReveal, SectionHeader, Select, Stack } from "@shcallaway/gui";
+import {
+  ResourceList,
+  Page,
+  Button,
+  Checkbox,
+  Code,
+  CodeBlock,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  Field,
+  ActionMessage,
+  Input,
+  PageSection,
+  SecretReveal,
+  SectionHeader,
+  Select,
+  Stack,
+} from "@shcallaway/gui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
@@ -337,20 +355,20 @@ function CreateTokenFlow({
             {selectedSlugs !== null &&
               upstreams.map((upstream) => (
                 <CheckRow
-                    key={upstream.id}
-                    id={`token-server-${upstream.slug}`}
-                    checked={selectedSlugs.includes(upstream.slug)}
-                    onChange={(v) => {
-                      setSelectedSlugs((current) => {
-                        const list = current ?? [];
-                        return v
-                          ? [...new Set([...list, upstream.slug])]
-                          : list.filter((slug) => slug !== upstream.slug);
-                      });
-                    }}
-                    label={upstream.name}
-                    hint={upstream.slug}
-                  />
+                  key={upstream.id}
+                  id={`token-server-${upstream.slug}`}
+                  checked={selectedSlugs.includes(upstream.slug)}
+                  onChange={(v) => {
+                    setSelectedSlugs((current) => {
+                      const list = current ?? [];
+                      return v
+                        ? [...new Set([...list, upstream.slug])]
+                        : list.filter((slug) => slug !== upstream.slug);
+                    });
+                  }}
+                  label={upstream.name}
+                  hint={upstream.slug}
+                />
               ))}
             <CheckRow
               id="token-agent"

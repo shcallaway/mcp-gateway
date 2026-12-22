@@ -109,10 +109,7 @@ export function OAuthConsent() {
           </>
         }
       >
-        <Button
-          loading={clientFetching}
-          onClick={() => void retryClient()}
-        >
+        <Button loading={clientFetching} onClick={() => void retryClient()}>
           Try again
         </Button>
       </AuthScreen>
@@ -268,9 +265,7 @@ function ConsentForm({
           {busy === "approve" ? "Authorizing…" : "Authorize"}
         </Button>
       </Inline>
-      <ActionMessage tone="error">
-        {error}
-      </ActionMessage>
+      <ActionMessage tone="error">{error}</ActionMessage>
     </AuthScreen>
   );
 }

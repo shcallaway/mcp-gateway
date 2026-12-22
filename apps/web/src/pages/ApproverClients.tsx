@@ -1,4 +1,21 @@
-import { SettingsPage, Button, Card, CardBody, CodeBlock, ConfirmDialog, EmptyState, Field, ResourceList, ActionMessage, Input, PageSection, SectionHeader, Select, Stack, TextLink } from "@shcallaway/gui";
+import {
+  SettingsPage,
+  Button,
+  Card,
+  CardBody,
+  CodeBlock,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  ResourceList,
+  ActionMessage,
+  Input,
+  PageSection,
+  SectionHeader,
+  Select,
+  Stack,
+  TextLink,
+} from "@shcallaway/gui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -134,7 +151,9 @@ function CredentialList({
     );
   return (
     <ResourceList
-      aria-label={kind === "key" ? "Approver keys" : "Notification subscriptions"}
+      aria-label={
+        kind === "key" ? "Approver keys" : "Notification subscriptions"
+      }
       items={items.map((item) => ({
         id: item.id,
         title: item.label ?? "Unlabeled subscription",
@@ -341,7 +360,8 @@ export function ApproverClients() {
               {
                 id: "approvals-app",
                 title: `approvals-app (${approvalsApp.host})`,
-                description: "Signs in as you with your passkey, no key needed.",
+                description:
+                  "Signs in as you with your passkey, no key needed.",
                 href: approvalsApp.href,
               },
             ]}

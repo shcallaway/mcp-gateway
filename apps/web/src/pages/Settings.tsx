@@ -112,7 +112,9 @@ export function Settings() {
                 {
                   label: "Personal tailnet",
                   value: tailnet.networks.personal.configured ? (
-                    <StatusBadge status={STATUS_OF[tailnet.networks.personal.status]} />
+                    <StatusBadge
+                      status={STATUS_OF[tailnet.networks.personal.status]}
+                    />
                   ) : (
                     <Badge>Not configured</Badge>
                   ),

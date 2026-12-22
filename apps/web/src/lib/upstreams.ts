@@ -1,3 +1,4 @@
+import type { Status } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
 import { upstreamViewSchema } from "shared";
@@ -42,6 +43,23 @@ export const HEALTH_LABEL = {
   error: "failing",
   unknown: "not checked",
 } as const satisfies Record<UpstreamHealthStatus, string>;
+
+/**
+ * Status tone per health (gui's shared Badge/StatusDot tone): auth and
+ * outages are danger, routine gaps are warning.
+ */
+export const HEALTH_STATUS = {
+  ok: "ok",
+  healthy: "ok",
+  degraded: "attention",
+  disabled: "off",
+  unknown: "pending",
+  needs_auth: "attention",
+  unreachable: "failing",
+  error: "failing",
+  offline: "attention",
+  no_operations: "attention",
+} as const satisfies Record<UpstreamHealthStatus, Status>;
 
 /**
  * Status tone per health (gui's shared Badge/StatusDot tone): auth and

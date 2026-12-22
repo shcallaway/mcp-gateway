@@ -32,7 +32,9 @@ const NAV = [
 
 function AlertCount({ count }: { count: number }) {
   return (
-    <Badge title={`${count} connection${count === 1 ? " needs" : "s need"} attention`}>
+    <Badge
+      title={`${count} connection${count === 1 ? " needs" : "s need"} attention`}
+    >
       {count}
     </Badge>
   );
@@ -82,7 +84,9 @@ function Shell() {
         },
       ]}
       user={{
-        name: isNonEmpty(session.user.name) ? session.user.name : session.user.email,
+        name: isNonEmpty(session.user.name)
+          ? session.user.name
+          : session.user.email,
         email: session.user.email,
         onSignOut: () => void signOut(),
       }}
