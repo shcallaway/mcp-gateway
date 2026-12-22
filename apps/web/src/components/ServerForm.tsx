@@ -143,7 +143,7 @@ function AuthFields({
   if (form.authType === "oauth") {
     return (
       <>
-        <Field label="OAuth client ID (optional)">
+        <Field label="OAuth client ID" optional>
           <Input
             placeholder="leave blank to auto-register with the server"
             value={form.oauthClientId}
@@ -151,7 +151,7 @@ function AuthFields({
           />
         </Field>
         {form.oauthClientId && (
-          <Field label="OAuth client secret (optional)">
+          <Field label="OAuth client secret" optional>
             <Input
               type="password"
               value={form.oauthClientSecret}
@@ -278,7 +278,8 @@ export function ServerForm({
             />
           </Field>
           <Field
-            label="Description (optional)"
+            label="Description"
+            optional
             hint={
               <>
                 Tells agents what this server does — shown in the{" "}

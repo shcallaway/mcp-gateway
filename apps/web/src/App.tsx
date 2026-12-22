@@ -1,4 +1,4 @@
-import { AppShell, Badge, LoadingState } from "@shcallaway/gui";
+import { AppShell, LoadingState } from "@shcallaway/gui";
 import {
   KeyRound,
   Server,
@@ -29,16 +29,6 @@ const NAV = [
   { to: "/tokens", label: "Access tokens", end: false, icon: <KeyRound /> },
   { to: "/settings", label: "Settings", end: false, icon: <SettingsIcon /> },
 ] as const;
-
-function AlertCount({ count }: { count: number }) {
-  return (
-    <Badge
-      title={`${count} connection${count === 1 ? " needs" : "s need"} attention`}
-    >
-      {count}
-    </Badge>
-  );
-}
 
 function Shell() {
   const { data: session, isPending } = useSession();
@@ -76,10 +66,7 @@ function Shell() {
             label: item.label,
             icon: item.icon,
             active: isActive(item.to, item.end),
-            badge:
-              item.to === "/" && alerts > 0 ? (
-                <AlertCount count={alerts} />
-              ) : undefined,
+            ...(item.to === "/" ? { attention: alerts } : {}),
           })),
         },
       ]}

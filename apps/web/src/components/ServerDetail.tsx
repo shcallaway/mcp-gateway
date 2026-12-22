@@ -4,13 +4,12 @@ import {
   ResourceList,
   Alert,
   AlertDescription,
-  Code,
   CodeBlock,
   Input,
   LoadingState,
   Facts,
-  Sheet,
-  SheetClose,
+  DetailSheet,
+  MetaLine,
   Stack,
 } from "@shcallaway/gui";
 import { useQuery } from "@tanstack/react-query";
@@ -55,26 +54,36 @@ export function ServerDetail({
   onClose: () => void;
 }) {
   return (
-    <Sheet open onClose={onClose} title={u.name}>
-      <SheetClose />
+    <DetailSheet
+      open
+      onClose={onClose}
+      title={u.name}
+      status={u.enabled ? HEALTH_STATUS[u.health.status] : "off"}
+    >
       <Stack>
-        {isNonEmpty(u.description) && <p>{u.description}</p>}
         <Facts
           items={[
-            { label: "Slug", value: <Code>{u.slug}</Code> },
-            {
-              label: "Endpoint",
-              value:
-                u.transport === "agent"
-                  ? "Local stdio server, relayed by your agent"
-                  : u.url,
-            },
+            isNonEmpty(u.description)
+              ? { label: "Description", value: u.description }
+              : null,
+            { label: "Slug", value: u.slug, code: true },
+            u.transport === "agent"
+              ? {
+                  label: "Endpoint",
+                  value: "Local stdio server, relayed by your agent",
+                }
+              : { label: "Endpoint", value: u.url, code: true },
             {
               label: "Authentication",
               value: AUTH_LABEL[u.authType],
             },
             { label: "Network", value: NETWORK_LABEL[u.network] },
-          ]}
+            {
+              label: "Call as",
+              value: `${u.slug}:<operation>`,
+              code: true,
+            },
+          ].filter((item) => item !== null)}
         />
         {isNonEmpty(problemOf(u)) && (
           <Alert
@@ -88,7 +97,7 @@ export function ServerDetail({
         {t !== undefined && <TestResult result={t} />}
         <OperationsBrowser upstream={u} />
       </Stack>
-    </Sheet>
+    </DetailSheet>
   );
 }
 
@@ -180,11 +189,12 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
             setFilter(e.target.value);
           }}
         />
-        <p>
-          {shown.length} of {data.operations.length} · via{" "}
-          {MODE_LABEL[data.mode]} · call as{" "}
-          <Code>{upstream.slug}:&lt;operation&gt;</Code>
-        </p>
+        <MetaLine
+          items={[
+            `${shown.length} of ${data.operations.length} operations`,
+            `via ${MODE_LABEL[data.mode]}`,
+          ]}
+        />
       </Stack>
       <ResourceList
         aria-label="Operations"
