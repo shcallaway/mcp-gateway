@@ -20,12 +20,13 @@ import { and, desc, eq } from "drizzle-orm";
  */
 import type { PushDevicesV1 } from "shared";
 import webpush from "web-push";
+import { z } from "zod";
 
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { pushSubscriptions } from "../db/schema.js";
-import { prop } from "../guards.js";
+import { parseJsonWith, prop } from "../guards.js";
 import { describeError } from "../log.js";
 import { isNonEmpty } from "../strings.js";
 import type {
@@ -65,10 +66,8 @@ export function isPushEndpoint(endpoint: string): boolean {
   );
 }
 
-export interface PushKeys {
-  p256dh: string;
-  auth: string;
-}
+const pushKeysSchema = z.object({ p256dh: z.string(), auth: z.string() });
+export type PushKeys = z.infer<typeof pushKeysSchema>;
 
 export interface PushMessage {
   title: string;
@@ -230,7 +229,7 @@ async function sendOne(
   const vapid = config.vapid;
   if (!vapid) return "failed";
   try {
-    const keys = JSON.parse(open(row.keysSealed)) as PushKeys;
+    const keys = parseJsonWith(pushKeysSchema, open(row.keysSealed));
     await webpush.sendNotification({ endpoint: row.endpoint, keys }, payload, {
       TTL: TTL_SECONDS,
       urgency: "high",

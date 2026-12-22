@@ -11,12 +11,15 @@ import {
  * spec 2025-11-25). All persisted state is sealed
  * with ENCRYPTION_KEY. One provider instance wraps one upstreams row.
  */
-import type {
-  AuthorizationServerMetadata,
-  OAuthClientInformationFull,
-  OAuthClientInformationMixed,
-  OAuthClientMetadata,
-  OAuthTokens,
+import {
+  OAuthClientInformationFullSchema,
+  OAuthClientInformationSchema,
+  OAuthTokensSchema,
+  type AuthorizationServerMetadata,
+  type OAuthClientInformationFull,
+  type OAuthClientInformationMixed,
+  type OAuthClientMetadata,
+  type OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { eq } from "drizzle-orm";
 
@@ -24,7 +27,7 @@ import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
-import { prop } from "../guards.js";
+import { parseJson, prop } from "../guards.js";
 import { isNonEmpty } from "../strings.js";
 import { scrub } from "./auth-diagnostics.js";
 import { noteHealth } from "./health.js";
@@ -90,9 +93,18 @@ function isMetadataDocumentClient(
   );
 }
 
-function openJson<T>(sealed: string | null): T | undefined {
+function openJson(sealed: string | null): unknown {
   if (!isNonEmpty(sealed)) return undefined;
-  return JSON.parse(open(sealed)) as T;
+  return parseJson(open(sealed));
+}
+
+function parseClientInformation(
+  raw: unknown,
+): OAuthClientInformationMixed | undefined {
+  const full = OAuthClientInformationFullSchema.safeParse(raw);
+  if (full.success) return full.data;
+  const base = OAuthClientInformationSchema.safeParse(raw);
+  return base.success ? base.data : undefined;
 }
 
 /**
@@ -155,10 +167,10 @@ export class DbOAuthProvider implements OAuthClientProvider {
    * the RFC 8252 default 127.0.0.1.
    */
   private registeredLoopbackHost(): LoopbackHost {
-    const info = openJson<{ redirect_uris?: unknown }>(
-      this.row.oauthClientInfoCiphertext,
+    const uris = prop(
+      openJson(this.row.oauthClientInfoCiphertext),
+      "redirect_uris",
     );
-    const uris = info?.redirect_uris;
     return Array.isArray(uris) &&
       uris.includes(loopbackRedirectUrl("localhost", loopbackPortOf(this.row)))
       ? "localhost"
@@ -220,8 +232,8 @@ export class DbOAuthProvider implements OAuthClientProvider {
   }
 
   clientInformation(): OAuthClientInformationMixed | undefined {
-    const info = openJson<OAuthClientInformationMixed>(
-      this.row.oauthClientInfoCiphertext,
+    const info = parseClientInformation(
+      openJson(this.row.oauthClientInfoCiphertext),
     );
     // A dynamically registered client is bound to the redirect URI it was
     // registered with. If the gateway's API_URL has changed since (e.g. the
@@ -251,7 +263,10 @@ export class DbOAuthProvider implements OAuthClientProvider {
     // invalid_target) aborts the flow before the user can re-authorize. The
     // stored tokens stay in place until the new consent replaces them.
     if (this.allowFlowInitiation) return undefined;
-    return openJson<OAuthTokens>(this.row.oauthTokensCiphertext);
+    const parsed = OAuthTokensSchema.safeParse(
+      openJson(this.row.oauthTokensCiphertext),
+    );
+    return parsed.success ? parsed.data : undefined;
   }
 
   async saveTokens(tokens: OAuthTokens): Promise<void> {

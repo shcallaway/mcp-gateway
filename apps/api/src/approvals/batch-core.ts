@@ -2,10 +2,12 @@
 import { createHash } from "node:crypto";
 
 import { and, asc, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { parseJsonWith } from "../guards.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
 import { isNonEmpty } from "../strings.js";
@@ -92,11 +94,17 @@ export interface ItemState {
   reason?: string;
 }
 
-export interface SealedItem {
-  index: number;
-  input: unknown;
-  context: unknown;
-}
+const sealedItemSchema = z.object({
+  index: z.number(),
+  input: z.unknown(),
+  context: z.unknown(),
+});
+export type SealedItem = z.infer<typeof sealedItemSchema>;
+
+const callResultSchema = z.object({
+  isError: z.boolean(),
+  content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+});
 
 export class BatchError extends Error {
   constructor(
@@ -246,7 +254,7 @@ export interface BatchItemView {
 function readSealedResult(value: string | undefined): CallResult | null {
   if (!isNonEmpty(value)) return null;
   try {
-    return JSON.parse(open(value)) as CallResult;
+    return parseJsonWith(callResultSchema, open(value));
   } catch {
     return null;
   }
@@ -329,7 +337,10 @@ export const skipResult = (reason: string) =>
 export function sealedItems(batch: BatchRow): Map<number, SealedItem> {
   if (!isNonEmpty(batch.itemsCiphertext)) return new Map();
   try {
-    const items = JSON.parse(open(batch.itemsCiphertext)) as SealedItem[];
+    const items = parseJsonWith(
+      z.array(sealedItemSchema),
+      open(batch.itemsCiphertext),
+    );
     return new Map(items.map((i) => [i.index, i] as const));
   } catch {
     return new Map();

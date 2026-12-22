@@ -1,15 +1,17 @@
 import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { z } from "zod";
+
+import { config } from "../config.js";
 /**
  * Approval state: policies, requests and passkey presence, plus the mode
  * switch. Shadow mode (the default) records what WOULD be gated and never
  * blocks; enforcement applies only when APPROVALS_MODE=enforce AND the user
  * has registered a passkey.
  */
-
-import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { parseJsonWith } from "../guards.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
 import { isNonEmpty } from "../strings.js";
@@ -409,10 +411,21 @@ export async function storeResult(
   });
 }
 
+const storedResultSchema = z.object({
+  isError: z.boolean(),
+  content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+  executedAt: z.string(),
+});
+
+const storedArgsSchema = z.object({
+  input: z.unknown(),
+  context: z.unknown(),
+});
+
 export function readResult(row: RequestRow): StoredResult | null {
   if (!isNonEmpty(row.resultCiphertext)) return null;
   try {
-    return JSON.parse(open(row.resultCiphertext)) as StoredResult;
+    return parseJsonWith(storedResultSchema, open(row.resultCiphertext));
   } catch {
     return null;
   }
@@ -423,10 +436,7 @@ export function readArgs(
 ): { input: unknown; context: unknown } | null {
   if (!isNonEmpty(row.argsCiphertext)) return null;
   try {
-    const parsed = JSON.parse(open(row.argsCiphertext)) as {
-      input: unknown;
-      context: unknown;
-    };
+    const parsed = parseJsonWith(storedArgsSchema, open(row.argsCiphertext));
     // Pinning: the stored args must still hash to what was requested.
     if (
       argsHash(row.operationId, parsed.input, parsed.context) !== row.argsHash
