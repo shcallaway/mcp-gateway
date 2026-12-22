@@ -177,7 +177,14 @@ export async function explainApproval(
     rule: decision.rule,
     strength: decision.strength,
     ...(decision.recipient
-      ? { recipient: recipientSummary(decision.recipient, spec, values, unknown) }
+      ? {
+          recipient: recipientSummary(
+            decision.recipient,
+            spec,
+            values,
+            unknown,
+          ),
+        }
       : {}),
   });
 }
