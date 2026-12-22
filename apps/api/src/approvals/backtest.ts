@@ -99,6 +99,88 @@ interface Replayed {
   input?: JudgeInput;
 }
 
+interface ReplayMeta {
+  days: number;
+  skip_days: number;
+  shard: string | undefined;
+  details: boolean;
+  eligibleApproved: number;
+  historyRows: number;
+  eligible: number;
+  eligibleDenied: number;
+}
+
+/** The agreement tallies between the owner's decisions and the judge's. */
+function replaySummary(results: Replayed[], meta: ReplayMeta) {
+  const { days, skip_days, shard, details } = meta;
+  const tally = (human: "approved" | "denied", judge: Replayed["judge"]) =>
+    results.filter((r) => r.human === human && r.judge === judge).length;
+  const badApprovals = results.filter(
+    (r) => r.human === "denied" && r.judge === "approve",
+  );
+  const byOp = new Map<string, { approved: number; judgeApproves: number }>();
+  for (const r of results.filter((x) => x.human === "approved")) {
+    const e = byOp.get(r.operation) ?? { approved: 0, judgeApproves: 0 };
+    e.approved++;
+    if (r.judge === "approve") e.judgeApproves++;
+    byOp.set(r.operation, e);
+  }
+  const approvedJudged = results.filter(
+    (r) =>
+      r.human === "approved" && r.judge !== "error" && r.judge !== "skipped",
+  ).length;
+  return {
+    ok: true,
+    model: config.APPROVAL_JUDGE_MODEL,
+    window_days: days,
+    skip_days,
+    shard: shard ?? null,
+    eligible_approved: meta.eligibleApproved,
+    history_rows_non_strong: meta.historyRows,
+    eligible_for_auto: meta.eligible,
+    eligible_denied: meta.eligibleDenied,
+    replayed: results.length,
+    owner_approved: {
+      judge_approve: tally("approved", "approve"),
+      judge_escalate: tally("approved", "escalate"),
+      judge_error: tally("approved", "error"),
+      auto_coverage_pct: approvedJudged
+        ? Math.round((100 * tally("approved", "approve")) / approvedJudged)
+        : null,
+    },
+    owner_denied: {
+      judge_approve: badApprovals.length,
+      judge_escalate: tally("denied", "escalate"),
+      judge_error: tally("denied", "error"),
+    },
+    approved_on_denied: badApprovals.map((r) => ({
+      id: r.id,
+      operation: r.operation,
+      reason: r.reason,
+    })),
+    ...(details
+      ? {
+          calls: results.map((r) => ({
+            human: r.human,
+            judge: r.judge,
+            risk: r.risk,
+            reason: r.reason,
+            input: r.input,
+          })),
+        }
+      : {}),
+    top_errors: [
+      ...new Set(
+        results.filter((r) => r.judge === "error").map((r) => r.reason),
+      ),
+    ].slice(0, 3),
+    by_operation: [...byOp.entries()]
+      .toSorted((a, b) => b[1].approved - a[1].approved)
+      .slice(0, 15)
+      .map(([operation, v]) => ({ operation, ...v })),
+  };
+}
+
 export async function judgeBacktest(userId: string, rawInput: unknown) {
   const parsed = backtestInputSchema.parse(rawInput ?? {});
   if (parsed.batches) {
@@ -260,70 +342,14 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
   };
   await Promise.all(Array.from({ length: 10 }, worker));
 
-  const tally = (human: "approved" | "denied", judge: Replayed["judge"]) =>
-    results.filter((r) => r.human === human && r.judge === judge).length;
-  const badApprovals = results.filter(
-    (r) => r.human === "denied" && r.judge === "approve",
-  );
-  const byOp = new Map<string, { approved: number; judgeApproves: number }>();
-  for (const r of results.filter((x) => x.human === "approved")) {
-    const e = byOp.get(r.operation) ?? { approved: 0, judgeApproves: 0 };
-    e.approved++;
-    if (r.judge === "approve") e.judgeApproves++;
-    byOp.set(r.operation, e);
-  }
-  const approvedJudged = results.filter(
-    (r) =>
-      r.human === "approved" && r.judge !== "error" && r.judge !== "skipped",
-  ).length;
-  return {
-    ok: true,
-    model: config.APPROVAL_JUDGE_MODEL,
-    window_days: days,
+  return replaySummary(results, {
+    days,
     skip_days,
-    shard: shard ?? null,
-    eligible_approved: approved.length,
-    history_rows_non_strong: rows.length,
-    eligible_for_auto: eligible.length,
-    eligible_denied: denied.length,
-    replayed: results.length,
-    owner_approved: {
-      judge_approve: tally("approved", "approve"),
-      judge_escalate: tally("approved", "escalate"),
-      judge_error: tally("approved", "error"),
-      auto_coverage_pct: approvedJudged
-        ? Math.round((100 * tally("approved", "approve")) / approvedJudged)
-        : null,
-    },
-    owner_denied: {
-      judge_approve: badApprovals.length,
-      judge_escalate: tally("denied", "escalate"),
-      judge_error: tally("denied", "error"),
-    },
-    approved_on_denied: badApprovals.map((r) => ({
-      id: r.id,
-      operation: r.operation,
-      reason: r.reason,
-    })),
-    ...(details
-      ? {
-          calls: results.map((r) => ({
-            human: r.human,
-            judge: r.judge,
-            risk: r.risk,
-            reason: r.reason,
-            input: r.input,
-          })),
-        }
-      : {}),
-    top_errors: [
-      ...new Set(
-        results.filter((r) => r.judge === "error").map((r) => r.reason),
-      ),
-    ].slice(0, 3),
-    by_operation: [...byOp.entries()]
-      .toSorted((a, b) => b[1].approved - a[1].approved)
-      .slice(0, 15)
-      .map(([operation, v]) => ({ operation, ...v })),
-  };
+    shard,
+    details,
+    eligibleApproved: approved.length,
+    historyRows: rows.length,
+    eligible: eligible.length,
+    eligibleDenied: denied.length,
+  });
 }

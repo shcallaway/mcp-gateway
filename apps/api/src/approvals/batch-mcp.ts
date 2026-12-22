@@ -122,10 +122,10 @@ export async function notifyBatch(batch: BatchRow): Promise<void> {
 /** The result or error field of one item's view; wrapped is the untrusted-wrapped text. */
 function itemOutcome(
   item: BatchItemView,
-  text: string,
+  plain: string,
   wrapped: string,
 ): { error: string } | { result: string } {
-  if (item.status === "skipped") return { error: text };
+  if (item.status === "skipped") return { error: plain };
   if (item.result?.isError) return { error: wrapped };
   return { result: wrapped };
 }
@@ -166,7 +166,7 @@ export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
       : {}),
     approval_url: batchUrl(batch.id),
     items: items.map((item) => {
-      const text = itemResultText(item);
+      const resultText = itemResultText(item);
       const slug = item.operation_id.split(":")[0] ?? "unknown";
       return {
         index: item.index,
@@ -175,9 +175,13 @@ export function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
         ...(item.id ? { id: item.id } : {}),
         status: item.status,
         ...(item.ran_at ? { ran_at: item.ran_at } : {}),
-        ...(text === null
+        ...(resultText === null
           ? {}
-          : itemOutcome(item, text, wrap(`upstream:${slug}:result`, text))),
+          : itemOutcome(
+              item,
+              resultText,
+              wrap(`upstream:${slug}:result`, resultText),
+            )),
       };
     }),
   };

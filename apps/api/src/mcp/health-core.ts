@@ -111,6 +111,25 @@ const OAUTH_FLOW_FAILURE =
   /trying to load (well-known OAuth|OAuth|OpenID provider)|Protected Resource Metadata|Protected resource .* does not match|Incompatible auth server|OAuth client information|client authentication method|client_secret_basic/;
 const AUTH_SERVER_DOWN = /^HTTP (5\d\d) trying to load/;
 
+/** Health outcome for the plain-Error messages the SDK's OAuth client raises, if `message` is one. */
+function oauthFlowOutcome(message: string): HealthOutcome | null {
+  const down = AUTH_SERVER_DOWN.exec(message);
+  if (down) {
+    return {
+      status: "unreachable",
+      reason: `the OAuth provider is unavailable (HTTP ${down[1]})`,
+    };
+  }
+  if (OAUTH_FLOW_FAILURE.test(message)) {
+    return {
+      status: "needs_auth",
+      reason:
+        "the OAuth flow with the provider failed — reconnecting usually fixes it",
+    };
+  }
+  return null;
+}
+
 /** Map any failure talking to an upstream onto a health status + safe reason. */
 export function classifyError(err: unknown): HealthOutcome {
   const errors = chain(err);
@@ -140,20 +159,8 @@ export function classifyError(err: unknown): HealthOutcome {
       };
     }
     if (e instanceof Error && !(e instanceof McpError)) {
-      const down = AUTH_SERVER_DOWN.exec(e.message);
-      if (down) {
-        return {
-          status: "unreachable",
-          reason: `the OAuth provider is unavailable (HTTP ${down[1]})`,
-        };
-      }
-      if (OAUTH_FLOW_FAILURE.test(e.message)) {
-        return {
-          status: "needs_auth",
-          reason:
-            "the OAuth flow with the provider failed — reconnecting usually fixes it",
-        };
-      }
+      const flow = oauthFlowOutcome(e.message);
+      if (flow) return flow;
     }
     if (e instanceof StreamableHTTPError && typeof e.code === "number") {
       return httpOutcome(e.code);

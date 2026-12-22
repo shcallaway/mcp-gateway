@@ -45,6 +45,25 @@ import {
   wrapUntrusted,
 } from "./gateway-core.js";
 
+type Decided = Awaited<ReturnType<typeof decideCall>>;
+
+/** How a new_recipient rule applied to the call's recipients. */
+function recipientSummary(
+  recipient: NonNullable<Decided["decision"]["recipient"]>,
+  spec: ReturnType<typeof builtinRecipientSpec> | undefined,
+  values: Decided["values"],
+  unknown: Decided["unknown"],
+) {
+  return {
+    keys_from: recipient.spec ? "policy" : "built-in",
+    keys: spec?.keys ?? null,
+    lookup: spec?.lookup?.operation ?? null,
+    values: values.length,
+    known: values.length - unknown.length,
+    new: unknown.length > 0 ? describeRecipients(unknown) : null,
+  };
+}
+
 type ModeVerdict = ReturnType<typeof applyMode> | null;
 
 function modeEffect(verdict: ModeVerdict): string {
@@ -158,16 +177,7 @@ export async function explainApproval(
     rule: decision.rule,
     strength: decision.strength,
     ...(decision.recipient
-      ? {
-          recipient: {
-            keys_from: decision.recipient.spec ? "policy" : "built-in",
-            keys: spec?.keys ?? null,
-            lookup: spec?.lookup?.operation ?? null,
-            values: values.length,
-            known: values.length - unknown.length,
-            new: unknown.length > 0 ? describeRecipients(unknown) : null,
-          },
-        }
+      ? { recipient: recipientSummary(decision.recipient, spec, values, unknown) }
       : {}),
   });
 }
