@@ -13,6 +13,7 @@ import {
  * retrying the ceremony).
  */
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
@@ -223,12 +224,36 @@ export async function assertionOptions(
   return options;
 }
 
+const assertionSchema = z.object({
+  id: z.string(),
+  rawId: z.string(),
+  response: z.object({
+    clientDataJSON: z.string(),
+    authenticatorData: z.string(),
+    signature: z.string(),
+    userHandle: z.string().optional(),
+  }),
+  clientExtensionResults: z.object({}),
+  type: z.literal("public-key"),
+});
+
+/** Verify a passkey assertion from the browser; anything malformed is simply not verified. */
 export async function verifyAssertion(
   userId: string,
   requestId: string,
-  response: AuthenticationResponseJSON,
+  rawResponse: unknown,
   origin?: string,
 ): Promise<boolean> {
+  const parsedResponse = assertionSchema.safeParse(rawResponse);
+  if (!parsedResponse.success) return false;
+  const { userHandle, ...assertionResponse } = parsedResponse.data.response;
+  const response: AuthenticationResponseJSON = {
+    ...parsedResponse.data,
+    response: {
+      ...assertionResponse,
+      ...(userHandle === undefined ? {} : { userHandle }),
+    },
+  };
   const expectedChallenge = take(`auth:${userId}:${requestId}`);
   if (!isNonEmpty(expectedChallenge)) return false;
   const rows = await db
@@ -313,7 +338,7 @@ export async function verifyStepUp(
   const verified = await verifyAssertion(
     userId,
     stepUpKey(purpose),
-    assertion as AuthenticationResponseJSON,
+    assertion,
   ).catch(() => false);
   if (verified && purpose === "passkey-add")
     passkeyAddGrants.set(userId, Date.now() + ENROLL_GRANT_TTL_MS);

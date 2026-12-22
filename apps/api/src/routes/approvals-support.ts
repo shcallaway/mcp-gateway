@@ -1,6 +1,5 @@
 /** Helpers shared by the approvals routes (split from approvals.ts). */
 import type { Error as ApprovalError } from "@shcallaway/approvals-protocol";
-import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { type Context } from "hono";
 
 import { BatchError, getBatch } from "../approvals/batch-core.js";
@@ -107,11 +106,7 @@ export async function verifyOrFalse(
   what: string,
 ): Promise<boolean> {
   if (!isPresent(assertion)) return false;
-  return verifyAssertion(
-    userId,
-    key,
-    assertion as AuthenticationResponseJSON,
-  ).catch((err: unknown) => {
+  return verifyAssertion(userId, key, assertion).catch((err: unknown) => {
     console.error(
       `[approvals] ${what} passkey assertion failed`,
       describeError(err),

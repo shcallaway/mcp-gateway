@@ -1,4 +1,3 @@
-import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -147,12 +146,9 @@ approverClientsRoute.post("/change", async (c) => {
   const accountId = c.get("accountId");
   const { operation, assertion } = parsed.data;
   if (
-    !(await verifyAssertion(
-      userId,
-      challenge(origin),
-      assertion as unknown as AuthenticationResponseJSON,
-      origin,
-    ).catch(() => false))
+    !(await verifyAssertion(userId, challenge(origin), assertion, origin).catch(
+      () => false,
+    ))
   )
     return c.json({ error: "Confirm with a registered passkey first." }, 403);
 
