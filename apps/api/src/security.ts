@@ -248,7 +248,7 @@ export async function recordAudit(
         : null,
     ip: origin?.ip.slice(0, 100) ?? null,
     userAgent:
-      typeof origin?.userAgent === "string" && origin?.userAgent !== ""
+      typeof origin?.userAgent === "string" && origin.userAgent !== ""
         ? truncate(origin.userAgent, 300)
         : null,
     approvalRequestId: entry.approvalRequestId ?? null,

@@ -420,7 +420,7 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
         };
         if (
           typeof parsed.Self?.DNSName === "string" &&
-          parsed.Self?.DNSName !== ""
+          parsed.Self.DNSName !== ""
         ) {
           org.dnsName = parsed.Self.DNSName.replace(/\.$/, "");
         }

@@ -131,7 +131,7 @@ export function functionalOutcome(tool?: ToolHealth | null): {
   }
   if (
     typeof tool?.lastOkAt === "string" &&
-    tool?.lastOkAt !== "" &&
+    tool.lastOkAt !== "" &&
     tool.consecutiveErrors === 0 &&
     Date.now() - Date.parse(tool.lastOkAt) < 30 * 60_000
   ) {

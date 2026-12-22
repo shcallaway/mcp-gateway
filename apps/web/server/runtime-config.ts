@@ -1,5 +1,5 @@
 function origin(raw: string | undefined, name: string): string | undefined {
-  if (typeof raw?.trim() !== "string" || raw?.trim() === "") return undefined;
+  if (raw === undefined || raw.trim() === "") return undefined;
   try {
     const url = new URL(raw.trim());
     if (
@@ -15,7 +15,7 @@ function origin(raw: string | undefined, name: string): string | undefined {
 }
 
 function httpsUrl(raw: string | undefined, name: string): string | undefined {
-  if (typeof raw?.trim() !== "string" || raw?.trim() === "") return undefined;
+  if (raw === undefined || raw.trim() === "") return undefined;
   const url = new URL(raw.trim());
   if (url.protocol !== "https:" || url.username || url.password)
     throw new Error(`${name} must be an HTTPS URL without credentials`);

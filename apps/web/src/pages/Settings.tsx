@@ -114,7 +114,7 @@ export function Settings() {
                           <span className="break-all">
                             <Code>{tailnet.dnsName}</Code>
                             {typeof tailnet.ips?.length === "number" &&
-                            tailnet.ips?.length !== 0
+                            tailnet.ips.length !== 0
                               ? ` (${tailnet.ips.join(", ")})`
                               : ""}
                           </span>

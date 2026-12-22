@@ -393,7 +393,7 @@ export async function executeBatch(
     if ("content" in prepared) return prepared;
     items.push(prepared);
   }
-  if (items.some((item) => item.forced?.gated) === true) {
+  if (items.some((item) => item.forced?.gated === true)) {
     const refusal = await manageUnavailable(s);
     if (refusal) return refusal;
   }

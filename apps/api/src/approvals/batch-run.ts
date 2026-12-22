@@ -120,7 +120,7 @@ async function runStateItem(
   if (
     !result.isError &&
     typeof p.recipient_keys?.length === "number" &&
-    p.recipient_keys?.length !== 0
+    p.recipient_keys.length !== 0
   )
     await recordRecipients(
       batch.userId,

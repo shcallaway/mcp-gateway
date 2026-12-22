@@ -143,7 +143,7 @@ export async function runApproved(id: string): Promise<void> {
   if (
     !result.isError &&
     typeof row.recipientKeys?.length === "number" &&
-    row.recipientKeys?.length !== 0
+    row.recipientKeys.length !== 0
   )
     await recordRecipients(
       row.userId,

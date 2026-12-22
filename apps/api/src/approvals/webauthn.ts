@@ -66,10 +66,10 @@ function rpIdFits(rp: string, origin: string | null | undefined): boolean {
 
 /** Whether `origin` is one the gateway accepts WebAuthn ceremonies from. */
 export function isCeremonyOrigin(origin: string | null | undefined): boolean {
-  return Boolean(
+  return (
     typeof origin === "string" &&
     origin !== "" &&
-    expectedOrigins.includes(origin),
+    expectedOrigins.includes(origin)
   );
 }
 

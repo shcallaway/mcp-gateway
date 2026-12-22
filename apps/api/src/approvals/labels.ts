@@ -52,15 +52,13 @@ function conditionText(when: unknown): string | null {
   if ("new_recipient" in w) return "new recipient";
   if (Array.isArray(w.all)) {
     const parts = w.all.map(conditionText);
-    return typeof parts.every((p) => p) === "string" &&
-      parts.every((p) => p) !== ""
+    return parts.every((p) => typeof p === "string" && p !== "")
       ? parts.join(" and ")
       : null;
   }
   if (Array.isArray(w.any)) {
     const parts = w.any.map(conditionText);
-    return typeof parts.every((p) => p) === "string" &&
-      parts.every((p) => p) !== ""
+    return parts.every((p) => typeof p === "string" && p !== "")
       ? parts.join(" or ")
       : null;
   }

@@ -81,7 +81,7 @@ async function fromLegacy(token: string): Promise<OAuthAccess | null> {
       ),
     )
     .limit(1);
-  if (typeof row?.userId !== "string" || row?.userId === "") return null;
+  if (typeof row?.userId !== "string" || row.userId === "") return null;
   const client = await activeClient(row.clientId);
   if (!client) return null;
   return {

@@ -189,7 +189,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
     if (
       redirectModeOf(this.row) !== "gateway" ||
       (typeof this.discoveredMetadata?.registration_endpoint === "string" &&
-        this.discoveredMetadata?.registration_endpoint !== "")
+        this.discoveredMetadata.registration_endpoint !== "")
     ) {
       delete this.clientMetadataUrl;
       return;

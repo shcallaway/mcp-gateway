@@ -79,7 +79,7 @@ async function storedTokens(
     .from(upstreams)
     .where(eq(upstreams.id, upstreamId))
     .limit(1);
-  return typeof row?.sealed === "string" && row?.sealed !== ""
+  return typeof row?.sealed === "string" && row.sealed !== ""
     ? (JSON.parse(open(row.sealed)) as OAuthTokens)
     : undefined;
 }
@@ -111,7 +111,7 @@ export function serializeOAuthRefresh(
       const current = await storedTokens(upstream.id);
       if (
         typeof current?.refresh_token === "string" &&
-        current?.refresh_token !== "" &&
+        current.refresh_token !== "" &&
         current.refresh_token !== presented
       ) {
         // Someone else already rotated it; hand back what they stored.
@@ -139,7 +139,7 @@ export function serializeOAuthRefresh(
       }
       if (
         typeof fresh?.access_token === "string" &&
-        fresh?.access_token !== ""
+        fresh.access_token !== ""
       ) {
         const merged = {
           ...current,

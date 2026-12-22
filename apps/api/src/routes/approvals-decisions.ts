@@ -373,7 +373,7 @@ function registerMultiRoutes(app: App): void {
     if (
       !parsed.success ||
       typeof selected?.length !== "number" ||
-      selected?.length === 0
+      selected.length === 0
     )
       return c.json({ error: "invalid decision" }, 400);
     try {

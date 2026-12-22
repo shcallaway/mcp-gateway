@@ -344,7 +344,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     throw new BatchError(400, `a batch has 1..${MAX_BATCH_ITEMS} items`);
   if (
     p.mode !== "enforce" &&
-    p.items.some((item) => item.forced?.gated) === true
+    p.items.some((item) => item.forced?.gated === true)
   )
     throw new BatchError(
       403,
