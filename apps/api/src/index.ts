@@ -25,7 +25,7 @@ startAuditPruner();
 // Finish approved batches a previous process was running (per-item claims
 // keep anything from running twice).
 setTimeout(() => {
-  resumeBatches().catch((err) =>
+  resumeBatches().catch((err: unknown) =>
     console.error("[approvals] batch resume failed", describeError(err)),
   );
 }, 5_000);

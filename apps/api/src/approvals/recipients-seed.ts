@@ -63,7 +63,7 @@ export async function seedKnownRecipientsFromHistory(): Promise<void> {
     const spec = decision.recipient?.spec ?? builtinRecipientSpec(slug, tool);
     if (!spec) continue;
     const source = spec.lookup
-      ? resultJson(readResult(row)?.content?.[0]?.text)
+      ? resultJson(readResult(row)?.content[0]?.text)
       : row.argsPreview;
     const { values } = extractRecipients(source, spec.keys);
     const usable = values.filter((v) => !UNUSABLE.test(v.value));
@@ -94,7 +94,7 @@ export async function seedKnownRecipientsFromHistory(): Promise<void> {
 
 export function startKnownRecipientSeed(): void {
   setTimeout(() => {
-    seedKnownRecipientsFromHistory().catch((err) =>
+    seedKnownRecipientsFromHistory().catch((err: unknown) =>
       console.error(
         "[known-recipients] history seed failed",
         describeError(err),

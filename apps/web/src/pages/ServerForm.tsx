@@ -217,7 +217,7 @@ export function ServerForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function save(e: React.FormEvent) {
+  async function save(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);
@@ -263,7 +263,7 @@ export function ServerForm({
         </>
       }
     >
-      <form id="upstream-form" onSubmit={save}>
+      <form id="upstream-form" onSubmit={(e) => void save(e)}>
         <Stack>
           <Field label="Name">
             <Input

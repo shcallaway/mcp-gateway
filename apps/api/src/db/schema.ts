@@ -12,7 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
-  ApprovalPolicy,
+  ApprovalPolicyInput,
   AutoApproveKind,
   AutoApproveScopeEntry,
   ToolHealth,
@@ -58,7 +58,7 @@ export const upstreams = pgTable(
      */
     network: text("network").notNull().default("public"),
     /**
-     * @deprecated Superseded by `network`; kept for one release so a rollback
+     * Legacy column, superseded by `network`; kept for one release so a rollback
      * to the previous build still sees tailnet servers as tailnet servers
      * (written as network !== 'public'). Never read by current code. Drop in
      * a follow-up migration.
@@ -240,7 +240,7 @@ export const approvalPolicies = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     upstreamSlug: text("upstream_slug").notNull(),
-    policy: jsonb("policy").$type<ApprovalPolicy>().notNull(),
+    policy: jsonb("policy").$type<ApprovalPolicyInput>().notNull(),
     /** "seed" for the PRD's starting policies, "user" once edited. */
     source: text("source").notNull().default("user"),
     createdAt: timestamp("created_at", { withTimezone: true })

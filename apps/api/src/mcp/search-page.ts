@@ -10,7 +10,7 @@ interface PageInput {
   limit?: number | undefined;
   cursor?: string | undefined;
   includeInputSchema?: boolean | undefined;
-  context?: unknown | undefined;
+  context?: unknown;
 }
 function compareStrings(a: string, b: string): number {
   if (a < b) return -1;

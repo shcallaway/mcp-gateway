@@ -42,13 +42,15 @@ function tokenLifecycle(
       credential: {
         kind: "session",
         id: c.get("userId"),
-        label: c.get("userEmail") ?? "dashboard",
+        label: c.get("userEmail"),
       },
       event,
       operation: `${row.name} (${row.tokenPrefix})`,
     },
     origin,
-  ).catch((err) => console.error("[audit] insert failed", describeError(err)));
+  ).catch((err: unknown) =>
+    console.error("[audit] insert failed", describeError(err)),
+  );
   void sendSecurityAlert(
     `🔑 **mcp-gateway**: ${summary} · from \`${origin.ip.replace(/[`\r\n]/g, " ").slice(0, 60)}\``,
   );

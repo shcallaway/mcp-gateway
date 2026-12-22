@@ -302,7 +302,7 @@ export const TEST_MESSAGE: PushMessage = {
 export const webpushNotifier: ApprovalNotifier = {
   id: "webpush",
   enabled: pushEnabled,
-  async pending(item) {
+  pending(item) {
     const id = item.kind === "request" ? item.request.id : item.batch.id;
     const userId =
       item.kind === "request" ? item.request.userId : item.batch.userId;
@@ -313,11 +313,11 @@ export const webpushNotifier: ApprovalNotifier = {
           `[approvals:push] ${id} sent=${o.sent} failed=${o.failed} removed=${o.removed}`,
         ),
       )
-      .catch((err) =>
+      .catch((err: unknown) =>
         console.error("[approvals:push] pending failed", describeError(err)),
       );
     // Not an actionable card: the web alert fallback still runs.
-    return false;
+    return Promise.resolve(false);
   },
   // iOS needs every push to be visible, so decisions send nothing (see header).
   async decided() {

@@ -95,7 +95,7 @@ export function noteCallSuccess(upstreamId: string): void {
 
 /** Fire-and-forget recordHealth for hot paths. */
 export function noteHealth(upstreamId: string, outcome: HealthOutcome): void {
-  recordHealth(upstreamId, outcome).catch((err) =>
+  recordHealth(upstreamId, outcome).catch((err: unknown) =>
     console.error(
       `[health] failed to record ${outcome.status} for upstream ${upstreamId}:`,
       describeError(err),
@@ -144,7 +144,7 @@ export function noteToolResult(
   authReason?: string,
 ): Promise<void> {
   return recordToolResult(upstreamId, operation, isError, authReason).catch(
-    (err) =>
+    (err: unknown) =>
       console.error(
         `[health] failed to record tool result for ${upstreamId}:`,
         describeError(err),

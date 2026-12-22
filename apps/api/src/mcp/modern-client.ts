@@ -140,7 +140,7 @@ export async function openModernSession(opts: {
     { versionNegotiation: { mode: "auto" } },
   );
   const transport = new StreamableHTTPClientTransport(new URL(opts.url), {
-    fetch: opts.fetch as never,
+    fetch: opts.fetch,
     ...transportAuth(opts.authProvider, opts.authToken),
   });
   try {

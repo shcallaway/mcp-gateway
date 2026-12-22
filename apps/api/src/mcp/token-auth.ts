@@ -81,7 +81,7 @@ export async function resolveToken(
     .update(gatewayTokens)
     .set({ lastUsedAt: new Date() })
     .where(eq(gatewayTokens.id, row.id))
-    .catch((err) =>
+    .catch((err: unknown) =>
       console.error("[mcp] last_used_at update failed:", describeError(err)),
     );
   return {

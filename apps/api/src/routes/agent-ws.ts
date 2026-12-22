@@ -4,8 +4,8 @@
  * header on the upgrade request. Protocol: packages/shared/src/agent-protocol.ts.
  */
 
+import { upgradeWebSocket, websocket } from "@hono/bun";
 import { Hono } from "hono";
-import { createBunWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { agentMessageSchema, type AgentHello, type GatewayReady } from "shared";
 
@@ -35,8 +35,6 @@ import {
   getOwnedUpstreamBySlug,
   upsertAgentUpstream,
 } from "../upstreams-service.js";
-
-const { upgradeWebSocket, websocket } = createBunWebSocket();
 
 /** Bun.serve's websocket handler — index.ts must pass this alongside app.fetch. */
 export { websocket };
@@ -91,7 +89,7 @@ export async function handleHello(
       continue;
     }
     const upserted = await upsert(userId, server).catch(
-      (err): { ok: false; reason: string } => {
+      (err: unknown): { ok: false; reason: string } => {
         console.error(
           `[agent] upsert failed for ${server.slug}:`,
           describeError(err),
@@ -183,11 +181,11 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
         operation: null,
       },
       origin,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[audit] insert failed", describeError(err)),
     );
     void noteCredentialNetwork(credential, origin, "agent connect").catch(
-      (err) =>
+      (err: unknown) =>
         console.error("[audit] network check failed", describeError(err)),
     );
     return next();
@@ -200,6 +198,70 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
       let conn: AgentConnection | null = null;
       let helloTimer: ReturnType<typeof setTimeout> | null = null;
 
+      const handleMessage = async (
+        evt: MessageEvent,
+        ws: WSContext,
+      ): Promise<void> => {
+        const parsed = agentMessageSchema.safeParse(
+          (() => {
+            try {
+              return typeof evt.data === "string" ? JSON.parse(evt.data) : null;
+            } catch {
+              return null;
+            }
+          })(),
+        );
+        if (!parsed.success) {
+          sendJson(ws, { type: "error", message: "malformed frame" });
+          return;
+        }
+        const msg = parsed.data;
+
+        if (msg.type === "hello") {
+          if (conn) {
+            sendJson(ws, { type: "error", message: "duplicate hello" });
+            ws.close(1002, "duplicate hello");
+            return;
+          }
+          if (helloTimer) clearTimeout(helloTimer);
+          conn = new AgentConnection(userId, msg.agent.name, {
+            send: (data) => ws.send(data),
+            close: (code, reason) => ws.close(code, reason),
+          });
+          const ready = await handleHello(
+            userId,
+            conn,
+            msg,
+            allowedUpstreamSlugs,
+          );
+          sendJson(ws, ready);
+          console.log(
+            `[agent] "${msg.agent.name}" connected for user ${userId}: ` +
+              `${ready.accepted.length} server(s) online [${ready.accepted.join(", ")}]` +
+              (ready.rejected.length > 0
+                ? `, rejected [${ready.rejected.map((r) => r.slug).join(", ")}]`
+                : ""),
+          );
+          if (ready.accepted.length === 0) {
+            ws.close(1008, "no servers accepted");
+          }
+          return;
+        }
+
+        if (!conn) {
+          sendJson(ws, { type: "error", message: "hello required first" });
+          ws.close(1002, "hello required");
+          return;
+        }
+        if (msg.type === "ping") {
+          sendJson(ws, { type: "pong" });
+        } else if (msg.type === "rpc_result") {
+          conn.resolveRpc(msg.id, msg.result);
+        } else {
+          conn.rejectRpc(msg.id, msg.message);
+        }
+      };
+
       return {
         onOpen(_evt, ws) {
           helloTimer = setTimeout(() => {
@@ -210,65 +272,10 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
             ws.close(1002, "hello timeout");
           }, HELLO_TIMEOUT_MS);
         },
-        async onMessage(evt, ws) {
-          const parsed = agentMessageSchema.safeParse(
-            (() => {
-              try {
-                return JSON.parse(String(evt.data));
-              } catch {
-                return null;
-              }
-            })(),
+        onMessage(evt, ws) {
+          handleMessage(evt, ws).catch((err: unknown) =>
+            console.error("[agent] message handler failed", describeError(err)),
           );
-          if (!parsed.success) {
-            sendJson(ws, { type: "error", message: "malformed frame" });
-            return;
-          }
-          const msg = parsed.data;
-
-          if (msg.type === "hello") {
-            if (conn) {
-              sendJson(ws, { type: "error", message: "duplicate hello" });
-              ws.close(1002, "duplicate hello");
-              return;
-            }
-            if (helloTimer) clearTimeout(helloTimer);
-            conn = new AgentConnection(userId, msg.agent.name, {
-              send: (data) => ws.send(data),
-              close: (code, reason) => ws.close(code, reason),
-            });
-            const ready = await handleHello(
-              userId,
-              conn,
-              msg,
-              allowedUpstreamSlugs,
-            );
-            sendJson(ws, ready);
-            console.log(
-              `[agent] "${msg.agent.name}" connected for user ${userId}: ` +
-                `${ready.accepted.length} server(s) online [${ready.accepted.join(", ")}]` +
-                (ready.rejected.length > 0
-                  ? `, rejected [${ready.rejected.map((r) => r.slug).join(", ")}]`
-                  : ""),
-            );
-            if (ready.accepted.length === 0) {
-              ws.close(1008, "no servers accepted");
-            }
-            return;
-          }
-
-          if (!conn) {
-            sendJson(ws, { type: "error", message: "hello required first" });
-            ws.close(1002, "hello required");
-            return;
-          }
-          if (msg.type === "ping") {
-            sendJson(ws, { type: "pong" });
-          } else if (msg.type === "rpc_result") {
-            conn.resolveRpc(msg.id, msg.result);
-          } else if (msg.type === "rpc_error") {
-            conn.rejectRpc(msg.id, msg.message);
-          }
         },
         onClose() {
           if (helloTimer) clearTimeout(helloTimer);

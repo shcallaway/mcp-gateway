@@ -217,7 +217,7 @@ async function upWithRetry(authKey: string, hostname: string) {
 
 const dnsResolver = dnsQueryResolver(SOCKET);
 
-let shim: TCPSocketListener<unknown> | null = null;
+let shim: TCPSocketListener | null = null;
 
 function ensureShim(): void {
   if (shim) return;
@@ -300,8 +300,8 @@ async function start(authKey: string, hostname: string): Promise<void> {
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
-  void drainInto(child.stdout as ReadableStream<Uint8Array>, daemonOutput);
-  void drainInto(child.stderr as ReadableStream<Uint8Array>, daemonOutput);
+  void drainInto(child.stdout, daemonOutput);
+  void drainInto(child.stderr, daemonOutput);
   ensureShim();
   daemon = child;
   void child.exited.then((code) => {
@@ -343,7 +343,7 @@ async function reconcile(): Promise<void> {
 }
 
 function queueReconcile(): Promise<void> {
-  transition = transition.then(reconcile).catch((err) => {
+  transition = transition.then(reconcile).catch((err: unknown) => {
     state = {
       phase: "error",
       message: err instanceof Error ? err.message : String(err),

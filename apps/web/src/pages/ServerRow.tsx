@@ -250,7 +250,7 @@ export function FinishSignIn({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!value.trim()) return;
     setBusy(true);
@@ -266,7 +266,7 @@ export function FinishSignIn({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2">
+    <form onSubmit={(e) => void submit(e)} className="space-y-2">
       <Label htmlFor="finish-sign-in" className="font-medium">
         Finish sign-in
       </Label>

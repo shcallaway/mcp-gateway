@@ -79,7 +79,7 @@ export async function checkShaOnMain(
 
   try {
     const upstream = await getOwnedUpstreamBySlug(userId, EXEC_SLUG);
-    if (!upstream || upstream.enabled === false)
+    if (!upstream?.enabled)
       return unverified("the exec server is not available");
     const result = await Promise.race([
       executeOnUpstream(connFromRow(upstream), "validateCommitSha", { sha }),

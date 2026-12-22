@@ -260,12 +260,7 @@ async function forwardToUpstream(
       prepared.context,
     );
     if ("held" in approval) return approval.held;
-    const result = await s.executeFor(
-      up,
-      operationId,
-      input,
-      prepared.context as Record<string, unknown> | undefined,
-    );
+    const result = await s.executeFor(up, operationId, input, prepared.context);
     // A send that passed (or, in shadow mode, would have needed) a
     // new_recipient check: its recipients are known from now on.
     if (!result.isError && approval.recipientKeys)

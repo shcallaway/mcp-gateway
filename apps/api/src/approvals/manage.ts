@@ -25,7 +25,7 @@
  */
 
 import {
-  type ApprovalPolicy,
+  type ApprovalPolicyInput,
   networkOfInput,
   type UpstreamNetwork,
   upstreamUpdateSchema,
@@ -386,9 +386,9 @@ async function holdSetTailnet(
   }
   const changes: Record<string, { was: unknown; becomes: unknown }> = {};
   if (v.enabled !== undefined)
-    changes.enabled = { was: current?.enabled, becomes: v.enabled };
+    changes.enabled = { was: current.enabled, becomes: v.enabled };
   if (v.hostname !== undefined)
-    changes.hostname = { was: current?.hostname, becomes: v.hostname };
+    changes.hostname = { was: current.hostname, becomes: v.hostname };
   if (v.authKey !== undefined)
     changes.auth_key = {
       was: "[write-only]",
@@ -519,18 +519,18 @@ export async function manageHold(
       // Any future write op is gated too (fail closed), with the generic
       // strong approval until it gets a purpose-built preview.
       return hold("strong", {
-        input_keys: Object.keys((input ?? {}) as object),
+        input_keys: Object.keys(input ?? {}),
       });
   }
 }
 
 /** Flatten a policy into ordered `path: value` entries for diffing. */
-function policyEntries(policy: ApprovalPolicy | null): Map<string, string> {
+function policyEntries(
+  policy: ApprovalPolicyInput | null,
+): Map<string, string> {
   const out = new Map<string, string>();
   if (!policy) return out;
-  const { tools, ...rest } = policy as ApprovalPolicy & {
-    tools?: Record<string, unknown>;
-  };
+  const { tools, ...rest } = policy;
   for (const [key, value] of Object.entries(rest))
     if (value !== undefined) out.set(key, JSON.stringify(value));
   for (const [name, rule] of Object.entries(tools ?? {}))
@@ -544,8 +544,8 @@ function policyEntries(policy: ApprovalPolicy | null): Map<string, string> {
  * when the policies are equivalent (the change is a no-op).
  */
 export function policyDiff(
-  was: ApprovalPolicy | null,
-  becomes: ApprovalPolicy | null,
+  was: ApprovalPolicyInput | null,
+  becomes: ApprovalPolicyInput | null,
 ): string[] {
   const a = policyEntries(was);
   const b = policyEntries(becomes);

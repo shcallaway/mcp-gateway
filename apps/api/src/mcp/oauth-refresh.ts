@@ -68,7 +68,7 @@ function refreshTokenOf(init: RequestInit | undefined): string | undefined {
   if (body instanceof URLSearchParams) params = body;
   else if (typeof body === "string") params = new URLSearchParams(body);
   if (params?.get("grant_type") !== "refresh_token") return undefined;
-  return params?.get("refresh_token") ?? undefined;
+  return params.get("refresh_token") ?? undefined;
 }
 
 async function storedTokens(

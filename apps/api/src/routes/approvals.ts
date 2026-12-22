@@ -89,6 +89,7 @@ import {
   rateLimitedResponse,
   requestIp,
 } from "../rate-limit.js";
+import { nonEmpty } from "../text.js";
 import { registerDecisionRoutes } from "./approvals-decisions.js";
 import {
   type Variables,
@@ -215,7 +216,7 @@ approvalsRoute.use("*", async (c, next) => {
   c.set("webhook", null);
   c.set("ceremonyOrigin", apiOrigin);
   c.header("cache-control", "no-store");
-  await next();
+  return next();
 });
 
 // ---- JSON API (/approvals/api/v1/*) -----------------------------------------------
@@ -328,8 +329,8 @@ const listQuerySchema = z.object({
 approvalsRoute.get("/api/v1/requests", async (c) => {
   const userId = c.get("userId");
   const parsed = listQuerySchema.safeParse({
-    status: c.req.query("status") || undefined,
-    limit: c.req.query("limit") || undefined,
+    status: nonEmpty(c.req.query("status")),
+    limit: nonEmpty(c.req.query("limit")),
   });
   if (!parsed.success) return c.json({ error: "invalid query" }, 400);
   const { status, limit } = parsed.data;

@@ -2,11 +2,13 @@
   "extends": "@shcallaway/lint/tsconfig/web.json",
   "compilerOptions": {
     "types": [
-      "vite/client"
+      "vite/client",
+      "bun"
     ],
     "noEmit": true
   },
   "include": [
-    "src"
+    "src",
+    "server"
   ]
 }

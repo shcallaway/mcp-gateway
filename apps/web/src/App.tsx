@@ -90,7 +90,7 @@ function Shell() {
         },
       ]}
       user={{
-        name: session.user.name ?? undefined,
+        name: session.user.name,
         email: session.user.email,
         onSignOut: () => void signOut(),
       }}

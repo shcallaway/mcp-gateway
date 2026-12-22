@@ -83,7 +83,7 @@ export const webhookMethod = (name: string) => `webhook:${name}`;
  */
 export function webhookAllowedBy(policy: ApprovalPolicy | null): boolean {
   return !(
-    policy?.methods.includes("no-webhook") ||
-    policy?.methods.includes("no-discord")
+    policy?.methods.includes("no-webhook") === true ||
+    policy?.methods.includes("no-discord") === true
   );
 }

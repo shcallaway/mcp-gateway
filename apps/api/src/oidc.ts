@@ -70,7 +70,7 @@ async function verifiedClaims(
       audience: clientId,
       requiredClaims: ["exp", "sub"],
     });
-    return payload as Record<string, unknown>;
+    return payload;
   } catch (err) {
     console.error(
       "[oidc] id_token verification failed",

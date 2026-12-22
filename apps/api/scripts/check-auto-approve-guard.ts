@@ -111,10 +111,10 @@ if (!hook) problems.push("routes/approvals.ts: webhookMayCall not found");
 else if (NAMES.test(hook))
   problems.push("routes/approvals.ts: webhookMayCall allows auto-approve");
 
-if (hook && /decisions/.test(hook))
+if (hook?.includes("decisions"))
   problems.push("routes/approvals.ts: webhookMayCall allows bulk /decisions");
 
-if (hook && /pins/.test(hook))
+if (hook?.includes("pins"))
   problems.push("routes/approvals.ts: webhookMayCall allows /pins");
 
 if (problems.length > 0) {

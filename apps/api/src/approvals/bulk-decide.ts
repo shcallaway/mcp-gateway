@@ -420,7 +420,7 @@ export async function decideBulk(
         via: viaOf(method),
       },
       null,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[approvals] audit failed", describeError(err)),
     );
   return { results, method };

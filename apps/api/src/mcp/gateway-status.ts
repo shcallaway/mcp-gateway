@@ -194,7 +194,9 @@ export async function connectionStatus(
 ): Promise<unknown> {
   const { recheck: doRecheck } = statusInputSchema.parse(input ?? {});
   const healths = await Promise.all(
-    upstreams.map((up) => (doRecheck ? recheck(up) : healthOf(up))),
+    upstreams.map((up) =>
+      doRecheck ? recheck(up) : Promise.resolve(healthOf(up)),
+    ),
   );
   const servers = upstreams.map((up, i) => {
     const health = healths[i] ?? UNKNOWN;

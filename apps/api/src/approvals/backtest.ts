@@ -301,8 +301,8 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
         args: r.args,
         rule: r.rule,
         strength: r.strength,
-        tokenLabel: r.credentialLabel ?? "unknown",
-        credentialId: r.credentialId ?? "",
+        tokenLabel: r.credentialLabel,
+        credentialId: r.credentialId,
         before: r.decidedAt ?? r.createdAt,
       });
       if (!ask_judge) {

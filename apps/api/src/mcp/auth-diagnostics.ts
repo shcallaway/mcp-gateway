@@ -83,9 +83,10 @@ function describeRequest(init: RequestInit | undefined): string | null {
   try {
     const parsed = JSON.parse(body) as unknown;
     const msg = Array.isArray(parsed) ? parsed[0] : parsed;
-    const method = (msg as { method?: unknown })?.method;
+    const method = (msg as { method?: unknown } | null | undefined)?.method;
     if (typeof method !== "string") return null;
-    const name = (msg as { params?: { name?: unknown } })?.params?.name;
+    const name = (msg as { params?: { name?: unknown } } | null | undefined)
+      ?.params?.name;
     return typeof name === "string"
       ? `${method}:${scrub(name, 80)}`
       : scrub(method, 80);

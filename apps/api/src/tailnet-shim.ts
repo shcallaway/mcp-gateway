@@ -60,7 +60,7 @@ export function dnsQueryResolver(
       "A",
     ]);
     const ip = res.ok
-      ? (res.stdout.match(/\bTypeA\s+(\d{1,3}(?:\.\d{1,3}){3})/)?.[1] ?? null)
+      ? (/\bTypeA\s+(\d{1,3}(?:\.\d{1,3}){3})/.exec(res.stdout)?.[1] ?? null)
       : null;
     if (ip) cache.set(host, { ip, at: Date.now() });
     return ip;
@@ -157,7 +157,7 @@ export function startShim(opts: ShimOptions): TCPSocketListener<ShimConn> {
         }
         conn.head += chunk.toString("latin1");
         if (!conn.head.includes("\r\n\r\n")) return;
-        const m = conn.head.match(/^CONNECT\s+([^\s:]+):(\d+)\s/);
+        const m = /^CONNECT\s+([^\s:]+):(\d+)\s/.exec(conn.head);
         if (!m) {
           client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
           return;

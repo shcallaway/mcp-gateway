@@ -56,7 +56,7 @@ export async function runCall(call: {
       };
     }
     const upstream = await getOwnedUpstreamBySlug(call.userId, call.slug);
-    if (!upstream || upstream.enabled === false)
+    if (!upstream?.enabled)
       return {
         isError: true,
         content: [
@@ -164,7 +164,7 @@ export async function runApproved(id: string): Promise<void> {
         approvalRequestId: row.id,
       },
       null,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[approvals] manage audit failed", describeError(err)),
     );
 }

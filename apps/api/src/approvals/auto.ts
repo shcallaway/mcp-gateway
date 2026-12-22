@@ -78,7 +78,7 @@ export async function checkBreakers(
   n = 1,
 ): Promise<string | null> {
   const hourAgo = new Date(Date.now() - 3_600_000);
-  const [{ n: approvedLastHour = 0 } = {}] = await db
+  const [approvedRow] = await db
     .select({ n: count() })
     .from(approvalRequests)
     .where(
@@ -88,7 +88,8 @@ export async function checkBreakers(
         gte(approvalRequests.createdAt, hourAgo),
       ),
     );
-  if (Number(approvedLastHour) + n > scope.maxPerHour) {
+  const approvedLastHour = approvedRow?.n ?? 0;
+  if (approvedLastHour + n > scope.maxPerHour) {
     await scope.trip();
     return n > 1
       ? `rate cap: ${approvedLastHour} auto-approvals in the last hour plus ${n} in this batch is over ${scope.maxPerHour}, ${scope.label} turned off`
@@ -96,9 +97,11 @@ export async function checkBreakers(
   }
   // Escalation events, not rows: a held batch is one event however many of its
   // items were flagged (a 100-item post schedule is one card, not 100 signals).
-  const [{ n: escalated = 0 } = {}] = await db
+  const [escalatedRow] = await db
     .select({
-      n: sql<number>`count(distinct coalesce(${approvalRequests.batchId}, ${approvalRequests.id}))`,
+      n: sql`count(distinct coalesce(${approvalRequests.batchId}, ${approvalRequests.id}))`.mapWith(
+        Number,
+      ),
     })
     .from(approvalRequests)
     .where(
@@ -115,7 +118,8 @@ export async function checkBreakers(
         ),
       ),
     );
-  if (Number(escalated) >= ESCALATION_BURST) {
+  const escalated = escalatedRow?.n ?? 0;
+  if (escalated >= ESCALATION_BURST) {
     await scope.trip();
     return `${ESCALATION_BURST} escalations in 10 minutes, ${scope.label} turned off`;
   }

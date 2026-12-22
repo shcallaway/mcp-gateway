@@ -133,16 +133,16 @@ async function withClient<T>(
 ): Promise<T> {
   if (up.transport === "agent") return withAgentClient(up, fn);
   for (let attempt = 1; ; attempt++) {
-    let started = false;
+    const dial = { started: false };
     try {
       const result = await withHttpClient(up, (client) => {
-        started = true;
+        dial.started = true;
         return fn(client);
       });
       dialThrottle.noteOk();
       return result;
     } catch (err) {
-      if (started || !isThrottled(err)) throw err;
+      if (dial.started || !isThrottled(err)) throw err;
       const pause = dialThrottle.noteThrottled();
       console.warn(
         `[upstream] ${up.slug} answered 429 while connecting; background dials paused ${Math.round(pause / 1000)}s`,
@@ -493,12 +493,15 @@ export async function trackUpstreamCall<T>(
           up.slug,
           operation,
           call,
-          (r) => Boolean((r as ToolResult)?.isError) || envelopeFault(r),
+          (r) =>
+            Boolean((r as ToolResult | null | undefined)?.isError) ||
+            envelopeFault(r),
         )
       : call());
     if (operation) {
       const isError =
-        Boolean((result as ToolResult)?.isError) || envelopeFault(result);
+        Boolean((result as ToolResult | null | undefined)?.isError) ||
+        envelopeFault(result);
       // Health is written after the tool result, which may clear a sticky
       // auth failure that this success disproves.
       void noteToolResult(up.id, operation, isError).then(() => {

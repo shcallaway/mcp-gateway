@@ -161,8 +161,11 @@ export function buildToolsCatalog(
 /** Which execute arg-shape the upstream's `execute` tool declares. */
 export function detectExecArgStyle(execTool: UpstreamTool): ExecArgStyle {
   const props =
-    (execTool.inputSchema as { properties?: Record<string, unknown> })
-      ?.properties ?? {};
+    (
+      execTool.inputSchema as
+        | { properties?: Record<string, unknown> }
+        | undefined
+    )?.properties ?? {};
   // Prefer the { name, arguments } dialect when offered — it is the current
   // contract on qualified-name servers (operationId/input there is deprecated).
   if ("name" in props) return "name";
@@ -194,10 +197,10 @@ export function parseSearchPage(
   const rawOps = Array.isArray(parsed)
     ? (parsed as Array<Record<string, unknown>>)
     : [
-        ...((parsed as { operations?: Array<Record<string, unknown>> })
+        ...((parsed as { operations?: Array<Record<string, unknown>> } | null)
           ?.operations ?? []),
-        ...((parsed as { tools?: Array<Record<string, unknown>> })?.tools ??
-          []),
+        ...((parsed as { tools?: Array<Record<string, unknown>> } | null)
+          ?.tools ?? []),
       ];
   const meta = (Array.isArray(parsed) ? {} : (parsed ?? {})) as Record<
     string,
@@ -241,8 +244,11 @@ export interface SearchPaging {
 
 export function detectSearchPaging(searchTool: UpstreamTool): SearchPaging {
   const props =
-    (searchTool.inputSchema as { properties?: Record<string, unknown> })
-      ?.properties ?? {};
+    (
+      searchTool.inputSchema as
+        | { properties?: Record<string, unknown> }
+        | undefined
+    )?.properties ?? {};
   const limit = props.limit as { maximum?: unknown } | undefined;
   return {
     offset: "offset" in props,

@@ -105,7 +105,7 @@ function registerPasskeyAndRequestRoutes(app: App): void {
       const ok = await registerPasskey(
         userId,
         body.response,
-        String(body.name ?? "Passkey"),
+        body.name ?? "Passkey",
       );
       if (!ok) return c.json({ error: "passkey verification failed" }, 400);
     } catch (err) {
@@ -195,7 +195,7 @@ function registerPasskeyAndRequestRoutes(app: App): void {
     }
     notifyDecided({ id, status: decided.status, via: viaOf(method) });
     if (decided.status === "approved")
-      void runApproved(id).catch((err) =>
+      void runApproved(id).catch((err: unknown) =>
         console.error("[approvals] run failed", describeError(err)),
       );
     return c.json({

@@ -40,11 +40,9 @@ class ServerHandle {
     // approved); respawn on the next call.
     if (this.client?.transport) return Promise.resolve(this.client);
     this.client = null;
-    if (!this.connecting) {
-      this.connecting = this.connect().finally(() => {
-        this.connecting = null;
-      });
-    }
+    this.connecting ??= this.connect().finally(() => {
+      this.connecting = null;
+    });
     return this.connecting;
   }
 
@@ -114,7 +112,7 @@ export class ServerPool {
           console.log(`[agent] "${slug}" up (${tools.length} tools)`);
         } catch (err) {
           console.error(
-            `[agent] "${slug}" failed to start (will retry on use): ${err instanceof Error ? err.message : err}`,
+            `[agent] "${slug}" failed to start (will retry on use): ${err instanceof Error ? err.message : String(err)}`,
           );
         }
       }),

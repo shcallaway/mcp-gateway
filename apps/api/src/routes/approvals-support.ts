@@ -109,7 +109,7 @@ export async function verifyOrFalse(
     userId,
     key,
     assertion as AuthenticationResponseJSON,
-  ).catch((err) => {
+  ).catch((err: unknown) => {
     console.error(
       `[approvals] ${what} passkey assertion failed`,
       describeError(err),

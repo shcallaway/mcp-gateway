@@ -41,12 +41,13 @@ export function validateOperationInput(
   let validate = cache.get(key);
   if (validate === undefined) {
     try {
-      const dialect =
-        typeof schema === "object" && schema
-          ? String((schema as Record<string, unknown>).$schema ?? "")
-          : "";
+      const declared =
+        typeof schema === "object"
+          ? (schema as Record<string, unknown>).$schema
+          : undefined;
+      const dialect = typeof declared === "string" ? declared : "";
       const ajv = validatorForDialect(dialect);
-      validate = ajv.compile(schema as object | boolean);
+      validate = ajv.compile(schema);
       if ("$async" in validate && validate.$async) validate = null;
     } catch {
       validate = null;

@@ -1,3 +1,5 @@
+import { nonEmpty } from "./text.js";
+
 /**
  * Pure configuration for the PERSONAL-tailnet Tailscale instance
  * (tailnet-serve.ts), env-configured via TS_SERVE_*.
@@ -59,9 +61,9 @@ export function serveConfigFromEnv(
   const raw = env.TS_SERVE_AUTHKEY?.trim();
   if (!raw) return null;
   const hostname = (
-    env.TS_SERVE_HOSTNAME?.trim() || "mcp-gateway"
+    nonEmpty(env.TS_SERVE_HOSTNAME?.trim()) ?? "mcp-gateway"
   ).toLowerCase();
-  const tag = env.TS_SERVE_TAG?.trim() || "tag:mcp";
+  const tag = nonEmpty(env.TS_SERVE_TAG?.trim()) ?? "tag:mcp";
   if (!HOSTNAME.test(hostname)) {
     throw new Error("TS_SERVE_HOSTNAME must be a DNS label (a-z, 0-9, -)");
   }
@@ -93,7 +95,10 @@ export function serveDaemonArgs(cfg: TailnetServeConfig): string[] {
 export function serveDaemonEnv(
   env: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
-  return { ...env, TS_DEBUG_MTU: env.TS_DEBUG_MTU?.trim() || SERVE_DEBUG_MTU };
+  return {
+    ...env,
+    TS_DEBUG_MTU: nonEmpty(env.TS_DEBUG_MTU?.trim()) ?? SERVE_DEBUG_MTU,
+  };
 }
 
 export function serveUpArgs(

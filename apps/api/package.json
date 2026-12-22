@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.14",
+    "@hono/bun": "^1.0.2",
     "@hono/mcp": "0.4.1",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/sdk": "1.32.3",

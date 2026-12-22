@@ -306,9 +306,7 @@ async function prepareBatchItem(
     split.slug,
     split.operationId,
     item.input,
-    item.context
-      ? { [split.slug]: item.context as Record<string, unknown> }
-      : undefined,
+    item.context ? { [split.slug]: item.context } : undefined,
   );
   if ("error" in prepared) {
     const reason = prepared.error.content.map((c) => c.text).join(" ");
@@ -430,7 +428,7 @@ export async function executeBatch(
   }
   let notified: Promise<void> = Promise.resolve();
   if (batch.status === "pending") {
-    notified = notifyBatch(batch).catch((err) => {
+    notified = notifyBatch(batch).catch((err: unknown) => {
       console.error("[approvals] batch notify failed", describeError(err));
     });
   } else {

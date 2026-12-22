@@ -58,7 +58,7 @@ export type ResolveHost = (
 ) => Promise<Array<{ address: string; family: number }>>;
 
 const resolveHost: ResolveHost = async (hostname) =>
-  lookup(hostname, { all: true, verbatim: true });
+  lookup(hostname, { all: true, order: "verbatim" });
 
 function normalizedHostname(url: URL): string {
   return url.hostname

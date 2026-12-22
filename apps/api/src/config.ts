@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { normalizeSuffixes } from "./network-hosts.js";
 import { tailnetOriginsFor } from "./tailnet-origins.js";
+import { nonEmpty } from "./text.js";
 
 const DEV_DATABASE_URL =
   "postgres://mcpgateway:mcpgateway@localhost:5436/mcpgateway";
@@ -405,7 +406,8 @@ export function loadConfig(source: Record<string, string | undefined>) {
     deployed,
     trustForwardedFor:
       value.TRUST_FORWARDED_FOR === undefined
-        ? Boolean(source.RAILWAY_ENVIRONMENT || source.RAILWAY_PROJECT_ID)
+        ? nonEmpty(source.RAILWAY_ENVIRONMENT) !== undefined ||
+          nonEmpty(source.RAILWAY_PROJECT_ID) !== undefined
         : value.TRUST_FORWARDED_FOR === "true",
     oidc,
     tailnet,

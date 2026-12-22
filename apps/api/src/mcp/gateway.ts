@@ -63,11 +63,8 @@ export function createGatewayServer(
       config: unknown,
       callback: (...args: unknown[]) => Promise<ToolResult>,
     ) =>
-      register(
-        name,
-        config as never,
-        (async (...args: unknown[]) =>
-          softenResult(await callback(...args), true)) as never,
+      register(name, config as never, async (...args: unknown[]) =>
+        softenResult(await callback(...args), true),
       )) as unknown as typeof server.registerTool;
   }
   const state: GatewayState = {

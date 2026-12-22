@@ -9,7 +9,7 @@ import {
   type ApprovalAnyCondition,
   type ApprovalCondition,
   type ApprovalLeafCondition,
-  type ApprovalPolicy,
+  type ApprovalPolicyInput,
   type ApprovalRecipientSpec,
   type ApprovalToolRule,
   isSafeMatchPattern,
@@ -201,7 +201,7 @@ function usesOutsideOwner(when: ApprovalCondition): boolean {
 }
 
 export function evaluatePolicy(
-  policy: ApprovalPolicy | null | undefined,
+  policy: ApprovalPolicyInput | null | undefined,
   call: CallFacts,
 ): GateDecision {
   const decision = evaluateRule(policy, call);
@@ -219,7 +219,7 @@ export function evaluatePolicy(
 }
 
 function evaluateRule(
-  policy: ApprovalPolicy | null | undefined,
+  policy: ApprovalPolicyInput | null | undefined,
   call: CallFacts,
 ): GateDecision {
   const strength = policy?.strength ?? "any";

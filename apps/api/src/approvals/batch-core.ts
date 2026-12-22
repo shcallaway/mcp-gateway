@@ -157,7 +157,7 @@ export function audit(
       via: credential.via ?? null,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] audit failed", describeError(err)),
   );
 }
@@ -190,7 +190,7 @@ export async function getBatch(
     .where(and(eq(approvalBatches.id, id), eq(approvalBatches.userId, userId)))
     .limit(1);
   const row = rows[0];
-  if (row && row.status === "pending" && row.expiresAt.getTime() < Date.now()) {
+  if (row?.status === "pending" && row.expiresAt.getTime() < Date.now()) {
     await expireStale();
     return getBatch(userId, id);
   }

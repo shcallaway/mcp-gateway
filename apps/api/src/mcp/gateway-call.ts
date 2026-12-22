@@ -185,7 +185,7 @@ export async function prepareCall(
     if (
       ctx.readOnly &&
       (gatewayOperation?.read_only !== true ||
-        gatewayOperation?.destructive === true)
+        gatewayOperation.destructive === true)
     ) {
       return { error: errorResult("This token is read-only.") };
     }

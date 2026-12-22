@@ -384,7 +384,10 @@ export function Upstreams() {
     setTestResults((r) => ({ ...r, [id]: "testing" }));
     const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
       method: "POST",
-    }).catch((err): UpstreamTestResult => ({ ok: false, error: err.message }));
+    }).catch((err: unknown): UpstreamTestResult => ({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }));
     setTestResults((r) => ({ ...r, [id]: result }));
     // The test recorded fresh health; refresh badges and the nav count.
     void invalidate();

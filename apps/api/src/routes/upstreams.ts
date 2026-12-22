@@ -162,7 +162,7 @@ export const upstreamsRoute = new Hono<Env>()
         credential: {
           kind: "session",
           id: c.get("userId"),
-          label: c.get("userEmail") ?? "dashboard",
+          label: c.get("userEmail"),
         },
         event: "oauth_loopback_connected",
         operation: existing.slug,
@@ -171,7 +171,7 @@ export const upstreamsRoute = new Hono<Env>()
         ip: requestIp(c.req.raw.headers),
         userAgent: c.req.header("user-agent") ?? null,
       },
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[audit] insert failed", describeError(err)),
     );
     return c.json({ connected: true });

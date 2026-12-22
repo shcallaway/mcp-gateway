@@ -287,9 +287,14 @@ export function startApprovalNotify(): void {
       await sendDue();
     } catch {
       console.error("[approvals] protocol notification worker failed");
-    } finally {
-      setTimeout(tick, 2_000).unref();
     }
   }
-  void tick();
+  const schedule = (): void => {
+    setTimeout(runTick, 2_000).unref();
+  };
+  // tick() reports its own failures, so the next run is always scheduled.
+  function runTick(): void {
+    tick().then(schedule, schedule);
+  }
+  runTick();
 }

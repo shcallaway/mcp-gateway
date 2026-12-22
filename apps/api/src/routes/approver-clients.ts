@@ -124,8 +124,8 @@ const change = z
   .object({
     operation: action,
     assertion: z
-      .object({ id: z.string(), response: z.object({}).passthrough() })
-      .passthrough(),
+      .object({ id: z.string(), response: z.object({}).loose() })
+      .loose(),
   })
   .strict();
 
@@ -236,5 +236,7 @@ approverClientsRoute.post("/change", async (c) => {
         );
       return c.json({ ok: true });
     }
+    default:
+      return c.json({ error: "Unknown client change." }, 400);
   }
 });

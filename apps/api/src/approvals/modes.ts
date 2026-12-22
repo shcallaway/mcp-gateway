@@ -204,7 +204,7 @@ export async function recordModePass(
       via,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] mode audit failed", describeError(err)),
   );
 }
@@ -317,7 +317,7 @@ export async function enableMode(p: {
       via: p.via,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] mode audit failed", describeError(err)),
   );
   void sendSecurityAlert(
@@ -360,7 +360,7 @@ async function announceEnd(
   reason: string,
 ): Promise<void> {
   const calls = await passedCalls(row);
-  const total = calls.reduce((n, c) => n + Number(c.n), 0);
+  const total = calls.reduce((n, c) => n + c.n, 0);
   const top = calls
     .slice(0, 6)
     .map((c) => `${c.operationId} ×${c.n}`)
@@ -408,7 +408,7 @@ export async function endModes(p: {
       },
       null,
     ).catch(ignoreError);
-    void announceEnd(row, p.reason).catch((err) =>
+    void announceEnd(row, p.reason).catch((err: unknown) =>
       console.error("[approvals] mode end alert failed", describeError(err)),
     );
   }
@@ -472,18 +472,19 @@ export async function sweepExpiredModes(): Promise<void> {
     .returning();
   for (const row of rows) {
     forgetModes(row.userId, row.credentialId);
-    void announceEnd(row, "expired").catch((err) =>
+    void announceEnd(row, "expired").catch((err: unknown) =>
       console.error("[approvals] mode expiry alert failed", describeError(err)),
     );
   }
 }
 
-const sweepModesTick = () =>
-  sweepExpiredModes().catch((err) =>
+const sweepModesTick = (): void => {
+  sweepExpiredModes().catch((err: unknown) =>
     console.error("[approvals] mode sweep failed", describeError(err)),
   );
+};
 
 export function startModeSweeper(): void {
   setTimeout(sweepModesTick, 10_000);
-  setInterval(sweepModesTick, 30_000).unref?.();
+  setInterval(sweepModesTick, 30_000).unref();
 }

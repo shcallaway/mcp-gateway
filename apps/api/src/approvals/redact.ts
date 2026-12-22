@@ -74,7 +74,7 @@ function maskLeaves(value: unknown, depth = 0): unknown {
   if (depth >= MAX_DEPTH) return "[masked]";
   if (Array.isArray(value)) return value.map((v) => maskLeaves(v, depth + 1));
   return Object.fromEntries(
-    Object.keys(value as object)
+    Object.keys(value)
       .slice(0, MAX_KEYS)
       .map((k) => [
         k,

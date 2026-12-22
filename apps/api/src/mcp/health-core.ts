@@ -1,13 +1,4 @@
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-/**
- * Pure connection-health logic: classify upstream failures into a small set of
- * statuses with log-safe reasons, and derive the effective health shown to
- * users (stored health + live agent presence + OAuth state). No DB access.
- *
- * Reasons are always gateway-authored text (plus an HTTP status or a network
- * error code) — raw upstream error messages can carry URLs, tokens or
- * attacker-controlled text and only ever go to the logs.
- */
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   OAuthError,
@@ -25,6 +16,16 @@ import {
 } from "shared";
 
 import { OutboundPolicyError } from "../network-policy.js";
+/**
+ * Pure connection-health logic: classify upstream failures into a small set of
+ * statuses with log-safe reasons, and derive the effective health shown to
+ * users (stored health + live agent presence + OAuth state). No DB access.
+ *
+ * Reasons are always gateway-authored text (plus an HTTP status or a network
+ * error code) — raw upstream error messages can carry URLs, tokens or
+ * attacker-controlled text and only ever go to the logs.
+ */
+import { nonEmpty } from "../text.js";
 import {
   AgentOfflineError,
   AgentRpcError,
@@ -109,14 +110,18 @@ function oauthCode(err: OAuthError): string {
  */
 const OAUTH_FLOW_FAILURE =
   /trying to load (well-known OAuth|OAuth|OpenID provider)|Protected Resource Metadata|Protected resource .* does not match|Incompatible auth server|OAuth client information|client authentication method|client_secret_basic/;
+// McpError.code is a plain number; compare against numbers, not enum members.
+const REQUEST_TIMEOUT: number = ErrorCode.RequestTimeout;
+const CONNECTION_CLOSED: number = ErrorCode.ConnectionClosed;
+
 const AUTH_SERVER_DOWN = /^HTTP (5\d\d) trying to load/;
 
 /** Health outcome for the MCP protocol errors that mean a timeout or a dropped connection. */
 function mcpErrorOutcome(e: unknown): HealthOutcome | null {
   if (!(e instanceof McpError)) return null;
-  if (e.code === ErrorCode.RequestTimeout)
+  if (e.code === REQUEST_TIMEOUT)
     return { status: "unreachable", reason: "the request timed out" };
-  if (e.code === ErrorCode.ConnectionClosed)
+  if (e.code === CONNECTION_CLOSED)
     return { status: "unreachable", reason: "the connection was closed" };
   return null;
 }
@@ -148,7 +153,7 @@ export function classifyError(err: unknown): HealthOutcome {
       return {
         status: "needs_auth",
         reason:
-          (e instanceof UpstreamAuthError && e.reason) ||
+          nonEmpty(e instanceof UpstreamAuthError ? e.reason : undefined) ??
           "authorization was rejected or has expired",
       };
     }
@@ -255,8 +260,8 @@ export function isCallRejection(err: unknown): boolean {
   if (err instanceof AgentRpcError && err.method === "call_tool") return true;
   return (
     err instanceof McpError &&
-    err.code !== ErrorCode.RequestTimeout &&
-    err.code !== ErrorCode.ConnectionClosed
+    err.code !== REQUEST_TIMEOUT &&
+    err.code !== CONNECTION_CLOSED
   );
 }
 
@@ -353,6 +358,10 @@ export function fixFor(
       return `Inspect recent tool inputs and upstream permissions at ${dashboardUrl}`;
     case "error":
       return `Check its URL and configuration, then Test it at ${dashboardUrl}`;
+    case "ok":
+    case "healthy":
+    case "unknown":
+    case "disabled":
     default:
       return null;
   }

@@ -209,8 +209,8 @@ export async function noteCredentialNetwork(
   if (rows[0]?.inserted) {
     await sendSecurityAlert(
       `🚨 **mcp-gateway**: ${describeCredential(credential)} used from a new network \`${clean(origin.ip, 60)}\` (${network})` +
-        `${operation ? ` · ${clean(operation, 100)}` : ""}` +
-        `${origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : ""}` +
+        (operation ? ` · ${clean(operation, 100)}` : "") +
+        (origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : "") +
         "\nIf this wasn't you, revoke it on the dashboard's Access tokens page.",
       { key: `net:${credential.id}`, ms: 10 * 60_000 },
     );
@@ -259,11 +259,12 @@ export function auditCredentialUse(
   },
   origin: RequestOrigin,
 ): void {
-  void recordAudit(entry, origin).catch((err) =>
+  void recordAudit(entry, origin).catch((err: unknown) =>
     console.error("[audit] insert failed", describeError(err)),
   );
   void noteCredentialNetwork(entry.credential, origin, entry.operation).catch(
-    (err) => console.error("[audit] network check failed", describeError(err)),
+    (err: unknown) =>
+      console.error("[audit] network check failed", describeError(err)),
   );
   if (entry.event === "manage") {
     void sendSecurityAlert(
@@ -278,14 +279,15 @@ export async function pruneAudit(now = new Date()): Promise<void> {
   await db.delete(auditEvents).where(and(lt(auditEvents.createdAt, cutoff)));
 }
 
-const pruneAuditTick = () =>
-  pruneAudit().catch((err) =>
+const pruneAuditTick = (): void => {
+  pruneAudit().catch((err: unknown) =>
     console.error("[audit] prune failed", describeError(err)),
   );
+};
 
 export function startAuditPruner(): void {
-  setTimeout(pruneAuditTick, 60_000).unref?.();
-  setInterval(pruneAuditTick, 6 * 60 * 60_000).unref?.();
+  setTimeout(pruneAuditTick, 60_000).unref();
+  setInterval(pruneAuditTick, 6 * 60 * 60_000).unref();
 }
 
 /**
@@ -304,10 +306,12 @@ export function passesIpLock(
   void recordAudit(
     { userId, credential, event: "denied_ip", operation: null },
     origin,
-  ).catch((err) => console.error("[audit] insert failed", describeError(err)));
+  ).catch((err: unknown) =>
+    console.error("[audit] insert failed", describeError(err)),
+  );
   void sendSecurityAlert(
     `🚨 **mcp-gateway**: blocked ${describeCredential(credential)} from \`${clean(origin.ip, 60)}\`, outside its IP allowlist` +
-      `${origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : ""}` +
+      (origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : "") +
       "\nThe token may be stolen. Revoke it on the dashboard's Access tokens page if this wasn't you.",
     { key: `deny:${credential.id}`, ms: 60 * 60_000 },
   );

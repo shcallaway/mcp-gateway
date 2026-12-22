@@ -14,6 +14,7 @@ import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
 import { recordApproval } from "../telemetry.js";
+import { nonEmpty } from "../text.js";
 import {
   coveringWindow,
   recordWindowPass,
@@ -44,7 +45,7 @@ export const REQUEST_TTL_LABEL = `${config.APPROVAL_TTL_HOURS}h`;
  * "web", "discord" -> "discord", "webhook:<name>" -> "webhook:<name>".
  */
 export function viaOf(method: string): string {
-  return method.split("+")[0] || method;
+  return nonEmpty(method.split("+")[0]) ?? method;
 }
 
 // ---- expiry listeners (the notifier bus subscribes; approvals/notifier.ts) ----
@@ -213,7 +214,7 @@ export async function gate(
       approvalRequestId: id,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] audit failed", describeError(err)),
   );
   recordApproval(enforce ? "requested" : "shadow");
@@ -279,7 +280,7 @@ export async function getRequest(
     )
     .limit(1);
   const row = rows[0];
-  if (row && row.status === "pending" && row.expiresAt.getTime() < Date.now()) {
+  if (row?.status === "pending" && row.expiresAt.getTime() < Date.now()) {
     await expireStale();
     return { ...row, status: "expired", argsCiphertext: null };
   }
@@ -346,7 +347,7 @@ export async function decide(
         via: viaOf(by.method),
       },
       null,
-    ).catch((err) =>
+    ).catch((err: unknown) =>
       console.error("[approvals] audit failed", describeError(err)),
     );
   }
@@ -403,7 +404,7 @@ export async function storeResult(
       approvalRequestId: row.id,
     },
     null,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error("[approvals] audit failed", describeError(err)),
   );
 }

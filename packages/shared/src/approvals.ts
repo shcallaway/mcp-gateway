@@ -56,7 +56,7 @@ export const approvalArgConditionSchema = z
       .string()
       .max(500)
       .refine(isSafeMatchPattern, {
-        message:
+        error:
           "matches must be a valid regex without backreferences or nested quantifiers (e.g. (a+)+)",
       })
       .optional(),
@@ -75,7 +75,7 @@ export const approvalArgConditionSchema = z
         v.in !== undefined,
         v.not_in !== undefined,
       ].filter(Boolean).length === 1,
-    { message: "exactly one of equals, matches, in, not_in is required" },
+    { error: "exactly one of equals, matches, in, not_in is required" },
   );
 
 /**
@@ -126,7 +126,7 @@ export const approvalRecipientLookupSchema = z.strictObject({
       recipientKeyPathSchema,
     )
     .refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 10, {
-      message: "lookup args needs 1..10 entries",
+      error: "lookup args needs 1..10 entries",
     }),
 });
 
@@ -189,7 +189,7 @@ export const approvalAllConditionSchema = z.strictObject({
     .min(1)
     .max(MAX_ALL_CONDITIONS)
     .refine((v) => v.filter(isRecipientCondition).length <= 1, {
-      message: "all may hold at most one new_recipient condition",
+      error: "all may hold at most one new_recipient condition",
     }),
 });
 

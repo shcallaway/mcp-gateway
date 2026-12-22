@@ -138,7 +138,7 @@ export async function holdForDecision(
   const slug = row.upstreamSlug;
   const notified = getPolicy(userId, slug)
     .then((policy) => notifyRequest(row as RequestRow, policy))
-    .catch((err) => {
+    .catch((err: unknown) => {
       console.error("[approvals] notify failed", err);
     });
   const deadline = Date.now() + holdMs;
