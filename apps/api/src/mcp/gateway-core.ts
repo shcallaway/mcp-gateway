@@ -3,8 +3,10 @@ import { type CatalogOperation } from "shared";
 import { z } from "zod";
 
 import { type GateInput, type GateOutcome } from "../approvals/policy-store.js";
+import { parseJson } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import type { Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { gatewayOpsCatalog } from "./gateway-ops.js";
 import {
   type executeOnUpstream,
@@ -132,7 +134,7 @@ export function softenResult(
   result: ToolResult,
   enabled: boolean | undefined,
 ): ToolResult {
-  if (!enabled || !result.isError) return result;
+  if (enabled !== true || result.isError !== true) return result;
   const { isError: _isError, ...rest } = result;
   return {
     ...rest,
@@ -188,7 +190,7 @@ export function safeOperationMetadata(
       operation.description,
       2_000,
     ),
-    ...(operation.title
+    ...(isNonEmpty(operation.title)
       ? {
           title: untrustedText(
             `upstream:${slug}:operation-title`,
@@ -234,7 +236,7 @@ export function contextSchema(description: string) {
       (v) => {
         if (typeof v !== "string") return v;
         try {
-          return JSON.parse(v);
+          return parseJson(v);
         } catch {
           return v;
         }

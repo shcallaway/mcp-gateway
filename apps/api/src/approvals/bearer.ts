@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 /**
  * Bearer auth for the approvals Frontend API (/approvals/api/v1/* ONLY): JWT
  * access tokens issued by the configured OIDC issuer to the approvals app's
@@ -7,14 +8,14 @@
  * (configured provider ID, account ID = sub). Unknown sub = 401. These tokens
  * can't reach the dashboard API, upstreams, tokens or /mcp.
  */
-
-import { and, eq } from "drizzle-orm";
 import { createRemoteJWKSet, errors, jwtVerify } from "jose";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { account, user } from "../db/schema.js";
+import { required } from "../guards.js";
 import { OIDC_PROVIDER_ID } from "../oidc.js";
+import { isNonEmpty } from "../strings.js";
 
 const jwks =
   config.approvalsJwt &&
@@ -64,7 +65,7 @@ export async function verifyApprovalsBearer(
       console.error("[approvals] bearer verification error", err);
     return null;
   }
-  if (!sub) return null;
+  if (!isNonEmpty(sub)) return null;
   const rows = await db
     .select({ userId: user.id, email: user.email })
     .from(account)
@@ -74,6 +75,6 @@ export async function verifyApprovalsBearer(
     )
     .limit(2);
   if (rows.length !== 1) return null;
-  const row = rows[0] as { userId: string; email: string };
+  const row = required(rows[0], "account row");
   return { userId: row.userId, email: row.email, sub, clientId };
 }

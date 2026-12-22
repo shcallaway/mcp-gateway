@@ -1,5 +1,5 @@
 /** The gateway:* management operations (split from gateway.ts). */
-import { networkOfInput, type UpstreamNetwork } from "shared";
+import { networkOfInput, upstreamCreateSchema } from "shared";
 import { z } from "zod";
 
 import { type BatchItemInput } from "../approvals/batch-core.js";
@@ -30,12 +30,13 @@ import {
   builtinRecipientSpec,
   describeRecipients,
 } from "../approvals/recipients.js";
+import { required } from "../guards.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import { UpstreamServiceError } from "../upstreams-service.js";
 import { splitNamespacedId } from "./catalog.js";
 import { prepareCall, recipientLookupFor, auditKind } from "./gateway-call.js";
 import {
-  type GatewayContext,
   BATCH_EXCLUDED_GATEWAY_OPS,
   explainApprovalInputSchema,
   type ToolResult,
@@ -239,8 +240,9 @@ export async function holdManageChange(
   if ("error" in described) return described.error;
   let outcome: GateOutcome;
   try {
-    outcome = await (
-      ctx.approvalGate as NonNullable<GatewayContext["approvalGate"]>
+    outcome = await required(
+      ctx.approvalGate,
+      "approval gate",
     )({
       slug: "gateway",
       operationId,
@@ -340,18 +342,11 @@ async function prepareBatchItem(
     split.slug === "gateway" &&
     split.operationId === "add_server"
   ) {
-    const added = item.input as {
-      slug: string;
-      name: string;
-      url: string;
-      authType?: string;
-      network?: UpstreamNetwork;
-      useTailnet?: boolean;
-    };
+    const added = upstreamCreateSchema.parse(item.input);
     pendingAdds.set(added.slug, {
       name: added.name,
       url: added.url,
-      authType: added.authType ?? "bearer",
+      authType: added.authType,
       network: networkOfInput(added) ?? "public",
     });
   }
@@ -366,7 +361,7 @@ async function prepareBatchItem(
     readOnly: prepared.readOnly,
     input: item.input,
     context: prepared.context,
-    ...(item.note ? { note: item.note } : {}),
+    ...(isNonEmpty(item.note) ? { note: item.note } : {}),
     ...(split.slug !== "gateway"
       ? { lookup: recipientLookupFor(s, split.slug, prepared.context) }
       : {}),
@@ -391,7 +386,7 @@ export async function executeBatch(
     if ("content" in prepared) return prepared;
     items.push(prepared);
   }
-  if (items.some((item) => item.forced?.gated)) {
+  if (items.some((item) => item.forced?.gated === true)) {
     const refusal = await manageUnavailable(s);
     if (refusal) return refusal;
   }

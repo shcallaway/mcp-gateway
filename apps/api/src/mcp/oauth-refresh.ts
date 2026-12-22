@@ -1,3 +1,7 @@
+import {
+  OAuthTokensSchema,
+  type OAuthTokens,
+} from "@modelcontextprotocol/sdk/shared/auth.js";
 /**
  * Serialized OAuth refresh for upstream MCP servers.
  *
@@ -20,8 +24,6 @@
  * - otherwise performs the refresh and persists the result before releasing
  *   the lock, so the next waiter sees the new refresh token.
  */
-
-import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { eq } from "drizzle-orm";
 
@@ -29,6 +31,8 @@ import { ignoreError } from "../async-utils.js";
 import { open, seal } from "../crypto.js";
 import { db, pool } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
+import { parseJson } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 
 const inProcess = new Map<string, Promise<unknown>>();
 
@@ -79,9 +83,9 @@ async function storedTokens(
     .from(upstreams)
     .where(eq(upstreams.id, upstreamId))
     .limit(1);
-  return row?.sealed
-    ? (JSON.parse(open(row.sealed)) as OAuthTokens)
-    : undefined;
+  if (typeof row?.sealed !== "string" || row.sealed === "") return undefined;
+  const parsed = OAuthTokensSchema.safeParse(parseJson(open(row.sealed)));
+  return parsed.success ? parsed.data : undefined;
 }
 
 function jsonResponse(body: unknown): Response {
@@ -109,7 +113,11 @@ export function serializeOAuthRefresh(
     }
     return withRefreshLock(upstream.id, async () => {
       const current = await storedTokens(upstream.id);
-      if (current?.refresh_token && current.refresh_token !== presented) {
+      if (
+        typeof current?.refresh_token === "string" &&
+        current.refresh_token !== "" &&
+        current.refresh_token !== presented
+      ) {
         // Someone else already rotated it; hand back what they stored.
         console.log(
           `[oauth-refresh] ${upstream.slug}: refresh already done by a concurrent caller, reusing stored tokens`,
@@ -129,11 +137,15 @@ export function serializeOAuthRefresh(
       const text = await response.text();
       let fresh: OAuthTokens | undefined;
       try {
-        fresh = JSON.parse(text) as OAuthTokens;
+        // Not JSON (or not a token response): let the SDK raise its own parse error.
+        fresh = OAuthTokensSchema.parse(parseJson(text));
       } catch {
-        // Not JSON: let the SDK raise its own parse error.
+        fresh = undefined;
       }
-      if (fresh?.access_token) {
+      if (
+        typeof fresh?.access_token === "string" &&
+        fresh.access_token !== ""
+      ) {
         const merged = {
           ...current,
           ...fresh,
@@ -144,7 +156,7 @@ export function serializeOAuthRefresh(
           .set({ oauthTokensCiphertext: seal(JSON.stringify(merged)) })
           .where(eq(upstreams.id, upstream.id));
         console.log(
-          `[oauth-refresh] ${upstream.slug}: refreshed (expires_in=${fresh.expires_in ?? "?"}, refresh token ${fresh.refresh_token ? "rotated" : "kept"})`,
+          `[oauth-refresh] ${upstream.slug}: refreshed (expires_in=${fresh.expires_in ?? "?"}, refresh token ${isNonEmpty(fresh.refresh_token) ? "rotated" : "kept"})`,
         );
       }
       return new Response(text, {

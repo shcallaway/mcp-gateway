@@ -23,16 +23,14 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type {
-  OauthStartResult,
-  UpstreamTestResult,
-  UpstreamView,
-} from "shared";
+import type { UpstreamTestResult, UpstreamView } from "shared";
+import { oauthStartResultSchema, upstreamTestResultSchema } from "shared";
 
 import { ServerDetail } from "../components/ServerDetail";
 import { ServerForm } from "../components/ServerForm";
 import { ServerRow } from "../components/ServerRow";
-import { api } from "../lib/api";
+import { api, apiTyped } from "../lib/api";
+import { isNonEmpty } from "../lib/strings";
 import { HEALTH_LABEL, useUpstreams } from "../lib/upstreams";
 
 function useOauthRedirectBanner(
@@ -43,12 +41,12 @@ function useOauthRedirectBanner(
   // Surface the result of an OAuth redirect (?oauth=connected|error).
   useEffect(() => {
     const oauth = searchParams.get("oauth");
-    if (!oauth) return;
+    if (!isNonEmpty(oauth)) return;
     const slug = searchParams.get("upstream");
     if (oauth === "connected") {
       setBanner({
         kind: "ok",
-        text: `OAuth connection${slug ? ` to ${slug}` : ""} completed. Checking it now…`,
+        text: `OAuth connection${isNonEmpty(slug) ? ` to ${slug}` : ""} completed. Checking it now…`,
       });
       // The API re-checks the server right after connecting; pick that up.
       setTimeout(
@@ -59,7 +57,7 @@ function useOauthRedirectBanner(
       const reason = searchParams.get("reason") ?? "";
       setBanner({
         kind: "error",
-        text: `OAuth connection${slug ? ` to ${slug}` : ""} failed: ${
+        text: `OAuth connection${isNonEmpty(slug) ? ` to ${slug}` : ""} failed: ${
           OAUTH_FAILURE[reason] ?? "unexpected error"
         }. Click Connect to try again.`,
       });
@@ -111,7 +109,7 @@ function useServerSearch(rows: UpstreamView[]) {
     // Problems first; otherwise keep the server's (creation) order.
     .toSorted((a, b) => Number(b.attention) - Number(a.attention));
 
-  const setAttentionOnly = (on: boolean) =>
+  const setAttentionOnly = (on: boolean) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -121,6 +119,7 @@ function useServerSearch(rows: UpstreamView[]) {
       },
       { replace: true },
     );
+  };
 
   const updateSearch = (value: string) => {
     setSearchText(value);
@@ -134,15 +133,17 @@ function useServerSearch(rows: UpstreamView[]) {
       { replace: true },
     );
   };
-  const clearSearch = () => updateSearch("");
+  const clearSearch = () => {
+    updateSearch("");
+  };
 
   // Press "/" anywhere on the page to jump to the search box.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target as HTMLElement | null;
+      const el = e.target;
       if (
-        el &&
+        el instanceof HTMLElement &&
         (el.tagName === "INPUT" ||
           el.tagName === "TEXTAREA" ||
           el.tagName === "SELECT" ||
@@ -153,7 +154,9 @@ function useServerSearch(rows: UpstreamView[]) {
       searchRef.current?.focus();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
   return {
     searchText,
@@ -294,20 +297,21 @@ function useOauthSignIn(
       u.oauthRedirectMode === "loopback" ? window.open("", "_blank") : null;
     if (tab) tab.opener = null;
     try {
-      const result = await api<OauthStartResult>(
+      const result = await apiTyped(
         `/api/upstreams/${u.id}/oauth/start`,
+        oauthStartResultSchema,
         { method: "POST" },
       );
-      if (result.url && result.redirectMode === "loopback") {
+      if (isNonEmpty(result.url) && result.redirectMode === "loopback") {
         const url = result.url;
         setSignInLinks((links) => ({ ...links, [u.id]: url }));
         if (tab) tab.location.href = url;
         else window.open(url, "_blank", "noopener");
         void invalidate();
-      } else if (result.url) {
+      } else if (isNonEmpty(result.url)) {
         tab?.close();
         window.location.href = result.url;
-      } else if (result.connected) {
+      } else if (result.connected === true) {
         tab?.close();
         setBanner({ kind: "ok", text: "Already authorized." });
         void invalidate();
@@ -338,6 +342,29 @@ function useOauthSignIn(
   return { signInLinks, connect, finishSignIn };
 }
 
+function useServerTest(invalidate: () => Promise<unknown>) {
+  const [testResults, setTestResults] = useState<
+    Record<string, UpstreamTestResult | "testing">
+  >({});
+  async function test(id: string) {
+    setTestResults((r) => ({ ...r, [id]: "testing" }));
+    const result = await apiTyped(
+      `/api/upstreams/${id}/test`,
+      upstreamTestResultSchema,
+      {
+        method: "POST",
+      },
+    ).catch((err: unknown): UpstreamTestResult => ({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    }));
+    setTestResults((r) => ({ ...r, [id]: result }));
+    // The test recorded fresh health; refresh badges and the nav count.
+    void invalidate();
+  }
+  return { testResults, test };
+}
+
 export function Upstreams() {
   const queryClient = useQueryClient();
   const {
@@ -349,9 +376,6 @@ export function Upstreams() {
 
   const [editing, setEditing] = useState<UpstreamView | "new" | null>(null);
   const [removing, setRemoving] = useState<UpstreamView | null>(null);
-  const [testResults, setTestResults] = useState<
-    Record<string, UpstreamTestResult | "testing">
-  >({});
   const [banner, setBanner] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -381,6 +405,8 @@ export function Upstreams() {
     invalidate,
   );
 
+  const { testResults, test } = useServerTest(invalidate);
+
   const toggle = useMutation({
     mutationFn: (u: UpstreamView) =>
       api(`/api/upstreams/${u.id}`, {
@@ -399,24 +425,19 @@ export function Upstreams() {
     },
   });
 
-  async function test(id: string) {
-    setTestResults((r) => ({ ...r, [id]: "testing" }));
-    const result = await api<UpstreamTestResult>(`/api/upstreams/${id}/test`, {
-      method: "POST",
-    }).catch((err: unknown): UpstreamTestResult => ({
-      ok: false,
-      error: err instanceof Error ? err.message : String(err),
-    }));
-    setTestResults((r) => ({ ...r, [id]: result }));
-    // The test recorded fresh health; refresh badges and the nav count.
-    void invalidate();
-  }
-
   return (
     <ListPage
       title="Connected servers"
       description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
-      actions={<Button onClick={() => setEditing("new")}>Add server</Button>}
+      actions={
+        <Button
+          onClick={() => {
+            setEditing("new");
+          }}
+        >
+          Add server
+        </Button>
+      }
       status={status}
       error={
         loadError
@@ -431,7 +452,9 @@ export function Upstreams() {
             "aria-label": "Search servers",
             placeholder: "Search servers",
             value: searchText,
-            onChange: (e) => updateSearch(e.target.value),
+            onChange: (e) => {
+              updateSearch(e.target.value);
+            },
             onKeyDown: (e) => {
               if (e.key === "Escape") {
                 updateSearch("");
@@ -469,7 +492,9 @@ export function Upstreams() {
           attentionOnly={attentionOnly}
           attentionCount={attentionCount}
           query={query}
-          onShowAll={() => setAttentionOnly(false)}
+          onShowAll={() => {
+            setAttentionOnly(false);
+          }}
           onClearSearch={clearSearch}
         />
       }
@@ -495,11 +520,19 @@ export function Upstreams() {
               signInLink={signInLinks[u.id] ?? null}
               onConnect={() => void connect(u)}
               onFinishSignIn={(url) => finishSignIn(u, url)}
-              onBrowse={() => setBrowsing(u.id)}
+              onBrowse={() => {
+                setBrowsing(u.id);
+              }}
               onTest={() => void test(u.id)}
-              onToggle={() => toggle.mutate(u)}
-              onEdit={() => setEditing(u)}
-              onRemove={() => setRemoving(u)}
+              onToggle={() => {
+                toggle.mutate(u);
+              }}
+              onEdit={() => {
+                setEditing(u);
+              }}
+              onRemove={() => {
+                setRemoving(u);
+              }}
             />
           ))}
         </TableBody>
@@ -509,7 +542,9 @@ export function Upstreams() {
         <ServerDetail
           upstream={browsingServer}
           test={testResults[browsingServer.id]}
-          onClose={() => setBrowsing(null)}
+          onClose={() => {
+            setBrowsing(null);
+          }}
         />
       )}
 

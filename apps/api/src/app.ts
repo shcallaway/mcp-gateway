@@ -16,6 +16,7 @@ import { copyClientIp, withTrustedClientIp } from "./client-ip.js";
 import { config } from "./config.js";
 import { db } from "./db/client.js";
 import { oauthClient } from "./db/schema.js";
+import { prop, readJson, recordOf } from "./guards.js";
 import { dashboardMutationRejection } from "./http-policy.js";
 import { describeError } from "./log.js";
 import { handleMcpRequest } from "./mcp/handler.js";
@@ -32,6 +33,7 @@ import { oauthClientsRoute } from "./routes/oauth-clients.js";
 import { tailnetRoute } from "./routes/tailnet.js";
 import { tokensRoute } from "./routes/tokens.js";
 import { oauthCallbackRoute, upstreamsRoute } from "./routes/upstreams.js";
+import { isNonEmpty } from "./strings.js";
 
 type Variables = { userId: string; userEmail: string };
 
@@ -69,7 +71,7 @@ app.use(
 // session cookie is present. The approvals router verifies the actual key.
 app.use("*", async (c, next) => {
   const token = bearerToken(c.req.header("authorization"));
-  if (token?.startsWith(APPROVER_PREFIX)) {
+  if (token?.startsWith(APPROVER_PREFIX) === true) {
     const base = "/approvals/api/v1";
     if (
       !c.req.path.startsWith(`${base}/`) ||
@@ -136,8 +138,9 @@ async function discovery(
 ): Promise<Response> {
   const response = await source(request);
   if (!response.ok) return response;
-  const body = (await response.json()) as Record<string, unknown>;
-  delete body.dpop_signing_alg_values_supported;
+  const { dpop_signing_alg_values_supported: _dpop, ...body } = recordOf(
+    await readJson(response),
+  );
   return Response.json(body, {
     headers: { "Cache-Control": "public, max-age=300" },
   });
@@ -225,7 +228,11 @@ app.post("/auth/:prefix{mcp|oauth2}/token", async (c) => {
   // clients are registered as client_secret_basic, so move a POSTed secret.
   const clientId = form.get("client_id");
   const secret = form.get("client_secret");
-  if (clientId && secret && !headers.has("authorization")) {
+  if (
+    isNonEmpty(clientId) &&
+    isNonEmpty(secret) &&
+    !headers.has("authorization")
+  ) {
     const [client] = await db
       .select({
         method: oauthClient.tokenEndpointAuthMethod,
@@ -234,9 +241,7 @@ app.post("/auth/:prefix{mcp|oauth2}/token", async (c) => {
       .from(oauthClient)
       .where(eq(oauthClient.clientId, clientId))
       .limit(1);
-    const legacy =
-      (client?.metadata as { legacy_mcp?: unknown } | null)?.legacy_mcp ===
-      true;
+    const legacy = prop(client?.metadata, "legacy_mcp") === true;
     if (legacy && client?.method === "client_secret_basic") {
       form.delete("client_secret");
       headers.set(

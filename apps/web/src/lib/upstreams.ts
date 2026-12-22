@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { UpstreamHealthStatus, UpstreamView } from "shared";
+import { upstreamViewSchema } from "shared";
+import { z } from "zod";
 
-import { api } from "./api";
+import { apiTyped } from "./api";
+import { isNonEmpty } from "./strings";
 
 /**
  * The signed-in user's servers. Shared by the Servers page, the nav's
@@ -12,7 +15,7 @@ export function useUpstreams({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     enabled,
     queryKey: ["upstreams"],
-    queryFn: () => api<UpstreamView[]>("/api/upstreams"),
+    queryFn: () => apiTyped("/api/upstreams", z.array(upstreamViewSchema)),
     refetchInterval: 60_000,
     retry: 3,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
@@ -59,7 +62,7 @@ export const HEALTH_TONE = {
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(iso: string | null, now = Date.now()): string | null {
-  if (!iso) return null;
+  if (!isNonEmpty(iso)) return null;
   const seconds = Math.max(
     0,
     Math.round((now - new Date(iso).getTime()) / 1000),

@@ -36,28 +36,54 @@ import {
 import { MoreHorizontal } from "@shcallaway/gui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 
-import { api, APPROVALS_URL, runtime } from "../lib/api";
+import { apiTyped, APPROVALS_URL, runtime } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
+import { isNonEmpty } from "../lib/strings";
 
-interface Credential {
-  id: string;
-  label: string | null;
-  createdAt: string | null;
-  lastUsedAt: string | null;
-}
-type Key = Credential & { expiresAt: string };
-type Subscription = Credential & { url: string };
-interface Inventory {
-  keys: Key[];
-  subscriptions: Subscription[];
-  urls: string[];
-}
-interface Credentials {
-  key?: string;
-  signing_secret?: string;
-  subscription_id?: string;
-}
+const credentialShape = {
+  id: z.string(),
+  label: z.string().nullable(),
+  createdAt: z.string().nullable(),
+  lastUsedAt: z.string().nullable(),
+};
+const keySchema = z.object({ ...credentialShape, expiresAt: z.string() });
+const subscriptionSchema = z.object({ ...credentialShape, url: z.string() });
+type Key = z.infer<typeof keySchema>;
+type Subscription = z.infer<typeof subscriptionSchema>;
+const optionsResponseSchema = z.object({
+  options: z.object({
+    challenge: z.string(),
+    timeout: z.number().exactOptional(),
+    rpId: z.string().exactOptional(),
+    userVerification: z
+      .enum(["discouraged", "preferred", "required"])
+      .exactOptional(),
+    allowCredentials: z
+      .array(
+        z.object({
+          id: z.string(),
+          type: z.literal("public-key"),
+          transports: z
+            .array(z.enum(["ble", "hybrid", "internal", "nfc", "usb"]))
+            .exactOptional(),
+        }),
+      )
+      .exactOptional(),
+  }),
+});
+const inventorySchema = z.object({
+  keys: z.array(keySchema),
+  subscriptions: z.array(subscriptionSchema),
+  urls: z.array(z.string()),
+});
+const credentialsSchema = z.object({
+  key: z.string().optional(),
+  signing_secret: z.string().optional(),
+  subscription_id: z.string().optional(),
+});
+type Credentials = z.infer<typeof credentialsSchema>;
 type Update = {
   action: "rotate" | "revoke";
   kind: "key" | "subscription";
@@ -80,9 +106,11 @@ const INVENTORY = ["approver-clients"] as const;
 const discordReceiver = runtime.discordReceiver;
 const setupUrl = runtime.discordSetupUrl;
 const railwayVariables =
-  discordReceiver && setupUrl?.startsWith("https://") ? setupUrl : undefined;
+  isNonEmpty(discordReceiver) && setupUrl?.startsWith("https://") === true
+    ? setupUrl
+    : undefined;
 const approvalsApp =
-  APPROVALS_URL && URL.canParse(APPROVALS_URL)
+  isNonEmpty(APPROVALS_URL) && URL.canParse(APPROVALS_URL)
     ? new URL(APPROVALS_URL)
     : undefined;
 
@@ -93,9 +121,7 @@ async function change(operation: Operation): Promise<Credentials> {
   ) {
     throw new TypeError("Use a current browser with passkey support.");
   }
-  const { options } = await api<{
-    options: PublicKeyCredentialRequestOptionsJSON;
-  }>(`${PATH}/options`, {
+  const { options } = await apiTyped(`${PATH}/options`, optionsResponseSchema, {
     method: "POST",
     body: "{}",
   });
@@ -104,14 +130,14 @@ async function change(operation: Operation): Promise<Credentials> {
   });
   if (!(credential instanceof PublicKeyCredential))
     throw new TypeError("Passkey confirmation canceled.");
-  return api(`${PATH}/change`, {
+  return apiTyped(`${PATH}/change`, credentialsSchema, {
     method: "POST",
     body: JSON.stringify({ operation, assertion: credential.toJSON() }),
   });
 }
 
 function displayDate(value: string | null, missing: string) {
-  return value
+  return isNonEmpty(value)
     ? new Date(value).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
@@ -197,14 +223,18 @@ function CredentialList({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onSelect={() => update({ action: "rotate", kind, item })}
+                    onSelect={() => {
+                      update({ action: "rotate", kind, item });
+                    }}
                   >
                     Rotate
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    onSelect={() => update({ action: "revoke", kind, item })}
+                    onSelect={() => {
+                      update({ action: "revoke", kind, item });
+                    }}
                   >
                     Revoke
                   </DropdownMenuItem>
@@ -254,14 +284,18 @@ function ConnectClientForm({
                 pattern={String.raw`[a-z][a-z0-9_\-]{0,39}`}
                 placeholder="discord"
                 value={label}
-                onChange={(e) => setLabel(e.target.value)}
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                }}
               />
             </Field>
             <Field label="Notify URL">
               <Select
                 required
                 value={selected}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                }}
               >
                 <option value="" disabled>
                   Select a URL
@@ -318,7 +352,7 @@ export function ApproverClients() {
   const queryClient = useQueryClient();
   const inventory = useQuery({
     queryKey: INVENTORY,
-    queryFn: () => api<Inventory>(PATH),
+    queryFn: () => apiTyped(PATH, inventorySchema),
     retry: false,
   });
   const [label, setLabel] = useState("");
@@ -331,9 +365,13 @@ export function ApproverClients() {
     railway: boolean;
   } | null>(null);
   useEffect(() => {
-    const clear = () => setReveal(null);
+    const clear = () => {
+      setReveal(null);
+    };
     window.addEventListener("pagehide", clear);
-    return () => window.removeEventListener("pagehide", clear);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+    };
   }, []);
   const urls = inventory.data?.urls ?? [];
   const selected = selectedUrl(urls, url);
@@ -345,10 +383,10 @@ export function ApproverClients() {
     try {
       const result = await change(operation);
       const lines = [
-        result.key && `APPROVALS_APPROVER_KEY=${result.key}`,
-        result.subscription_id &&
+        isNonEmpty(result.key) && `APPROVALS_APPROVER_KEY=${result.key}`,
+        isNonEmpty(result.subscription_id) &&
           `APPROVALS_SUBSCRIPTION_ID=${result.subscription_id}`,
-        result.signing_secret &&
+        isNonEmpty(result.signing_secret) &&
           `APPROVALS_WEBHOOK_SECRET=${result.signing_secret}`,
       ].filter(Boolean);
       if (lines.length) setReveal({ block: lines.join("\n"), railway });
@@ -428,7 +466,7 @@ export function ApproverClients() {
                       copyLabel="Copy environment variables"
                       wrap
                     />
-                    {reveal.railway && railwayVariables && (
+                    {reveal.railway && railwayVariables !== undefined && (
                       <p>
                         Open{" "}
                         <TextLink
@@ -443,7 +481,12 @@ export function ApproverClients() {
                       </p>
                     )}
                     <div>
-                      <Button variant="outline" onClick={() => setReveal(null)}>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setReveal(null);
+                        }}
+                      >
                         Done
                       </Button>
                     </div>

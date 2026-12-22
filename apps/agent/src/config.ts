@@ -66,13 +66,13 @@ function expandEnv(value: string): string {
   });
 }
 
-function expandDeep<T>(value: T): T {
-  if (typeof value === "string") return expandEnv(value) as T;
-  if (Array.isArray(value)) return value.map(expandDeep) as T;
+function expandDeep(value: unknown): unknown {
+  if (typeof value === "string") return expandEnv(value);
+  if (Array.isArray(value)) return value.map(expandDeep);
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, expandDeep(v)]),
-    ) as T;
+    );
   }
   return value;
 }
@@ -112,7 +112,7 @@ export async function loadConfig(path: string): Promise<AgentConfig> {
   }
   const raw = configSchema.parse(expandDeep(await file.json()));
   const token = raw.token ?? process.env.MCP_GATEWAY_TOKEN;
-  if (!token) {
+  if (typeof token !== "string" || token === "") {
     throw new Error(
       'no token: set "token" in the config or the MCP_GATEWAY_TOKEN env var',
     );

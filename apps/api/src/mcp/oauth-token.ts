@@ -14,6 +14,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { API_ORIGIN, auth, MCP_RESOURCE } from "../auth.js";
 import { db } from "../db/client.js";
 import { legacyOauthAccessToken, oauthClient } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 
 export type OAuthAccess = {
   userId: string;
@@ -33,7 +34,7 @@ async function activeClient(
     .from(oauthClient)
     .where(eq(oauthClient.clientId, clientId))
     .limit(1);
-  return client && !client.disabled ? { name: client.name } : null;
+  return client && client.disabled !== true ? { name: client.name } : null;
 }
 
 async function fromJwt(token: string): Promise<OAuthAccess | null> {
@@ -81,7 +82,7 @@ async function fromLegacy(token: string): Promise<OAuthAccess | null> {
       ),
     )
     .limit(1);
-  if (!row?.userId) return null;
+  if (typeof row?.userId !== "string" || row.userId === "") return null;
   const client = await activeClient(row.clientId);
   if (!client) return null;
   return {
@@ -98,6 +99,6 @@ export async function resolveOAuthAccess(
 ): Promise<OAuthAccess | null> {
   const match = authorization?.match(/^Bearer\s+(\S+)\s*$/i);
   const token = match?.[1];
-  if (!token || token.length > 8192) return null;
+  if (!isNonEmpty(token) || token.length > 8192) return null;
   return token.split(".").length === 3 ? fromJwt(token) : fromLegacy(token);
 }

@@ -16,12 +16,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
   CatalogOperation,
-  UpstreamOperationsResult,
   UpstreamTestResult,
   UpstreamView,
 } from "shared";
+import { upstreamOperationsResultSchema } from "shared";
 
-import { api } from "../lib/api";
+import { apiTyped } from "../lib/api";
+import { isNonEmpty } from "../lib/strings";
 import { HEALTH_TONE } from "../lib/upstreams";
 import { NETWORK_LABEL, AUTH_LABEL } from "./ServerForm";
 
@@ -34,7 +35,10 @@ const MODE_LABEL = {
 /** The longer reason a server is unhealthy; shown on its detail sheet, never in a row. */
 function problemOf(u: UpstreamView): string | null {
   const h = u.health;
-  return u.enabled && h.status !== "ok" && h.status !== "unknown" && h.reason
+  return u.enabled &&
+    h.status !== "ok" &&
+    h.status !== "unknown" &&
+    isNonEmpty(h.reason)
     ? `${h.reason}${
         h.status === "offline"
           ? " Start the local agent on the machine that hosts it."
@@ -59,7 +63,7 @@ export function ServerDetail({
       <Stack>
         <div className="pr-8">
           <h2 className="text-lg font-semibold">{u.name}</h2>
-          {u.description && (
+          {isNonEmpty(u.description) && (
             <p className="text-muted-foreground">{u.description}</p>
           )}
         </div>
@@ -82,14 +86,14 @@ export function ServerDetail({
             { label: "Network", value: NETWORK_LABEL[u.network] },
           ]}
         />
-        {problemOf(u) && (
+        {isNonEmpty(problemOf(u)) && (
           <Alert
             tone={HEALTH_TONE[u.health.status] === "danger" ? "danger" : "info"}
           >
             <AlertDescription>{problemOf(u)}</AlertDescription>
           </Alert>
         )}
-        {t && <TestResult result={t} />}
+        {t !== undefined && <TestResult result={t} />}
         <OperationsBrowser upstream={u} />
       </Stack>
     </Sheet>
@@ -104,7 +108,7 @@ export function TestOutcome({
 }) {
   if (t === "testing") return <Badge tone="neutral">Testing…</Badge>;
   if (!t.ok) return <Badge tone="danger">Test failed</Badge>;
-  if (t.queryFirst) return <Badge tone="info">Reachable</Badge>;
+  if (t.queryFirst === true) return <Badge tone="info">Reachable</Badge>;
   if (t.operations === 0) return <Badge tone="warning">No operations</Badge>;
   return <Badge tone="success">Reachable</Badge>;
 }
@@ -119,7 +123,7 @@ function TestResult({ result: t }: { result: UpstreamTestResult | "testing" }) {
       </Alert>
     );
   const mode = t.mode ? ` · ${MODE_LABEL[t.mode]}` : "";
-  if (t.queryFirst)
+  if (t.queryFirst === true)
     return (
       <Alert tone="info">
         <AlertDescription>
@@ -150,7 +154,10 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["operations", upstream.id],
     queryFn: () =>
-      api<UpstreamOperationsResult>(`/api/upstreams/${upstream.id}/operations`),
+      apiTyped(
+        `/api/upstreams/${upstream.id}/operations`,
+        upstreamOperationsResultSchema,
+      ),
     staleTime: 60_000,
   });
 
@@ -175,7 +182,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
 
   return (
     <Stack gap="sm">
-      {data.instructions && (
+      {isNonEmpty(data.instructions) && (
         <CodeBlock
           label="Server instructions (published by the server itself)"
           value={data.instructions}
@@ -187,7 +194,9 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
           aria-label="Filter operations"
           placeholder={`Filter ${data.operations.length} operations…`}
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => {
+            setFilter(e.target.value);
+          }}
           className="max-w-xs"
         />
         <span className="text-xs text-muted-foreground">
@@ -203,9 +212,11 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
             op={op}
             slug={upstream.slug}
             expanded={expanded === op.operation_id}
-            onToggle={() =>
-              setExpanded(expanded === op.operation_id ? null : op.operation_id)
-            }
+            onToggle={() => {
+              setExpanded(
+                expanded === op.operation_id ? null : op.operation_id,
+              );
+            }}
           />
         ))}
       </ul>

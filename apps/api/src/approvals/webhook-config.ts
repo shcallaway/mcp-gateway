@@ -1,3 +1,4 @@
+import type { ApprovalPolicy } from "shared";
 /**
  * Webhook registrations (APPROVALS_WEBHOOKS) and what they imply for decisions.
  *
@@ -8,11 +9,10 @@
  * they can read, deny, and approve non-strong requests and whole batches, and
  * nothing else (see routes/approvals.ts).
  */
-
-import type { ApprovalPolicy } from "shared";
 import { z } from "zod";
 
 import { config } from "../config.js";
+import { isNonEmpty } from "../strings.js";
 
 const webhookSchema = z.strictObject({
   name: z
@@ -70,7 +70,7 @@ export function webhookNames(): Set<string> {
  * approvals app and any unregistered client decide as plain `web`).
  */
 export function webhookClient(clientId: string | null): string | null {
-  return clientId && webhookNames().has(clientId) ? clientId : null;
+  return isNonEmpty(clientId) && webhookNames().has(clientId) ? clientId : null;
 }
 
 /** `webhook:<name>` as recorded in decision_method / audit via. */

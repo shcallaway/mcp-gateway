@@ -1,9 +1,3 @@
-/**
- * Passkeys (WebAuthn) for strong approvals. Challenges live in memory for 5
- * minutes, keyed by user + purpose (single API instance; a restart just means
- * retrying the ceremony).
- */
-
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -13,11 +7,19 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
+/**
+ * Passkeys (WebAuthn) for strong approvals. Challenges live in memory for 5
+ * minutes, keyed by user + purpose (single API instance; a restart just means
+ * retrying the ceremony).
+ */
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { webauthnCredentials } from "../db/schema.js";
+import { required } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import { forgetPasskeyCount } from "./policy-store.js";
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
@@ -54,7 +56,7 @@ export const passkeyRpId = (c: Pick<StoredPasskey, "rpId">): string =>
 
 /** Whether a page on `origin` may use passkeys bound to `rp` (same host or a parent domain). */
 function rpIdFits(rp: string, origin: string | null | undefined): boolean {
-  if (!origin) return true;
+  if (!isNonEmpty(origin)) return true;
   let host: string;
   try {
     host = new URL(origin).hostname;
@@ -64,9 +66,13 @@ function rpIdFits(rp: string, origin: string | null | undefined): boolean {
   return host === rp || host.endsWith(`.${rp}`);
 }
 
+/** Whether an optional request field was supplied at all (not undefined or null). */
+export const isPresent = (value: unknown): boolean =>
+  value !== undefined && value !== null;
+
 /** Whether `origin` is one the gateway accepts WebAuthn ceremonies from. */
 export function isCeremonyOrigin(origin: string | null | undefined): boolean {
-  return Boolean(origin && expectedOrigins.includes(origin));
+  return isNonEmpty(origin) && expectedOrigins.includes(origin);
 }
 
 function remember(key: string, challenge: string, rp?: string) {
@@ -98,8 +104,38 @@ function registrationRpIdFor(origin: string | null | undefined): string | null {
   return expectedRpIds.find((rp) => rpIdFits(rp, origin)) ?? null;
 }
 
+const TRANSPORT_LIST = [
+  "ble",
+  "cable",
+  "hybrid",
+  "internal",
+  "nfc",
+  "smart-card",
+  "usb",
+] as const;
+const TRANSPORTS: ReadonlySet<string> = new Set(TRANSPORT_LIST);
+
+const registrationSchema = z.object({
+  id: z.string(),
+  rawId: z.string(),
+  response: z.object({
+    clientDataJSON: z.string(),
+    attestationObject: z.string(),
+    authenticatorData: z.string().optional(),
+    transports: z.array(z.enum(TRANSPORT_LIST)).optional(),
+    publicKeyAlgorithm: z.number().optional(),
+    publicKey: z.string().optional(),
+  }),
+  clientExtensionResults: z.object({}),
+  type: z.literal("public-key"),
+});
+
+function isTransport(value: string): value is AuthenticatorTransport {
+  return TRANSPORTS.has(value);
+}
+
 function transportsOf(value: string | null): AuthenticatorTransport[] {
-  return (value?.split(",").filter(Boolean) ?? []) as AuthenticatorTransport[];
+  return (value?.split(",") ?? []).filter(isTransport);
 }
 
 export async function listPasskeys(userId: string) {
@@ -116,7 +152,7 @@ export async function registrationOptions(
   origin?: string | null,
 ) {
   const rp = registrationRpIdFor(origin);
-  if (!rp) return null;
+  if (!isNonEmpty(rp)) return null;
   const existing = await listPasskeys(userId);
   const options = await generateRegistrationOptions({
     rpName: "mcp-gateway approvals",
@@ -139,9 +175,27 @@ export async function registrationOptions(
 
 export async function registerPasskey(
   userId: string,
-  response: RegistrationResponseJSON,
+  rawResponse: unknown,
   name: string,
 ): Promise<boolean> {
+  const parsedResponse = registrationSchema.safeParse(rawResponse);
+  if (!parsedResponse.success) return false;
+  const reg = parsedResponse.data.response;
+  const response: RegistrationResponseJSON = {
+    ...parsedResponse.data,
+    response: {
+      clientDataJSON: reg.clientDataJSON,
+      attestationObject: reg.attestationObject,
+      ...(reg.authenticatorData === undefined
+        ? {}
+        : { authenticatorData: reg.authenticatorData }),
+      ...(reg.transports === undefined ? {} : { transports: reg.transports }),
+      ...(reg.publicKeyAlgorithm === undefined
+        ? {}
+        : { publicKeyAlgorithm: reg.publicKeyAlgorithm }),
+      ...(reg.publicKey === undefined ? {} : { publicKey: reg.publicKey }),
+    },
+  };
   const pending = takeEntry(`reg:${userId}`);
   if (!pending) return false;
   // The RP id the options were issued for (the page's), not always WEBAUTHN_RP_ID.
@@ -204,7 +258,7 @@ export async function assertionOptions(
   const usable = await usablePasskeys(userId, origin);
   if (usable.length === 0) return null;
   const rps = [...new Set(usable.map(passkeyRpId))];
-  const chosen = rps.includes(rpId) ? rpId : (rps[0] as string);
+  const chosen = rps.includes(rpId) ? rpId : required(rps[0], "passkey rp id");
   const existing = usable.filter((c) => passkeyRpId(c) === chosen);
   const options = await generateAuthenticationOptions({
     rpID: chosen,
@@ -218,14 +272,38 @@ export async function assertionOptions(
   return options;
 }
 
+const assertionSchema = z.object({
+  id: z.string(),
+  rawId: z.string(),
+  response: z.object({
+    clientDataJSON: z.string(),
+    authenticatorData: z.string(),
+    signature: z.string(),
+    userHandle: z.string().optional(),
+  }),
+  clientExtensionResults: z.object({}),
+  type: z.literal("public-key"),
+});
+
+/** Verify a passkey assertion from the browser; anything malformed is simply not verified. */
 export async function verifyAssertion(
   userId: string,
   requestId: string,
-  response: AuthenticationResponseJSON,
+  rawResponse: unknown,
   origin?: string,
 ): Promise<boolean> {
+  const parsedResponse = assertionSchema.safeParse(rawResponse);
+  if (!parsedResponse.success) return false;
+  const { userHandle, ...assertionResponse } = parsedResponse.data.response;
+  const response: AuthenticationResponseJSON = {
+    ...parsedResponse.data,
+    response: {
+      ...assertionResponse,
+      ...(userHandle === undefined ? {} : { userHandle }),
+    },
+  };
   const expectedChallenge = take(`auth:${userId}:${requestId}`);
-  if (!expectedChallenge) return false;
+  if (!isNonEmpty(expectedChallenge)) return false;
   const rows = await db
     .select()
     .from(webauthnCredentials)
@@ -297,18 +375,18 @@ export async function verifyStepUp(
 ): Promise<boolean> {
   const passkeys = await listPasskeys(userId);
   if (passkeys.length === 0) return true;
-  if (!assertion || typeof assertion !== "object") {
+  if (!isPresent(assertion) || typeof assertion !== "object") {
     // First passkey on a new host: no passkey of the user's fits this page, so
     // the page can't produce an assertion. A recent passkey-add step-up from a
     // host that has one stands in, once.
-    if (purpose === "passkey-add" && origin)
+    if (purpose === "passkey-add" && isNonEmpty(origin))
       return takeEnrollGrant(userId, origin);
     return false;
   }
   const verified = await verifyAssertion(
     userId,
     stepUpKey(purpose),
-    assertion as AuthenticationResponseJSON,
+    assertion,
   ).catch(() => false);
   if (verified && purpose === "passkey-add")
     passkeyAddGrants.set(userId, Date.now() + ENROLL_GRANT_TTL_MS);
@@ -317,7 +395,8 @@ export async function verifyStepUp(
 
 async function takeEnrollGrant(userId: string, origin: string) {
   const expires = passkeyAddGrants.get(userId);
-  if (!expires || expires < Date.now()) return false;
+  if (typeof expires !== "number" || expires === 0 || expires < Date.now())
+    return false;
   // Only for a host where nothing of his fits; elsewhere the normal step-up applies.
   if ((await usablePasskeys(userId, origin)).length > 0) return false;
   if (registrationRpIdFor(origin) === null) return false;

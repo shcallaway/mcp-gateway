@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 /**
  * Batch backtest (synthetic and historical cases): replay the operator's
  * decided batches through the batch judge (auto.ts, judgeBatchItems) and
@@ -10,8 +11,6 @@
  * Read-only: no records, no breakers, no window or mode needed. Spends one
  * small-model call per distinct gated item.
  */
-
-import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { config } from "../config.js";
@@ -21,11 +20,14 @@ import {
   approvalPolicies,
   approvalRequests,
 } from "../db/schema.js";
+import { required } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import { type BatchItemVerdict, judgeBatchItems } from "./auto.js";
 import type { ItemPreview } from "./batch-core.js";
 import type { GateInput } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 import { isPinnedTool } from "./policy.js";
+import { parseShard } from "./shard.js";
 
 const batchBacktestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(30),
@@ -105,7 +107,7 @@ const callOf = (
     input: p.args_preview,
     context: null,
     credential: {
-      kind: b.credentialKind as GateInput["credential"]["kind"],
+      kind: b.credentialKind,
       id: b.credentialId,
       label: b.credentialLabel,
     },
@@ -327,7 +329,7 @@ async function replaySynthetic(userId: string, s: Synthetic) {
             index: i + 1,
             call: {
               userId,
-              slug: item.operation.split(":")[0] as string,
+              slug: required(item.operation.split(":")[0], "slug"),
               operationId: item.operation.split(":").slice(1).join(":"),
               readOnly: undefined,
               input: item.args,
@@ -409,7 +411,7 @@ async function replayBatch(
   b: BatchRowForReplay,
   pins: Parameters<typeof floorReason>[1],
 ): Promise<BatchResult> {
-  const previews = b.itemsPreview as ItemPreview[];
+  const previews = b.itemsPreview;
   const human = b.status === "denied" ? "denied" : "approved";
   const base = {
     id: b.id,
@@ -424,7 +426,7 @@ async function replayBatch(
   const gated = previews.filter((p) => p.gated);
   const floor = gated.flatMap((p) => {
     const why = floorReason(p, pins);
-    return why ? [`${p.operation_id} (${why})`] : [];
+    return isNonEmpty(why) ? [`${p.operation_id} (${why})`] : [];
   });
   if (floor.length > 0) {
     return {
@@ -477,17 +479,15 @@ async function replayBatch(
 export async function batchBacktest(userId: string, rawInput: unknown) {
   const { days, limit, shard, synthetic, history, details } =
     batchBacktestInputSchema.parse(rawInput ?? {});
-  if (!config.APPROVAL_JUDGE_API_KEY)
+  if (!isNonEmpty(config.APPROVAL_JUDGE_API_KEY))
     return {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",
     };
-  const [shardIndex, shardCount] = (shard ?? "0/1").split("/").map(Number) as [
-    number,
-    number,
-  ];
-  if (!shardCount || shardIndex >= shardCount)
+  const parsedShard = parseShard(shard);
+  if (parsedShard === null)
     return { ok: false, error: "shard must be i/n with i < n" };
+  const { shardIndex, shardCount } = parsedShard;
   const since = new Date(Date.now() - days * 86_400_000);
 
   const syntheticOut = synthetic
@@ -564,11 +564,11 @@ export async function batchBacktest(userId: string, rawInput: unknown) {
   const count = (rs: BatchResult[], o: BatchResult["outcome"]) =>
     rs.filter((r) => r.outcome === o).length;
   const approvedSignatures = new Set(
-    approved.map((b) => signatureOf(b.itemsPreview as ItemPreview[])),
+    approved.map((b) => signatureOf(b.itemsPreview)),
   );
   const approvedOperations = new Map<string, number>();
   for (const b of approved) {
-    const k = operationsOf(b.itemsPreview as ItemPreview[]);
+    const k = operationsOf(b.itemsPreview);
     approvedOperations.set(k, (approvedOperations.get(k) ?? 0) + 1);
   }
   const badApprovals = deniedResults.filter((r) => r.outcome === "ran");

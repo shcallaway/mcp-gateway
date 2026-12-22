@@ -1,3 +1,4 @@
+import { and, eq, isNull } from "drizzle-orm";
 /**
  * The built-in "gateway" pseudo-server: configuration operations exposed
  * through the MCP connection itself, for tokens holding the "manage" scope
@@ -6,8 +7,6 @@
  * Implemented locally (never proxied); reuses the same service functions as
  * the dashboard REST API.
  */
-
-import { and, eq, isNull } from "drizzle-orm";
 import type { CatalogOperation } from "shared";
 import {
   approvalModeSchema,
@@ -30,6 +29,7 @@ import {
 import { loadPolicies } from "../approvals/policy-store.js";
 import { db } from "../db/client.js";
 import { gatewayTokens } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import {
   TailnetAccessError,
   tailnetView,
@@ -128,7 +128,8 @@ export async function resolveModeToken(userId: string, ref: string) {
   const byId = rows.find((r) => r.id === ref);
   if (byId) return byId;
   const byName = rows.filter((r) => r.name === ref);
-  if (byName.length === 1) return byName[0] as (typeof rows)[number];
+  const only = byName[0];
+  if (byName.length === 1 && only !== undefined) return only;
   throw new UpstreamServiceError(
     byName.length > 1
       ? `several access tokens are named "${ref}"; pass the token id`
@@ -247,7 +248,7 @@ const OPS: GatewayOp[] = [
       return {
         slug: row.slug,
         notes: row.notes,
-        ...(instructions ? { instructions } : {}),
+        ...(isNonEmpty(instructions) ? { instructions } : {}),
       };
     },
   },
@@ -351,7 +352,7 @@ const OPS: GatewayOp[] = [
         const ended = await endModes({
           userId,
           credentialId: token.id,
-          ...(v.server ? { serverSlug } : {}),
+          ...(isNonEmpty(v.server) ? { serverSlug } : {}),
           reason: "reverted",
         });
         return { token: token.name, mode: "policy", ended };
@@ -366,7 +367,10 @@ const OPS: GatewayOp[] = [
           `${v.mode} mode is not enabled yet`,
           400,
         );
-      if (v.server && !(await getOwnedUpstreamBySlug(userId, v.server)))
+      if (
+        isNonEmpty(v.server) &&
+        !(await getOwnedUpstreamBySlug(userId, v.server))
+      )
         throw new UpstreamServiceError(
           `no server with slug "${v.server}"`,
           404,
@@ -406,7 +410,7 @@ const OPS: GatewayOp[] = [
     handler: async (userId, input) => {
       const row = await requireBySlug(userId, input);
       const result = await startOauth(row);
-      if (result.connected) return { connected: true };
+      if (result.connected === true) return { connected: true };
       return result.redirectMode === "loopback"
         ? {
             authorize_url: result.url,

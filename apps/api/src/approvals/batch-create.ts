@@ -1,15 +1,17 @@
 /** Creating an approval batch: evaluate items and the automatic approval paths (split from batch.ts). */
 import { randomBytes } from "node:crypto";
 
-import { MAX_BATCH_ITEMS } from "shared";
+import { type ApprovalPolicy, MAX_BATCH_ITEMS } from "shared";
 
 import { config } from "../config.js";
 import { seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { required } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { type Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import {
   coveringWindow,
   recordWindowPass,
@@ -84,7 +86,7 @@ async function waveThroughModes(
   run: AutoRun,
 ): Promise<void> {
   for (const [i, item] of p.items.entries()) {
-    const decision = decisions[i] as GateDecision;
+    const decision = required(decisions[i], "gate decision");
     if (!decision.gated || item.forced || item.slug === "gateway") continue;
     const active = await activeMode(p.userId, p.credential.id, item.slug);
     if (!active) continue;
@@ -130,7 +132,11 @@ async function waveThroughWindow(
   run: AutoRun,
 ): Promise<void> {
   const gated = p.items
-    .map((item, i) => ({ item, i, decision: decisions[i] as GateDecision }))
+    .map((item, i) => ({
+      item,
+      i,
+      decision: required(decisions[i], "gate decision"),
+    }))
     .filter((x) => x.decision.gated);
   if (gated.length === 0) return;
   const covering = [];
@@ -155,7 +161,7 @@ async function waveThroughWindow(
           clientLabel: p.clientLabel,
         },
         decision,
-        (covering[n] as { id: string }).id,
+        required(covering[n], "covering window").id,
         `batch item ${i + 1}`,
         undefined,
         batchId,
@@ -169,7 +175,7 @@ async function waveThroughWindow(
     );
     return;
   }
-  run.via ??= windowVia((covering[0] as { id: string }).id);
+  run.via ??= windowVia(required(covering[0], "covering window").id);
   for (const { i, decision } of gated)
     decisions[i] = {
       ...decision,
@@ -198,7 +204,11 @@ async function waveThroughJudge(
 ): Promise<void> {
   if (config.APPROVAL_JUDGE_BATCHES !== "on") return;
   const gated = p.items
-    .map((item, i) => ({ item, i, decision: decisions[i] as GateDecision }))
+    .map((item, i) => ({
+      item,
+      i,
+      decision: required(decisions[i], "gate decision"),
+    }))
     .filter((x) => x.decision.gated);
   if (gated.length === 0) return;
   const judged: Array<BatchJudgeItem & { window?: { id: string } }> = [];
@@ -342,12 +352,18 @@ async function decideItem(
 export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
   if (p.items.length < 1 || p.items.length > MAX_BATCH_ITEMS)
     throw new BatchError(400, `a batch has 1..${MAX_BATCH_ITEMS} items`);
-  if (p.mode !== "enforce" && p.items.some((item) => item.forced?.gated))
+  if (
+    p.mode !== "enforce" &&
+    p.items.some((item) => item.forced?.gated === true)
+  )
     throw new BatchError(
       403,
       "approval-gated management needs enforced approvals and a passkey",
     );
-  const policies = p.mode === "off" ? new Map() : await loadPolicies(p.userId);
+  const policies: Map<string, ApprovalPolicy> =
+    p.mode === "off"
+      ? new Map<string, ApprovalPolicy>()
+      : await loadPolicies(p.userId);
   const decisions: GateDecision[] = [];
   for (const item of p.items)
     decisions.push(await decideItem(p, item, policies));
@@ -368,7 +384,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
   let strength: "any" | "strong" | null = null;
   p.items.forEach((item, i) => {
     const index = i + 1;
-    const decision = decisions[i] as GateDecision;
+    const decision = required(decisions[i], "gate decision");
     const namespaced = `${item.slug}:${item.operationId}`;
     let requestId: string | null = null;
     let shadowId: string | null = null;
@@ -408,7 +424,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       if (!strength || STRONGER[decision.strength] > STRONGER[strength])
         strength = decision.strength;
     }
-    if (!requestId) {
+    if (!isNonEmpty(requestId)) {
       sealed.push({
         index,
         input: item.input ?? {},
@@ -420,7 +436,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       index,
       operation_id: namespaced,
       slug: item.slug,
-      note: item.note ? truncate(item.note, 300) : null,
+      note: isNonEmpty(item.note) ? truncate(item.note, 300) : null,
       gated: decision.gated,
       request_id: requestId,
       shadow_id: shadowId,
@@ -435,9 +451,10 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       ...(run.verdicts.has(index)
         ? {
             judge: {
-              verdict: run.verdicts.get(index)?.approve
-                ? ("approve" as const)
-                : ("escalate" as const),
+              verdict:
+                run.verdicts.get(index)?.approve === true
+                  ? ("approve" as const)
+                  : ("escalate" as const),
               reason: truncate(run.verdicts.get(index)?.reason ?? "", 400),
             },
           }
@@ -451,7 +468,9 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     credentialKind: p.credential.kind,
     credentialId: p.credential.id,
     credentialLabel: truncate(p.credential.label, 200),
-    clientLabel: p.clientLabel ? truncate(p.clientLabel, 300) : null,
+    clientLabel: isNonEmpty(p.clientLabel)
+      ? truncate(p.clientLabel, 300)
+      : null,
     mode: p.mode,
     status: needsApproval ? "pending" : "running",
     itemsDigest: itemsDigest(id, previews),
@@ -467,7 +486,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     startedAt: needsApproval ? null : now,
     // Ran on its own: an auto-approve window, a token mode or the AI reviewer
     // approved every gated item, so no human decided it.
-    ...(enforce && !needsApproval && run.via
+    ...(enforce && !needsApproval && isNonEmpty(run.via)
       ? {
           decidedAt: now,
           decisionMethod: run.via,

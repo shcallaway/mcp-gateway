@@ -1,3 +1,4 @@
+import { parseJson, prop } from "../guards.js";
 /**
  * Commit-on-main check for promotes the judge could otherwise approve.
  *
@@ -8,7 +9,6 @@
  * reachable from main. Anything but a clean yes holds the call for the operator:
  * not on main, no sha, an error, a timeout, an unparsable answer.
  */
-
 import { describeError } from "../log.js";
 import { connFromRow } from "../mcp/conn.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
@@ -44,10 +44,11 @@ function parseOnMain(text: string): boolean | null {
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   try {
-    const body = JSON.parse(text.slice(start, end + 1)) as {
-      result?: { onMain?: unknown };
-    };
-    return typeof body.result?.onMain === "boolean" ? body.result.onMain : null;
+    const onMain = prop(
+      prop(parseJson(text.slice(start, end + 1)), "result"),
+      "onMain",
+    );
+    return typeof onMain === "boolean" ? onMain : null;
   } catch {
     return null;
   }
@@ -79,19 +80,18 @@ export async function checkShaOnMain(
 
   try {
     const upstream = await getOwnedUpstreamBySlug(userId, EXEC_SLUG);
-    if (!upstream?.enabled)
+    if (upstream?.enabled !== true)
       return unverified("the exec server is not available");
     const result = await Promise.race([
       executeOnUpstream(connFromRow(upstream), "validateCommitSha", { sha }),
       new Promise<never>((_, reject) => {
-        setTimeout(
-          () => reject(new Error(`timed out after ${CHECK_TIMEOUT_MS} ms`)),
-          CHECK_TIMEOUT_MS,
-        ).unref();
+        setTimeout(() => {
+          reject(new Error(`timed out after ${CHECK_TIMEOUT_MS} ms`));
+        }, CHECK_TIMEOUT_MS).unref();
       }),
     ]);
     const text = (result.content ?? [])
-      .map((c) => (c.type === "text" ? (c as { text: string }).text : ""))
+      .map((c) => (c.type === "text" ? (c.text ?? "") : ""))
       .join("\n");
     if (result.isError === true)
       return unverified(`validateCommitSha failed: ${text.slice(0, 120)}`);
@@ -125,7 +125,7 @@ export async function promoteHoldReason(call: {
   input: unknown;
 }): Promise<string | null> {
   if (!isPromoteCall(call.slug, call.operationId)) return null;
-  const sha = (call.input as { sha?: unknown } | null | undefined)?.sha;
+  const sha = prop(call.input, "sha");
   const check = await checkShaOnMain(call.userId, sha);
   return check.ok ? null : `${check.reason}: ${check.detail}`;
 }

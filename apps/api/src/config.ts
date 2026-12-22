@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { normalizeSuffixes } from "./network-hosts.js";
+import { isNonEmpty } from "./strings.js";
 import { tailnetOriginsFor } from "./tailnet-origins.js";
 import { nonEmpty } from "./text.js";
 
@@ -264,7 +265,7 @@ function assertSafeDeployed(value: Env) {
     invalid.push("BETTER_AUTH_SECRET");
   if (!value.API_URL.startsWith("https://")) invalid.push("API_URL");
   if (!value.APP_URL.startsWith("https://")) invalid.push("APP_URL");
-  if (value.EMAIL_TRANSPORT !== "resend" || !value.RESEND_API_KEY)
+  if (value.EMAIL_TRANSPORT !== "resend" || !isNonEmpty(value.RESEND_API_KEY))
     invalid.push("EMAIL_TRANSPORT/RESEND_API_KEY");
   if (invalid.length > 0) {
     throw new Error(`Unsafe production configuration: ${invalid.join(", ")}`);
@@ -278,16 +279,16 @@ function oidcSettings(value: Env, deployed: boolean) {
   const clientSecret =
     value.OIDC_CLIENT_SECRET ?? value.SHERWOOD_AUTH_CLIENT_SECRET;
   if (
-    (issuer || clientId || clientSecret) &&
-    !(issuer && clientId && clientSecret)
+    (isNonEmpty(issuer) || isNonEmpty(clientId) || isNonEmpty(clientSecret)) &&
+    !(isNonEmpty(issuer) && isNonEmpty(clientId) && isNonEmpty(clientSecret))
   )
     throw new Error(
       "Set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together",
     );
-  if (deployed && issuer && !issuer.startsWith("https://"))
+  if (deployed && isNonEmpty(issuer) && !issuer.startsWith("https://"))
     throw new Error("Unsafe production configuration: OIDC_ISSUER");
   const oidc =
-    issuer && clientId && clientSecret
+    isNonEmpty(issuer) && isNonEmpty(clientId) && isNonEmpty(clientSecret)
       ? {
           issuer,
           clientId,
@@ -305,13 +306,17 @@ function approvalsJwtSettings(
   tailnet: Tailnet,
 ) {
   const approvalsJwtIssuer = value.APPROVALS_JWT_ISSUER ?? issuer;
-  if (!approvalsJwtIssuer || !value.APPROVALS_JWT_JWKS_URL) return null;
+  if (
+    !isNonEmpty(approvalsJwtIssuer) ||
+    !isNonEmpty(value.APPROVALS_JWT_JWKS_URL)
+  )
+    return null;
   return {
     issuer: approvalsJwtIssuer,
     jwksUrl: value.APPROVALS_JWT_JWKS_URL,
     // Every API origin's /approvals resource (the token is bound to the one
     // the approvals app requests), or an explicit comma-separated list.
-    audience: value.APPROVALS_JWT_AUDIENCE
+    audience: isNonEmpty(value.APPROVALS_JWT_AUDIENCE)
       ? list(value.APPROVALS_JWT_AUDIENCE)
       : [
           ...new Set(
@@ -330,7 +335,7 @@ function vapidSettings(value: Env) {
       "Invalid server configuration: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY go together",
     );
   const vapid =
-    value.VAPID_PUBLIC_KEY && value.VAPID_PRIVATE_KEY
+    isNonEmpty(value.VAPID_PUBLIC_KEY) && isNonEmpty(value.VAPID_PRIVATE_KEY)
       ? {
           publicKey: value.VAPID_PUBLIC_KEY,
           privateKey: value.VAPID_PRIVATE_KEY,
@@ -394,7 +399,7 @@ function loadConfig(source: Record<string, string | undefined>) {
   const { issuer, oidc } = oidcSettings(value, deployed);
   if (
     deployed &&
-    value.APPROVALS_APP_URL &&
+    isNonEmpty(value.APPROVALS_APP_URL) &&
     !value.APPROVALS_APP_URL.startsWith("https://")
   )
     throw new Error("Unsafe production configuration: APPROVALS_APP_URL");
@@ -432,7 +437,7 @@ function warnIfCookieDomainMisses(
   cookieDomain: string | undefined,
   origins: readonly string[],
 ) {
-  if (!cookieDomain) return;
+  if (!isNonEmpty(cookieDomain)) return;
   const domain = cookieDomain.replace(/^\./, "").toLowerCase();
   const outside = origins
     .map((origin) => new URL(origin).hostname.toLowerCase())
@@ -447,4 +452,5 @@ export const config = loadConfig(process.env);
 
 /** Console transport unless Resend is explicitly configured — dev never sends real mail. */
 export const emailTransport: "console" | "resend" =
-  config.EMAIL_TRANSPORT ?? (config.RESEND_API_KEY ? "resend" : "console");
+  config.EMAIL_TRANSPORT ??
+  (isNonEmpty(config.RESEND_API_KEY) ? "resend" : "console");

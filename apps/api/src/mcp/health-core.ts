@@ -13,9 +13,12 @@ import {
   type ToolHealth,
   type UpstreamHealth,
   type UpstreamHealthStatus,
+  upstreamHealthStatuses,
 } from "shared";
 
+import { prop } from "../guards.js";
 import { OutboundPolicyError } from "../network-policy.js";
+import { isNonEmpty } from "../strings.js";
 /**
  * Pure connection-health logic: classify upstream failures into a small set of
  * statuses with log-safe reasons, and derive the effective health shown to
@@ -56,7 +59,7 @@ function chain(err: unknown): unknown[] {
 
 /** A network error code safe to show (e.g. "ECONNREFUSED", "ConnectionRefused"). */
 function networkCode(err: unknown): string | null {
-  const code = (err as { code?: unknown } | null)?.code;
+  const code = prop(err, "code");
   return typeof code === "string" && /^[A-Za-z][A-Za-z0-9_]{1,40}$/.test(code)
     ? code
     : null;
@@ -216,7 +219,7 @@ export function classifyError(err: unknown): HealthOutcome {
   }
   for (const e of errors) {
     const code = networkCode(e);
-    if (code) {
+    if (isNonEmpty(code)) {
       return { status: "unreachable", reason: `network error (${code})` };
     }
     if (e instanceof Error && e.name === "TimeoutError") {
@@ -271,7 +274,7 @@ export function catalogOutcome(catalog: {
   operations: unknown[];
   queryFirst?: boolean;
 }): HealthOutcome {
-  if (catalog.operations.length > 0 || catalog.queryFirst) {
+  if (catalog.operations.length > 0 || catalog.queryFirst === true) {
     return { status: "ok", reason: null };
   }
   return {
@@ -317,7 +320,7 @@ export interface HealthRow {
 }
 
 function asStatus(value: string): UpstreamHealthStatus {
-  return value in HEALTH_LABEL ? (value as UpstreamHealthStatus) : "unknown";
+  return upstreamHealthStatuses.find((status) => status === value) ?? "unknown";
 }
 
 function needsAuthFix(
@@ -390,7 +393,7 @@ export function effectiveHealth(
     reason = null;
   } else if (row.authType === "oauth" && row.oauthTokensCiphertext === null) {
     status = "needs_auth";
-    if (stored !== "needs_auth" || !reason) {
+    if (stored !== "needs_auth" || !isNonEmpty(reason)) {
       reason = row.healthOkAt
         ? "authorization expired or was revoked"
         : "OAuth authorization hasn't been completed yet";
@@ -413,7 +416,7 @@ export function effectiveHealth(
     if (functional) {
       status = functional.status;
       reason = functional.reason;
-      since = functional.since ? new Date(functional.since) : null;
+      since = isNonEmpty(functional.since) ? new Date(functional.since) : null;
     }
   }
   return {
@@ -440,8 +443,8 @@ export function describeHealth(
 ): string {
   const label = HEALTH_LABEL[health.status];
   const title = name && name !== slug ? `${slug} (${name})` : slug;
-  return `${title}: ${label}${health.reason ? ` — ${health.reason}` : ""}${
-    health.fix ? `. Fix: ${health.fix}` : ""
+  return `${title}: ${label}${isNonEmpty(health.reason) ? ` — ${health.reason}` : ""}${
+    isNonEmpty(health.fix) ? `. Fix: ${health.fix}` : ""
   }`;
 }
 

@@ -11,6 +11,7 @@ import type { approvalRequests } from "../db/schema.js";
 import { approvalPolicies, webauthnCredentials } from "../db/schema.js";
 import { truncate } from "../json-safe.js";
 import { type Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { evaluatePolicy, type GateDecision } from "./policy.js";
 import {
   type RecipientLookup,
@@ -236,7 +237,9 @@ export function requestValues(
     credentialKind: call.credential.kind,
     credentialId: call.credential.id,
     credentialLabel: truncate(call.credential.label, 200),
-    clientLabel: call.clientLabel ? truncate(call.clientLabel, 300) : null,
+    clientLabel: isNonEmpty(call.clientLabel)
+      ? truncate(call.clientLabel, 300)
+      : null,
     readOnlyHint: call.readOnly ?? null,
     expiresAt,
     batchId: batch?.id ?? null,

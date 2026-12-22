@@ -18,6 +18,7 @@ import type {
   ToolHealth,
 } from "shared";
 
+import type { ItemPreview, ItemState } from "../approvals/batch-core.js";
 import { jsonb } from "../json-safe.js";
 import { user, account } from "./schema-auth.js";
 
@@ -45,7 +46,9 @@ export const upstreams = pgTable(
      * 'agent': local stdio server provided by a connected local agent (docs/local-agent.md);
      *          `url` is null and reachability follows the agent's WebSocket presence.
      */
-    transport: text("transport").notNull().default("http"),
+    transport: text("transport", { enum: ["http", "agent"] })
+      .notNull()
+      .default("http"),
     /** MCP endpoint URL for http upstreams; null for agent upstreams. */
     url: text("url"),
     /** 'bearer' (static token) or 'oauth' (MCP-spec authorization flow). */
@@ -190,7 +193,9 @@ export const auditEvents = pgTable(
       .defaultNow(),
     userId: text("user_id"),
     /** "pat" | "oauth" | "session" */
-    credentialKind: text("credential_kind").notNull(),
+    credentialKind: text("credential_kind", {
+      enum: ["pat", "oauth", "session"],
+    }).notNull(),
     /** gateway_tokens.id, oauth client_id, or the dashboard user id. */
     credentialId: text("credential_id").notNull(),
     credentialLabel: text("credential_label").notNull(),
@@ -271,16 +276,30 @@ export const approvalRequests = pgTable(
     /** Namespaced "<slug>:<operation>". */
     operationId: text("operation_id").notNull(),
     rule: text("rule").notNull(),
-    strength: text("strength").notNull(),
+    strength: text("strength", { enum: ["any", "strong"] }).notNull(),
     /** "shadow" | "enforce" */
-    mode: text("mode").notNull(),
+    mode: text("mode", { enum: ["shadow", "enforce"] }).notNull(),
     /** shadow | pending | approved | executing | done | failed | denied | expired */
-    status: text("status").notNull(),
+    status: text("status", {
+      enum: [
+        "shadow",
+        "pending",
+        "approved",
+        "executing",
+        "skipped",
+        "done",
+        "failed",
+        "denied",
+        "expired",
+      ],
+    }).notNull(),
     argsHash: text("args_hash").notNull(),
     argsPreview: jsonb("args_preview"),
     /** Sealed {input, context}; null for shadow rows and after execution. */
     argsCiphertext: text("args_ciphertext"),
-    credentialKind: text("credential_kind").notNull(),
+    credentialKind: text("credential_kind", {
+      enum: ["pat", "oauth", "session"],
+    }).notNull(),
     credentialId: text("credential_id").notNull(),
     credentialLabel: text("credential_label").notNull(),
     clientLabel: text("client_label"),
@@ -346,7 +365,7 @@ export const approvalModes = pgTable(
     /** Server slug the mode is limited to; "" = every server. */
     serverSlug: text("server_slug").notNull().default(""),
     /** read-only | auto | yolo */
-    mode: text("mode").notNull(),
+    mode: text("mode", { enum: ["read-only", "auto", "yolo"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -455,26 +474,41 @@ export const approvalBatches = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    credentialKind: text("credential_kind").notNull(),
+    credentialKind: text("credential_kind", {
+      enum: ["pat", "oauth", "session"],
+    }).notNull(),
     credentialId: text("credential_id").notNull(),
     credentialLabel: text("credential_label").notNull(),
     clientLabel: text("client_label"),
     /** "off" | "shadow" | "enforce" */
-    mode: text("mode").notNull(),
+    mode: text("mode", { enum: ["off", "shadow", "enforce"] }).notNull(),
     /** pending | running | done | partial | failed | denied | expired */
-    status: text("status").notNull(),
+    status: text("status", {
+      enum: [
+        "pending",
+        "running",
+        "done",
+        "partial",
+        "failed",
+        "denied",
+        "expired",
+      ],
+    }).notNull(),
     /** sha256 over (batch id, [index, operation, args hash]...). */
     itemsDigest: text("items_digest").notNull(),
     /** Redacted per-item preview, in run order (see approvals/batch.ts). */
-    itemsPreview: jsonb("items_preview").notNull(),
+    itemsPreview: jsonb("items_preview").$type<ItemPreview[]>().notNull(),
     /** Sealed [{index, input, context}] for items without a request row. */
     itemsCiphertext: text("items_ciphertext"),
     /** {"<index>": {status, ranAt?, result?, isError?}} for those items. */
-    itemState: jsonb("item_state").notNull().default({}),
+    itemState: jsonb("item_state")
+      .$type<Record<string, ItemState>>()
+      .notNull()
+      .default({}),
     itemCount: integer("item_count").notNull(),
     gatedCount: integer("gated_count").notNull(),
     /** Strongest gated item's strength ("any" | "strong"), null if none. */
-    strength: text("strength"),
+    strength: text("strength", { enum: ["any", "strong"] }),
     onError: text("on_error").notNull().default("stop"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

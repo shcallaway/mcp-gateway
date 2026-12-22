@@ -1,3 +1,4 @@
+import type { Socket, TCPSocketListener } from "bun";
 /**
  * Resolving CONNECT shim, shared by every outbound tailnet connection.
  *
@@ -14,7 +15,7 @@
  * tailnet.
  */
 
-import type { Socket, TCPSocketListener } from "bun";
+import { isNonEmpty } from "./strings.js";
 
 export interface RunResult {
   ok: boolean;
@@ -62,10 +63,14 @@ export function dnsQueryResolver(
     const ip = res.ok
       ? (/\bTypeA\s+(\d{1,3}(?:\.\d{1,3}){3})/.exec(res.stdout)?.[1] ?? null)
       : null;
-    if (ip) cache.set(host, { ip, at: Date.now() });
+    if (isNonEmpty(ip)) cache.set(host, { ip, at: Date.now() });
     return ip;
   };
-  return Object.assign(resolve, { clear: () => cache.clear() });
+  return Object.assign(resolve, {
+    clear: () => {
+      cache.clear();
+    },
+  });
 }
 
 interface ShimConn {
@@ -81,7 +86,7 @@ async function shimTunnel(
   resolve: TailnetResolver,
 ): Promise<void> {
   const ip = await resolve(host).catch(() => null);
-  if (!ip) {
+  if (!isNonEmpty(ip)) {
     client.end(
       `HTTP/1.1 502 Bad Gateway\r\n\r\ncould not resolve ${host} via the tailnet\n`,
     );
@@ -158,14 +163,15 @@ export function startShim(opts: ShimOptions): TCPSocketListener<ShimConn> {
         conn.head += chunk.toString("latin1");
         if (!conn.head.includes("\r\n\r\n")) return;
         const m = /^CONNECT\s+([^\s:]+):(\d+)\s/.exec(conn.head);
-        if (!m) {
+        const host = m?.[1];
+        if (host === undefined) {
           client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
           return;
         }
         void shimTunnel(
           client,
-          m[1] as string,
-          Number(m[2]),
+          host,
+          Number(m?.[2]),
           opts.proxyPort,
           opts.resolve,
         );

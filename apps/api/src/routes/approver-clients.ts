@@ -1,4 +1,3 @@
-import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -20,6 +19,7 @@ import { assertionOptions, verifyAssertion } from "../approvals/webauthn.js";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalNotifySubscriptions, approverKeys } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 
 // Mounted behind the dashboard's session + mutation Origin gate. No MCP or
 // approvals bearer is accepted here. Use a separate challenge namespace and
@@ -31,7 +31,7 @@ export const approverClientsRoute = new Hono<{
 approverClientsRoute.use("*", async (c, next) => {
   c.header("cache-control", "no-store");
   const accountId = await linkedApprovalsAccount(c.get("userId"));
-  if (!accountId)
+  if (!isNonEmpty(accountId))
     return c.json({ error: "Linked owner account required." }, 403);
   c.set("accountId", accountId);
   return next();
@@ -81,7 +81,7 @@ const challenge = (origin: string) => `dashboard:approver-clients:${origin}`;
 
 approverClientsRoute.post("/options", async (c) => {
   const origin = c.req.header("origin");
-  if (!origin || !config.appOrigins.includes(origin))
+  if (!isNonEmpty(origin) || !config.appOrigins.includes(origin))
     return c.json({ error: "Forbidden origin." }, 403);
   const options = await assertionOptions(
     c.get("userId"),
@@ -131,7 +131,7 @@ const change = z
 
 approverClientsRoute.post("/change", async (c) => {
   const origin = c.req.header("origin");
-  if (!origin || !config.appOrigins.includes(origin))
+  if (!isNonEmpty(origin) || !config.appOrigins.includes(origin))
     return c.json({ error: "Forbidden origin." }, 403);
   const parsed = change.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success)
@@ -146,19 +146,22 @@ approverClientsRoute.post("/change", async (c) => {
   const accountId = c.get("accountId");
   const { operation, assertion } = parsed.data;
   if (
-    !(await verifyAssertion(
-      userId,
-      challenge(origin),
-      assertion as unknown as AuthenticationResponseJSON,
-      origin,
-    ).catch(() => false))
+    !(await verifyAssertion(userId, challenge(origin), assertion, origin).catch(
+      () => false,
+    ))
   )
     return c.json({ error: "Confirm with a registered passkey first." }, 403);
 
   switch (operation.action) {
     case "connect": {
       const url = callbackUrl(operation.url);
-      if (!url || !(await callbackAddress(url).catch(() => null)))
+      if (
+        !url ||
+        !(
+          typeof (await callbackAddress(url).catch(() => null)) === "string" &&
+          (await callbackAddress(url).catch(() => null)) !== ""
+        )
+      )
         return c.json(
           { error: "This notification URL is not available." },
           400,

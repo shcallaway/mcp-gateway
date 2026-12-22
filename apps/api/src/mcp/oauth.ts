@@ -1,3 +1,8 @@
+import {
+  UnauthorizedError,
+  type OAuthClientProvider,
+  type OAuthDiscoveryState,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 /**
  * Postgres-backed OAuthClientProvider for upstream MCP servers that use the
  * MCP-spec authorization flow (OAuth 2.1 + PKCE). Client registration order:
@@ -6,18 +11,15 @@
  * spec 2025-11-25). All persisted state is sealed
  * with ENCRYPTION_KEY. One provider instance wraps one upstreams row.
  */
-
 import {
-  UnauthorizedError,
-  type OAuthClientProvider,
-  type OAuthDiscoveryState,
-} from "@modelcontextprotocol/sdk/client/auth.js";
-import type {
-  AuthorizationServerMetadata,
-  OAuthClientInformationFull,
-  OAuthClientInformationMixed,
-  OAuthClientMetadata,
-  OAuthTokens,
+  OAuthClientInformationFullSchema,
+  OAuthClientInformationSchema,
+  OAuthTokensSchema,
+  type AuthorizationServerMetadata,
+  type OAuthClientInformationFull,
+  type OAuthClientInformationMixed,
+  type OAuthClientMetadata,
+  type OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { eq } from "drizzle-orm";
 
@@ -25,6 +27,8 @@ import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
+import { parseJson, prop } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import { scrub } from "./auth-diagnostics.js";
 import { noteHealth } from "./health.js";
 import { currentRefreshToken } from "./oauth-refresh.js";
@@ -66,7 +70,7 @@ function clientMetadataDocumentUrl(): string | undefined {
 /** The public metadata document behind clientMetadataDocumentUrl(). */
 export function clientMetadataDocument(): Record<string, unknown> | undefined {
   const clientId = clientMetadataDocumentUrl();
-  if (!clientId) return undefined;
+  if (!isNonEmpty(clientId)) return undefined;
   return {
     client_id: clientId,
     client_name: "mcp-gateway",
@@ -89,9 +93,18 @@ function isMetadataDocumentClient(
   );
 }
 
-function openJson<T>(sealed: string | null): T | undefined {
-  if (!sealed) return undefined;
-  return JSON.parse(open(sealed)) as T;
+function openJson(sealed: string | null): unknown {
+  if (!isNonEmpty(sealed)) return undefined;
+  return parseJson(open(sealed));
+}
+
+function parseClientInformation(
+  raw: unknown,
+): OAuthClientInformationMixed | undefined {
+  const full = OAuthClientInformationFullSchema.safeParse(raw);
+  if (full.success) return full.data;
+  const base = OAuthClientInformationSchema.safeParse(raw);
+  return base.success ? base.data : undefined;
 }
 
 /**
@@ -108,7 +121,7 @@ function clientMatchesRedirect(
   // is still the URL this gateway serves.
   if (isMetadataDocumentClient(info))
     return info.client_id === clientMetadataDocumentUrl();
-  const uris = (info as { redirect_uris?: unknown }).redirect_uris;
+  const uris = prop(info, "redirect_uris");
   if (!Array.isArray(uris) || uris.length === 0) return true;
   return uris.includes(redirectUrl);
 }
@@ -129,9 +142,9 @@ export class DbOAuthProvider implements OAuthClientProvider {
    */
   constructor(
     private row: UpstreamRow,
-    private allowFlowInitiation = false,
+    private readonly allowFlowInitiation = false,
     /** Force a loopback host while registering (startOauth's localhost retry). */
-    private loopbackHost?: LoopbackHost,
+    private readonly loopbackHost?: LoopbackHost,
   ) {
     this.syncClientMetadataUrl();
   }
@@ -154,10 +167,10 @@ export class DbOAuthProvider implements OAuthClientProvider {
    * the RFC 8252 default 127.0.0.1.
    */
   private registeredLoopbackHost(): LoopbackHost {
-    const info = openJson<{ redirect_uris?: unknown }>(
-      this.row.oauthClientInfoCiphertext,
+    const uris = prop(
+      openJson(this.row.oauthClientInfoCiphertext),
+      "redirect_uris",
     );
-    const uris = info?.redirect_uris;
     return Array.isArray(uris) &&
       uris.includes(loopbackRedirectUrl("localhost", loopbackPortOf(this.row)))
       ? "localhost"
@@ -188,7 +201,8 @@ export class DbOAuthProvider implements OAuthClientProvider {
   private syncClientMetadataUrl(): void {
     if (
       redirectModeOf(this.row) !== "gateway" ||
-      this.discoveredMetadata?.registration_endpoint
+      (typeof this.discoveredMetadata?.registration_endpoint === "string" &&
+        this.discoveredMetadata.registration_endpoint !== "")
     ) {
       delete this.clientMetadataUrl;
       return;
@@ -212,14 +226,14 @@ export class DbOAuthProvider implements OAuthClientProvider {
       throw new UnauthorizedError(
         "upstream requires interactive authorization",
       );
-    if (!this.row.oauthState)
+    if (!isNonEmpty(this.row.oauthState))
       throw new Error("no pending authorization flow for this upstream");
     return this.row.oauthState;
   }
 
   clientInformation(): OAuthClientInformationMixed | undefined {
-    const info = openJson<OAuthClientInformationMixed>(
-      this.row.oauthClientInfoCiphertext,
+    const info = parseClientInformation(
+      openJson(this.row.oauthClientInfoCiphertext),
     );
     // A dynamically registered client is bound to the redirect URI it was
     // registered with. If the gateway's API_URL has changed since (e.g. the
@@ -249,7 +263,10 @@ export class DbOAuthProvider implements OAuthClientProvider {
     // invalid_target) aborts the flow before the user can re-authorize. The
     // stored tokens stay in place until the new consent replaces them.
     if (this.allowFlowInitiation) return undefined;
-    return openJson<OAuthTokens>(this.row.oauthTokensCiphertext);
+    const parsed = OAuthTokensSchema.safeParse(
+      openJson(this.row.oauthTokensCiphertext),
+    );
+    return parsed.success ? parsed.data : undefined;
   }
 
   async saveTokens(tokens: OAuthTokens): Promise<void> {
@@ -263,7 +280,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
       // A grant without a refresh token dies with its access token: say so
       // at connect time, not hours later as an unexplained failure.
       console.info(
-        `[oauth] ${this.row.slug}: tokens issued (expires_in=${tokens.expires_in ?? "?"}, refresh token ${merged.refresh_token ? "yes" : "NO — this connection will need a reconnect when the access token expires"}, scope=${JSON.stringify(scrub(tokens.scope ?? ""))})`,
+        `[oauth] ${this.row.slug}: tokens issued (expires_in=${tokens.expires_in ?? "?"}, refresh token ${isNonEmpty(merged.refresh_token) ? "yes" : "NO — this connection will need a reconnect when the access token expires"}, scope=${JSON.stringify(scrub(tokens.scope ?? ""))})`,
       );
     }
     // A runtime provider is built from a row snapshot. If the stored grant
@@ -301,7 +318,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
   }
 
   codeVerifier(): string {
-    if (!this.row.oauthCodeVerifierCiphertext) {
+    if (!isNonEmpty(this.row.oauthCodeVerifierCiphertext)) {
       throw new Error(
         "no PKCE verifier stored — restart the authorization flow",
       );
@@ -375,7 +392,7 @@ export function sealManualClientInfo(
   clientId: string,
   clientSecret?: string,
 ): string {
-  const info: OAuthClientInformationMixed = clientSecret
+  const info: OAuthClientInformationMixed = isNonEmpty(clientSecret)
     ? { client_id: clientId, client_secret: clientSecret }
     : { client_id: clientId };
   return seal(JSON.stringify(info));

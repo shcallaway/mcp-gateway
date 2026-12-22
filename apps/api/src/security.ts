@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /**
  * Credential-use audit trail, network novelty alerts and per-token IP locks.
  *
@@ -5,8 +6,6 @@
  * owner. These controls make theft visible (audit + "new network" alerts) and,
  * for tokens that opt in, useless off the allowed networks (IP lock).
  */
-
-import { randomUUID } from "node:crypto";
 import { BlockList, isIPv4, isIPv6 } from "node:net";
 
 import { and, lt, sql } from "drizzle-orm";
@@ -17,6 +16,7 @@ import { db } from "./db/client.js";
 import { auditEvents, credentialNetworks } from "./db/schema.js";
 import { truncate } from "./json-safe.js";
 import { describeError } from "./log.js";
+import { isNonEmpty } from "./strings.js";
 
 type CredentialKind = "pat" | "oauth" | "session";
 
@@ -102,9 +102,13 @@ function expandIpv6(address: string): string[] | null {
   const [head = "", tail, ...rest] = address.split("::");
   if (rest.length > 0) return null;
   const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
+  const right = isNonEmpty(tail) ? tail.split(":") : [];
   const missing = tail === undefined ? 0 : 8 - left.length - right.length;
-  const groups = [...left, ...Array(Math.max(0, missing)).fill("0"), ...right];
+  const groups = [
+    ...left,
+    ...Array.from({ length: Math.max(0, missing) }, () => "0"),
+    ...right,
+  ];
   return groups.length === 8 ? groups : null;
 }
 
@@ -145,7 +149,7 @@ export async function sendSecurityAlert(
   }
   console.warn(`[security-alert] ${text}`);
   const url = config.SECURITY_ALERT_WEBHOOK_URL;
-  if (!url) return;
+  if (!isNonEmpty(url)) return;
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -206,11 +210,13 @@ export async function noteCredentialNetwork(
     .returning({ inserted: sql<boolean>`(xmax = 0)` });
   seenNetworks.add(key);
   if (seenNetworks.size > 50_000) seenNetworks.clear();
-  if (rows[0]?.inserted) {
+  if (rows[0]?.inserted === true) {
     await sendSecurityAlert(
       `🚨 **mcp-gateway**: ${describeCredential(credential)} used from a new network \`${clean(origin.ip, 60)}\` (${network})` +
-        (operation ? ` · ${clean(operation, 100)}` : "") +
-        (origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : "") +
+        (isNonEmpty(operation) ? ` · ${clean(operation, 100)}` : "") +
+        (isNonEmpty(origin.userAgent)
+          ? ` · UA ${clean(origin.userAgent, 80)}`
+          : "") +
         "\nIf this wasn't you, revoke it on the dashboard's Access tokens page.",
       { key: `net:${credential.id}`, ms: 10 * 60_000 },
     );
@@ -238,11 +244,16 @@ export async function recordAudit(
     credentialId: entry.credential.id,
     credentialLabel: truncate(entry.credential.label, 200),
     event: entry.event,
-    operation: entry.operation ? truncate(entry.operation, 300) : null,
+    operation: isNonEmpty(entry.operation)
+      ? truncate(entry.operation, 300)
+      : null,
     ip: origin?.ip.slice(0, 100) ?? null,
-    userAgent: origin?.userAgent ? truncate(origin.userAgent, 300) : null,
+    userAgent:
+      typeof origin?.userAgent === "string" && origin.userAgent !== ""
+        ? truncate(origin.userAgent, 300)
+        : null,
     approvalRequestId: entry.approvalRequestId ?? null,
-    via: entry.via ? truncate(entry.via, 100) : null,
+    via: isNonEmpty(entry.via) ? truncate(entry.via, 100) : null,
   });
 }
 
@@ -259,12 +270,13 @@ export function auditCredentialUse(
   },
   origin: RequestOrigin,
 ): void {
-  void recordAudit(entry, origin).catch((err: unknown) =>
-    console.error("[audit] insert failed", describeError(err)),
-  );
+  void recordAudit(entry, origin).catch((err: unknown) => {
+    console.error("[audit] insert failed", describeError(err));
+  });
   void noteCredentialNetwork(entry.credential, origin, entry.operation).catch(
-    (err: unknown) =>
-      console.error("[audit] network check failed", describeError(err)),
+    (err: unknown) => {
+      console.error("[audit] network check failed", describeError(err));
+    },
   );
   if (entry.event === "manage") {
     void sendSecurityAlert(
@@ -280,9 +292,9 @@ async function pruneAudit(now = new Date()): Promise<void> {
 }
 
 const pruneAuditTick = (): void => {
-  pruneAudit().catch((err: unknown) =>
-    console.error("[audit] prune failed", describeError(err)),
-  );
+  pruneAudit().catch((err: unknown) => {
+    console.error("[audit] prune failed", describeError(err));
+  });
 };
 
 export function startAuditPruner(): void {
@@ -306,12 +318,14 @@ export function passesIpLock(
   void recordAudit(
     { userId, credential, event: "denied_ip", operation: null },
     origin,
-  ).catch((err: unknown) =>
-    console.error("[audit] insert failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[audit] insert failed", describeError(err));
+  });
   void sendSecurityAlert(
     `🚨 **mcp-gateway**: blocked ${describeCredential(credential)} from \`${clean(origin.ip, 60)}\`, outside its IP allowlist` +
-      (origin.userAgent ? ` · UA ${clean(origin.userAgent, 80)}` : "") +
+      (isNonEmpty(origin.userAgent)
+        ? ` · UA ${clean(origin.userAgent, 80)}`
+        : "") +
       "\nThe token may be stolen. Revoke it on the dashboard's Access tokens page if this wasn't you.",
     { key: `deny:${credential.id}`, ms: 60 * 60_000 },
   );

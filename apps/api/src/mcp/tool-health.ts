@@ -1,5 +1,8 @@
 import type { ToolHealth, UpstreamHealthStatus } from "shared";
 
+import { parseJson, prop } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
+
 /**
  * Error codes in the custom-server result envelope ({ok:false, error:{code}})
  * that point at the server or its credentials rather than at the caller's
@@ -20,21 +23,21 @@ const MAX_ENVELOPE_BYTES = 64 * 1024;
 
 /** Whether a successful tool result carries a server-side failure envelope. */
 export function envelopeFault(result: unknown): boolean {
-  const content = (result as { content?: unknown } | null | undefined)?.content;
+  const content = prop(result, "content");
   if (!Array.isArray(content)) return false;
-  const first = content[0] as { type?: unknown; text?: unknown } | undefined;
-  if (first?.type !== "text" || typeof first.text !== "string") return false;
-  const text = first.text.trimStart();
+  const first: unknown = content[0];
+  const firstText = prop(first, "text");
+  if (prop(first, "type") !== "text" || typeof firstText !== "string")
+    return false;
+  const text = firstText.trimStart();
   if (!text.startsWith("{") || text.length > MAX_ENVELOPE_BYTES) return false;
   try {
-    const parsed = JSON.parse(text) as {
-      ok?: unknown;
-      error?: { code?: unknown };
-    } | null;
+    const parsed = parseJson(text);
+    const code = prop(prop(parsed, "error"), "code");
     return (
-      parsed?.ok === false &&
-      typeof parsed.error?.code === "string" &&
-      SERVER_FAULT_CODES.has(parsed.error.code)
+      prop(parsed, "ok") === false &&
+      typeof code === "string" &&
+      SERVER_FAULT_CODES.has(code)
     );
   } catch {
     return false;
@@ -56,7 +59,7 @@ function nextAuthFailure(
   authReason: string | undefined,
   at: string,
 ): ToolHealth["authFailure"] {
-  if (isError && authReason) {
+  if (isError && isNonEmpty(authReason)) {
     return {
       at: previous?.at ?? at,
       operations: [
@@ -130,7 +133,8 @@ export function functionalOutcome(tool?: ToolHealth | null): {
     };
   }
   if (
-    tool?.lastOkAt &&
+    typeof tool?.lastOkAt === "string" &&
+    tool.lastOkAt !== "" &&
     tool.consecutiveErrors === 0 &&
     Date.now() - Date.parse(tool.lastOkAt) < 30 * 60_000
   ) {

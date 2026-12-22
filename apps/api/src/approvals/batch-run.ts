@@ -7,7 +7,7 @@ import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { safeJsonStringify } from "../json-safe.js";
 import { describeError } from "../log.js";
-import { type Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import type {
   BatchRow,
   ItemPreview,
@@ -19,6 +19,7 @@ import {
   audit,
   finalBatchStatus,
   batchById,
+  itemStatusOf,
   previewsOf,
   stateOf,
   batchItems,
@@ -41,13 +42,14 @@ async function itemStatus(
   batchId: string,
   p: ItemPreview,
 ): Promise<ItemStatus> {
-  if (p.request_id) {
+  if (isNonEmpty(p.request_id)) {
     const rows = await db
       .select({ status: approvalRequests.status })
       .from(approvalRequests)
       .where(eq(approvalRequests.id, p.request_id))
       .limit(1);
-    return (rows[0]?.status ?? "failed") as ItemStatus;
+    const status = rows[0]?.status;
+    return status === undefined ? "failed" : itemStatusOf(status);
   }
   const batch = await batchById(batchId);
   return (
@@ -117,7 +119,11 @@ async function runStateItem(
     ranAt: new Date().toISOString(),
     result: seal(JSON.stringify(result)),
   });
-  if (!result.isError && p.recipient_keys?.length)
+  if (
+    !result.isError &&
+    typeof p.recipient_keys?.length === "number" &&
+    p.recipient_keys.length !== 0
+  )
     await recordRecipients(
       batch.userId,
       p.slug,
@@ -127,7 +133,7 @@ async function runStateItem(
   audit(
     batch.userId,
     {
-      kind: batch.credentialKind as Credential["kind"],
+      kind: batch.credentialKind,
       id: batch.credentialId,
       label: batch.credentialLabel,
     },
@@ -152,7 +158,7 @@ async function settleExecuting(
     const status = await itemStatus(batchId, p);
     if (status !== "executing") return status;
   }
-  if (p.request_id) {
+  if (isNonEmpty(p.request_id)) {
     await db
       .update(approvalRequests)
       .set({
@@ -194,7 +200,7 @@ async function skipAfter(batch: BatchRow, index: number, reason: string) {
       ),
     );
   for (const p of previewsOf(batch)) {
-    if (p.index <= index || p.request_id) continue;
+    if (p.index <= index || isNonEmpty(p.request_id)) continue;
     for (const from of ["approved", "pending"] as const)
       await swapState(batch.id, p.index, from, { status: "skipped", reason });
   }
@@ -222,7 +228,7 @@ async function finishBatch(batchId: string): Promise<void> {
     audit(
       batch.userId,
       {
-        kind: batch.credentialKind as Credential["kind"],
+        kind: batch.credentialKind,
         id: batch.credentialId,
         label: batch.credentialLabel,
       },
@@ -240,7 +246,7 @@ async function runLoop(batchId: string): Promise<void> {
     let status = await itemStatus(batchId, p);
     if (status === "executing") status = await settleExecuting(batchId, p);
     if (status === "approved") {
-      if (p.request_id) await runApproved(p.request_id);
+      if (isNonEmpty(p.request_id)) await runApproved(p.request_id);
       else await runStateItem(batch, p, sealed);
       status = await itemStatus(batchId, p);
       if (status === "executing") status = await settleExecuting(batchId, p);

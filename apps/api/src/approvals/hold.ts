@@ -1,13 +1,13 @@
+import type { CatalogOperation } from "shared";
 /**
  * MCP-facing side of approvals: hold a gated call for a decision, then fall
  * back to {status: "pending_approval"}; and gateway:approval_result.
  */
-
-import type { CatalogOperation } from "shared";
 import { z } from "zod";
 
 import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
+import { isNonEmpty } from "../strings.js";
 import { runApproved } from "./execute.js";
 import { notifyRequest } from "./methods.js";
 import { type GateOutcome, getPolicy } from "./policy-store.js";
@@ -95,7 +95,7 @@ function finalResult(row: RequestRow, wrap: Wrap): McpToolResult {
     text: wrap(`upstream:${row.upstreamSlug}:result`, c.text),
   }));
   return {
-    ...(stored?.isError ? { isError: true } : {}),
+    ...(stored?.isError === true ? { isError: true } : {}),
     content: [
       {
         type: "text",
@@ -136,14 +136,16 @@ export async function holdForDecision(
       content: [{ type: "text", text: "Approval request vanished." }],
     };
   const slug = row.upstreamSlug;
+  const notifyRow = row;
   const notified = getPolicy(userId, slug)
-    .then((policy) => notifyRequest(row as RequestRow, policy))
+    .then((policy) => notifyRequest(notifyRow, policy))
     .catch((err: unknown) => {
       console.error("[approvals] notify failed", err);
     });
   const deadline = Date.now() + holdMs;
   while (Date.now() < deadline) {
-    if (row.status === "approved" && !row.batchId) await runApproved(row.id);
+    if (row.status === "approved" && !isNonEmpty(row.batchId))
+      await runApproved(row.id);
     if (FINAL.has(row.status)) return finalResult(row, wrap);
     await sleep(1_000);
     row = (await getRequest(userId, outcome.id)) ?? row;
@@ -165,7 +167,7 @@ export async function approvalResult(
       content: [{ type: "text", text: `No approval request "${id}".` }],
     };
   // Batch items run only through their batch's ordered runner.
-  if (row.status === "approved" && !row.batchId) {
+  if (row.status === "approved" && !isNonEmpty(row.batchId)) {
     await runApproved(row.id);
     row = (await getRequest(userId, id)) ?? row;
   }

@@ -1,12 +1,12 @@
-/** Personal-access-token resolution shared by /mcp and /agent/ws. */
-
 import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
+/** Personal-access-token resolution shared by /mcp and /agent/ws. */
 import { MAX_MANAGE_TOKEN_DAYS } from "shared";
 
 import { db } from "../db/client.js";
 import { gatewayTokens } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { hashToken, parseBearerToken } from "../pat.js";
+import { isNonEmpty } from "../strings.js";
 
 export interface TokenIdentity {
   tokenId: string;
@@ -48,7 +48,7 @@ export async function resolveToken(
   authorizationHeader: string | undefined,
 ): Promise<TokenIdentity | null> {
   const token = parseBearerToken(authorizationHeader);
-  if (!token) return null;
+  if (!isNonEmpty(token)) return null;
   const rows = await db
     .select({
       id: gatewayTokens.id,
@@ -81,9 +81,9 @@ export async function resolveToken(
     .update(gatewayTokens)
     .set({ lastUsedAt: new Date() })
     .where(eq(gatewayTokens.id, row.id))
-    .catch((err: unknown) =>
-      console.error("[mcp] last_used_at update failed:", describeError(err)),
-    );
+    .catch((err: unknown) => {
+      console.error("[mcp] last_used_at update failed:", describeError(err));
+    });
   return {
     tokenId: row.id,
     clientName: row.name,

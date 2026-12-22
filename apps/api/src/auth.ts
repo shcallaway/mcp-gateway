@@ -22,6 +22,7 @@ import {
   verification,
 } from "./db/schema";
 import { OIDC_PROVIDER_ID, oidcPlugin } from "./oidc";
+import { isNonEmpty } from "./strings.js";
 
 const dashboardOIDC = config.oidc
   ? oidcPlugin({
@@ -131,7 +132,7 @@ export const auth = betterAuth({
     // stripped), so better-auth's rate limits key on the same trusted address.
     ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     useSecureCookies: config.deployed,
-    ...(config.COOKIE_DOMAIN
+    ...(isNonEmpty(config.COOKIE_DOMAIN)
       ? {
           crossSubDomainCookies: {
             enabled: true,

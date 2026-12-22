@@ -22,6 +22,7 @@ import {
   recordAudit,
   sendSecurityAlert,
 } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 
 type Env = { Variables: { userId: string; userEmail: string } };
 
@@ -48,9 +49,9 @@ function tokenLifecycle(
       operation: `${row.name} (${row.tokenPrefix})`,
     },
     origin,
-  ).catch((err: unknown) =>
-    console.error("[audit] insert failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[audit] insert failed", describeError(err));
+  });
   void sendSecurityAlert(
     `🔑 **mcp-gateway**: ${summary} · from \`${origin.ip.replace(/[`\r\n]/g, " ").slice(0, 60)}\``,
   );
@@ -63,7 +64,7 @@ function scopeSummary(row: typeof gatewayTokens.$inferSelect): string {
       ? "all servers"
       : `${row.allowedUpstreamSlugs.split(",").filter(Boolean).length} servers`,
     row.readOnly ? "read-only" : null,
-    row.allowedCidrs ? `IP-locked to ${row.allowedCidrs}` : null,
+    isNonEmpty(row.allowedCidrs) ? `IP-locked to ${row.allowedCidrs}` : null,
     row.expiresAt
       ? `expires ${row.expiresAt.toISOString().slice(0, 10)}`
       : null,
@@ -223,7 +224,7 @@ export const tokensRoute = new Hono<Env>()
       if (!row) return c.json({ error: "not found" }, 404);
       const scopes = row.scopes
         .split(",")
-        .filter((scope) => scope && scope !== "manage_gated");
+        .filter((scope) => scope !== "" && scope !== "manage_gated");
       if (parsed.data.manageGated) {
         // gateway:* ops ride the /mcp connection, which needs "execute".
         if (!scopes.includes("execute")) scopes.unshift("execute");
@@ -250,7 +251,7 @@ export const tokensRoute = new Hono<Env>()
       row,
       `token **${row.name.replace(/[`*_~|<>@\r\n]/g, " ").slice(0, 80)}** (${row.tokenPrefix}) ${[
         parsed.data.allowedCidrs !== undefined
-          ? `IP lock ${row.allowedCidrs ? `set to ${row.allowedCidrs}` : "removed"}`
+          ? `IP lock ${isNonEmpty(row.allowedCidrs) ? `set to ${row.allowedCidrs}` : "removed"}`
           : null,
         parsed.data.manageGated !== undefined
           ? `approval-gated management ${parsed.data.manageGated ? "granted" : "removed"}`

@@ -1,3 +1,5 @@
+import { prop } from "./guards.js";
+import { isNonEmpty } from "./strings.js";
 /**
  * Log-safe error rendering. Drizzle's DrizzleQueryError embeds the bound query
  * parameters in its message ("Failed query: …\nparams: …"), and the default
@@ -16,7 +18,7 @@ function stripParams(message: string): string {
 function describeOne(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
   // DrizzleQueryError carries the SQL separately; prefer it over the message.
-  const query = (err as { query?: unknown }).query;
+  const query = prop(err, "query");
   const message =
     typeof query === "string"
       ? `Failed query: ${query}`
@@ -28,7 +30,7 @@ function describeOne(err: unknown): string {
 export function describeError(err: unknown): string {
   const parts: string[] = [describeOne(err)];
   const frames =
-    err instanceof Error && err.stack
+    err instanceof Error && isNonEmpty(err.stack)
       ? err.stack
           .split("\n")
           .filter((line) => line.trimStart().startsWith("at "))

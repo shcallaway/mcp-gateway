@@ -1,3 +1,4 @@
+import { customType } from "drizzle-orm/pg-core";
 /**
  * Unicode-safe truncation and JSON serialization.
  *
@@ -7,7 +8,7 @@
  * on code point boundaries, and never hand an orphan surrogate to a JSON column.
  */
 
-import { customType } from "drizzle-orm/pg-core";
+import { parseJson } from "./guards.js";
 
 const REPLACEMENT = "\uFFFD";
 const LONE_SURROGATE =
@@ -65,10 +66,10 @@ export function safeJsonStringify(value: unknown): string {
  * Drop-in for drizzle's jsonb(): same SQL type, but values are serialized with
  * safeJsonStringify so a lone surrogate can never fail an insert or update.
  */
-export const jsonb = <T = unknown>(name: string) =>
-  customType<{ data: T; driverData: string }>({
+export const jsonb = (name: string) =>
+  customType<{ data: unknown; driverData: string }>({
     dataType: () => "jsonb",
     toDriver: (value) => safeJsonStringify(value),
     fromDriver: (value) =>
-      (typeof value === "string" ? JSON.parse(value) : value) as T,
+      typeof value === "string" ? parseJson(value) : value,
   })(name);

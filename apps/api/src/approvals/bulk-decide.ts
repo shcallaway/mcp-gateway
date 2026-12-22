@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+
+import { and, eq, inArray } from "drizzle-orm";
 /**
  * Select-all bulk decisions from the approvals app: several pending single
  * requests and whole batches decided in one call, with ONE passkey assertion
@@ -18,16 +21,14 @@
  * guard (scripts/check-auto-approve-guard.ts) fails the build if MCP-facing
  * code or a webhook allowlist touches this module.
  */
-
-import { createHash } from "node:crypto";
-
-import { and, eq, inArray } from "drizzle-orm";
 import { MAX_BULK_DECISION_ITEMS } from "shared";
 
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { required } from "../guards.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { type BatchRow, BatchError, previewsOf } from "./batch-core.js";
 import { runSequentially } from "./batch-multi.js";
 import { runBatch } from "./batch-run.js";
@@ -36,6 +37,7 @@ import { notifyDecided } from "./notifier.js";
 import { loadPolicies } from "./policy-store.js";
 import { canonicalJson } from "./redact.js";
 import { decide, expireStale, type RequestRow, viaOf } from "./store.js";
+import { isPresent } from "./webauthn.js";
 import { webhookAllowedBy } from "./webhook-config.js";
 
 type BulkKind = "request" | "batch";
@@ -203,11 +205,11 @@ function planRequest(row: RequestRow, c: PlanContext): Plan {
     done: failed("request", row.id, row.status, message),
   });
   const done = settled("request", row.id, row.status, row.expiresAt);
-  if (c.approverLabel && row.strength === "strong")
+  if (isNonEmpty(c.approverLabel) && row.strength === "strong")
     return fail("passkey_required");
   if (done) return { done };
   if (!c.allows(row.upstreamSlug)) return fail("method_not_allowed");
-  if (row.batchId) return fail("part of a batch; decide the batch");
+  if (isNonEmpty(row.batchId)) return fail("part of a batch; decide the batch");
   if (row.mode !== "enforce") return fail("not an enforced request");
   return { kind: "request", row, passkey: row.strength === "strong" };
 }
@@ -216,12 +218,12 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
   const fail = (message: string): Plan => ({
     done: failed("batch", batch.id, batch.status, message),
   });
-  if (c.approverLabel && batch.strength === "strong")
+  if (isNonEmpty(c.approverLabel) && batch.strength === "strong")
     return fail("passkey_required");
   const done = settled("batch", batch.id, batch.status, batch.expiresAt);
   if (done) return { done };
   if (
-    c.approverLabel &&
+    isNonEmpty(c.approverLabel) &&
     !previewsOf(batch)
       .filter((p) => p.gated)
       .every((p) => c.allows(p.slug))
@@ -230,11 +232,12 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
   if (c.decision === "denied")
     return { kind: "batch", batch, ids: [], digest: "", passkey: false };
   try {
-    const ids = previewsOf(batch)
-      .filter((p) => p.request_id)
-      .map((p) => p.request_id as string);
+    const ids = previewsOf(batch).flatMap((p) =>
+      isNonEmpty(p.request_id) ? [p.request_id] : [],
+    );
     const sel = await checkSelection(c.userId, batch.id, ids);
-    if (c.approverLabel && sel.strong) return fail("passkey_required");
+    if (isNonEmpty(c.approverLabel) && sel.strong)
+      return fail("passkey_required");
     return {
       kind: "batch",
       batch,
@@ -360,7 +363,9 @@ export async function decideBulk(
   approverLabel?: string,
 ): Promise<{ results: BulkResult[]; method: string }> {
   const loaded = await load(userId, decision, rawItems);
-  const policies = approverLabel ? await loadPolicies(userId) : null;
+  const policies = isNonEmpty(approverLabel)
+    ? await loadPolicies(userId)
+    : null;
   const context: PlanContext = {
     userId,
     decision,
@@ -373,8 +378,14 @@ export async function decideBulk(
     plans.set(
       `${item.kind}:${item.id}`,
       item.kind === "request"
-        ? planRequest(loaded.requests.get(item.id) as RequestRow, context)
-        : await planBatch(loaded.batches.get(item.id) as BatchRow, context),
+        ? planRequest(
+            required(loaded.requests.get(item.id), "request"),
+            context,
+          )
+        : await planBatch(
+            required(loaded.batches.get(item.id), "batch"),
+            context,
+          ),
     );
   }
   const needsPasskey = [...plans.values()].some(
@@ -384,9 +395,9 @@ export async function decideBulk(
   // One step-up for the whole selection. Deny never needs one.
   let method = approverLabel ?? "web";
   if (
-    !approverLabel &&
+    !isNonEmpty(approverLabel) &&
     decision === "approved" &&
-    (needsPasskey || assertion)
+    (needsPasskey || isPresent(assertion))
   ) {
     if (!(await verify(bulkKey(loaded.digest), assertion)))
       throw new BulkError(403, "passkey verification failed");
@@ -396,7 +407,7 @@ export async function decideBulk(
   const results: BulkResult[] = [];
   const approvedRows: RequestRow[] = [];
   for (const item of loaded.items) {
-    const plan = plans.get(`${item.kind}:${item.id}`) as Plan;
+    const plan = required(plans.get(`${item.kind}:${item.id}`), "plan");
     results.push(
       await applyPlan(userId, item, plan, decision, method, approvedRows),
     );
@@ -420,8 +431,8 @@ export async function decideBulk(
         via: viaOf(method),
       },
       null,
-    ).catch((err: unknown) =>
-      console.error("[approvals] audit failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[approvals] audit failed", describeError(err));
+    });
   return { results, method };
 }

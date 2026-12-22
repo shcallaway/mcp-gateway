@@ -113,7 +113,10 @@ const server = Bun.serve({
         },
       );
     } catch (err) {
-      const code = (err as { code?: string }).code ?? "error";
+      const code =
+        err instanceof Error && "code" in err && typeof err.code === "string"
+          ? err.code
+          : "error";
       console.warn(`${req.method} ${target.host} -> 502 (${code})`);
       return fail(502, `upstream unreachable (${code})`);
     }
@@ -126,7 +129,7 @@ const server = Bun.serve({
       out.set(name, value);
     }
     const location = upstream.headers.get("location");
-    if (location) {
+    if (typeof location === "string" && location !== "") {
       out.delete("location");
       try {
         const next = new URL(location, `https://${target.host}${target.rest}`);

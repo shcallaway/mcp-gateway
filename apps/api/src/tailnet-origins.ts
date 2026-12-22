@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./strings.js";
 /**
  * The tailnet names the gateway's own apps are served on once they move off
  * their public hosts, derived from ONE parameter: TS_TAILNET_SUFFIX (the
@@ -34,7 +35,7 @@ export function tailnetOriginsFor(
     ?.trim()
     .replace(/^\.+|\.+$/g, "")
     .toLowerCase();
-  if (!suffix) return null;
+  if (!isNonEmpty(suffix)) return null;
   if (!SUFFIX.test(suffix))
     throw new Error(
       "TS_TAILNET_SUFFIX must be a DNS suffix like <tailnet>.ts.net (no scheme, no leading dot)",

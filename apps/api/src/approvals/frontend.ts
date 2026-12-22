@@ -1,19 +1,19 @@
-/**
- * JSON views for the approvals Frontend API v1 (routes/approvals.ts,
- * /approvals/api/v1/*) and the webhook notifier. Wire types come from the Approvals Protocol. Only redacted previews leave the
- * gateway: stored args and call results never do.
- */
-
 import type {
   ApprovalBatch,
   ApprovalBatchItem,
   ApprovalRequest,
 } from "@shcallaway/approvals-protocol";
+/**
+ * JSON views for the approvals Frontend API v1 (routes/approvals.ts,
+ * /approvals/api/v1/*) and the webhook notifier. Wire types come from the Approvals Protocol. Only redacted previews leave the
+ * gateway: stored args and call results never do.
+ */
 import { and, desc, eq } from "drizzle-orm";
 import type { ApprovalPolicy } from "shared";
 
 import { db } from "../db/client.js";
 import { approvalBatches } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { type BatchRow, batchItems, previewsOf } from "./batch-core.js";
 import { ruleLabel } from "./labels.js";
 import {
@@ -52,7 +52,8 @@ function decisionVia(row: {
   decisionMethod: string | null;
 }): string | null {
   return (
-    row.decisionVia ?? (row.decisionMethod ? viaOf(row.decisionMethod) : null)
+    row.decisionVia ??
+    (isNonEmpty(row.decisionMethod) ? viaOf(row.decisionMethod) : null)
   );
 }
 
@@ -60,15 +61,15 @@ export function requestV1(
   row: RequestRow,
   policies: Map<string, ApprovalPolicy>,
 ): ApprovalRequest {
-  const pending = row.status === "pending" && !row.batchId;
+  const pending = row.status === "pending" && !isNonEmpty(row.batchId);
   return {
     kind: "request",
     id: row.id,
     operation: row.operationId,
     slug: row.upstreamSlug,
-    status: row.status as ApprovalRequest["status"],
-    mode: row.mode as ApprovalRequest["mode"],
-    strength: row.strength as ApprovalRequest["strength"],
+    status: row.status,
+    mode: row.mode,
+    strength: row.strength,
     rule: row.rule,
     rule_label: ruleLabel(row.rule),
     requested_by: row.credentialLabel,
@@ -88,7 +89,7 @@ export function requestV1(
       policies.get(row.upstreamSlug) ?? null,
     ]),
     passkey_required: row.strength === "strong",
-    url: row.batchId ? batchUrl(row.batchId) : approvalUrl(row.id),
+    url: isNonEmpty(row.batchId) ? batchUrl(row.batchId) : approvalUrl(row.id),
     judge_reason: row.judgeReason,
   };
 }
@@ -107,7 +108,7 @@ export async function batchV1(
       note: i.note,
       gated: i.gated,
       request_id: i.id,
-      status: i.status as ApprovalBatchItem["status"],
+      status: i.status,
       rule: i.rule,
       rule_label: ruleLabel(i.rule),
       strength: i.strength,
@@ -131,8 +132,8 @@ export async function batchV1(
     kind: "batch",
     id: batch.id,
     title: batch.title,
-    status: batch.status as ApprovalBatch["status"],
-    strength: (batch.strength as ApprovalBatch["strength"]) ?? null,
+    status: batch.status,
+    strength: batch.strength,
     item_count: batch.itemCount,
     gated_count: batch.gatedCount,
     requested_by: batch.credentialLabel,

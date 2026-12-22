@@ -14,9 +14,11 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { z } from "zod";
 
-import { api } from "../lib/api";
+import { api, apiTyped } from "../lib/api";
 import { useSession } from "../lib/auth";
+import { isNonEmpty } from "../lib/strings";
 
 /**
  * OAuth consent for inbound MCP clients (e.g. a claude.ai custom connector).
@@ -27,14 +29,18 @@ import { useSession } from "../lib/auth";
  * better-auth, which answers with the client's redirect URI carrying the
  * authorization code.
  */
-type ConsentRequest = {
-  clientId: string;
-  name: string | null;
-  icon: string | null;
-  redirectHosts: string[];
-  upstreams: Array<{ slug: string; name: string }>;
-  policy: { upstreamSlugs: string[] | null; readOnly: boolean };
-};
+const consentRequestSchema = z.object({
+  clientId: z.string(),
+  name: z.string().nullable(),
+  icon: z.string().nullable(),
+  redirectHosts: z.array(z.string()),
+  upstreams: z.array(z.object({ slug: z.string(), name: z.string() })),
+  policy: z.object({
+    upstreamSlugs: z.array(z.string()).nullable(),
+    readOnly: z.boolean(),
+  }),
+});
+type ConsentRequest = z.infer<typeof consentRequestSchema>;
 
 export function OAuthConsent() {
   const { data: session, isPending } = useSession();
@@ -52,8 +58,9 @@ export function OAuthConsent() {
   } = useQuery({
     queryKey: ["oauth-consent", oauthQuery],
     queryFn: () =>
-      api<ConsentRequest>(
+      apiTyped(
         `/api/oauth-clients/consent?oauth_query=${encodeURIComponent(oauthQuery ?? "")}`,
+        consentRequestSchema,
       ),
     enabled: Boolean(oauthQuery) && Boolean(session),
     retry: false,
@@ -68,7 +75,9 @@ export function OAuthConsent() {
           <>
             You need to{" "}
             <TextLink asChild>
-              <Link to={`/login${oauthQuery ? search : ""}`}>sign in</Link>
+              <Link to={`/login${isNonEmpty(oauthQuery) ? search : ""}`}>
+                sign in
+              </Link>
             </TextLink>{" "}
             before you can authorize this connection.
           </>
@@ -77,7 +86,7 @@ export function OAuthConsent() {
     );
   }
 
-  if (!oauthQuery) {
+  if (!isNonEmpty(oauthQuery)) {
     return (
       <AuthScreen
         title="MCP Gateway"
@@ -159,10 +168,14 @@ function ConsentForm({
           },
         );
       }
-      const { url } = await api<{ url: string }>("/auth/oauth2/consent", {
-        method: "POST",
-        body: JSON.stringify({ accept, oauth_query: oauthQuery }),
-      });
+      const { url } = await apiTyped(
+        "/auth/oauth2/consent",
+        z.object({ url: z.string() }),
+        {
+          method: "POST",
+          body: JSON.stringify({ accept, oauth_query: oauthQuery }),
+        },
+      );
       window.location.href = url;
     } catch (e) {
       setBusy(null);
@@ -209,7 +222,9 @@ function ConsentForm({
           <Checkbox
             id="oauth-read-only"
             checked={readOnly}
-            onCheckedChange={(value) => setReadOnly(value === true)}
+            onCheckedChange={(value) => {
+              setReadOnly(value === true);
+            }}
           />
           <Label htmlFor="oauth-read-only" className="font-normal">
             Read-only: block operations unless the upstream explicitly marks
@@ -220,11 +235,11 @@ function ConsentForm({
           <Checkbox
             id="oauth-limit-servers"
             checked={selectedSlugs !== null}
-            onCheckedChange={(value) =>
+            onCheckedChange={(value) => {
               setSelectedSlugs(
                 value === true ? client.upstreams.map((up) => up.slug) : null,
-              )
-            }
+              );
+            }}
           />
           <Label htmlFor="oauth-limit-servers" className="font-normal">
             Limit this client to selected servers
@@ -236,14 +251,14 @@ function ConsentForm({
               <Checkbox
                 id={`oauth-server-${upstream.slug}`}
                 checked={selectedSlugs.includes(upstream.slug)}
-                onCheckedChange={(value) =>
+                onCheckedChange={(value) => {
                   setSelectedSlugs((current) => {
                     const list = current ?? [];
                     return value === true
                       ? [...new Set([...list, upstream.slug])]
                       : list.filter((slug) => slug !== upstream.slug);
-                  })
-                }
+                  });
+                }}
               />
               <Label
                 htmlFor={`oauth-server-${upstream.slug}`}

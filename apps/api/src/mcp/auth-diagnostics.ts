@@ -1,3 +1,6 @@
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+
+import { parseJson, prop } from "../guards.js";
 /**
  * Diagnostics for upstream auth rejections.
  *
@@ -10,8 +13,7 @@
  * sanitized body excerpt. It never logs request headers, request bodies other
  * than the method/tool name, or anything that looks like a token.
  */
-
-import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { isNonEmpty } from "../strings.js";
 
 /** A parsed `WWW-Authenticate: Bearer ...` challenge (RFC 6750 / RFC 9728). */
 export interface AuthChallenge {
@@ -45,7 +47,7 @@ function parseChallengeParams(header: string | null): {
   scope: string | null;
 } {
   const get = (name: string): string | null => {
-    if (!header) return null;
+    if (!isNonEmpty(header)) return null;
     const m = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|([^\\s,]+))`, "i").exec(
       header,
     );
@@ -81,12 +83,15 @@ function describeRequest(init: RequestInit | undefined): string | null {
   if (typeof body !== "string" || body.length > 2_000_000) return null;
   if (!body.startsWith("{") && !body.startsWith("[")) return null;
   try {
-    const parsed = JSON.parse(body) as unknown;
-    const msg = Array.isArray(parsed) ? parsed[0] : parsed;
-    const method = (msg as { method?: unknown } | null | undefined)?.method;
+    const parsed = parseJson(body);
+    let msg: unknown = parsed;
+    if (Array.isArray(parsed)) {
+      const first: unknown = parsed[0];
+      msg = first;
+    }
+    const method = prop(msg, "method");
     if (typeof method !== "string") return null;
-    const name = (msg as { params?: { name?: unknown } } | null | undefined)
-      ?.params?.name;
+    const name = prop(prop(msg, "params"), "name");
     return typeof name === "string"
       ? `${method}:${scrub(name, 80)}`
       : scrub(method, 80);
@@ -123,16 +128,16 @@ export function diagnoseAuthFailures(
       status: response.status,
       endpoint: endpointOf(input),
       request: describeRequest(init),
-      error: params.error ? scrub(params.error, 60) : null,
-      errorDescription: params.errorDescription
+      error: isNonEmpty(params.error) ? scrub(params.error, 60) : null,
+      errorDescription: isNonEmpty(params.errorDescription)
         ? scrub(params.errorDescription)
         : null,
-      scope: params.scope ? scrub(params.scope) : null,
+      scope: isNonEmpty(params.scope) ? scrub(params.scope) : null,
       hasChallenge: header !== null,
     };
     // Only MCP requests (they carry a JSON-RPC body) describe the upstream's
     // verdict on the call; token/discovery rejections stay log-only.
-    if (challenge.request) last = challenge;
+    if (isNonEmpty(challenge.request)) last = challenge;
     let excerpt = "";
     try {
       excerpt = scrub(await response.clone().text(), MAX_BODY_CHARS);

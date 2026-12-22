@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import { isNonEmpty } from "../src/lib/strings";
 import { dashboardConfig } from "./runtime-config";
 
 export function serve(indexPath?: string) {
   const { headers, script } = dashboardConfig(process.env);
-  const body = indexPath ? readFileSync(indexPath) : script;
-  const type = indexPath ? "text/html" : "text/javascript";
+  const body = isNonEmpty(indexPath) ? readFileSync(indexPath) : script;
+  const type = isNonEmpty(indexPath) ? "text/html" : "text/javascript";
   return (req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res

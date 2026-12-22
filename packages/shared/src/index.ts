@@ -194,120 +194,144 @@ export const HEALTH_LABEL: Record<UpstreamHealthStatus, string> = {
   unknown: "not checked",
 };
 
-export interface ToolHealth {
-  degradedSince?: string | null;
-  checkedAt: string | null;
-  lastOkAt: string | null;
-  consecutiveErrors: number;
-  failedOperations: string[];
+export const toolHealthSchema = z.object({
+  degradedSince: z.string().nullish(),
+  checkedAt: z.string().nullable(),
+  lastOkAt: z.string().nullable(),
+  consecutiveErrors: z.number(),
+  failedOperations: z.array(z.string()),
   /**
    * A call was rejected for its credentials (not just a missing scope). Sticky:
    * it holds the connection at needs_auth until a reconnect, or a successful
    * call of each operation listed, so catalog fetches and unrelated successes
    * (servers with public operations) cannot hide it.
    */
-  authFailure?: { at: string; operations: string[]; reason: string };
-}
+  authFailure: z
+    .object({
+      at: z.string(),
+      operations: z.array(z.string()),
+      reason: z.string(),
+    })
+    .optional(),
+});
+export type ToolHealth = z.infer<typeof toolHealthSchema>;
 
-export interface UpstreamHealth {
-  connectivityStatus?: UpstreamHealthStatus;
-  tool?: ToolHealth;
-  status: UpstreamHealthStatus;
+export const upstreamHealthSchema = z.object({
+  connectivityStatus: z.enum(upstreamHealthStatuses).optional(),
+  tool: toolHealthSchema.optional(),
+  status: z.enum(upstreamHealthStatuses),
   /** Human-readable, log-safe explanation of a non-ok status. */
-  reason: string | null;
+  reason: z.string().nullable(),
   /** What to do about it, e.g. "Reconnect it in the dashboard". */
-  fix: string | null;
+  fix: z.string().nullable(),
   /** When the gateway last talked to the server (ISO); null if never. */
-  checkedAt: string | null;
+  checkedAt: z.string().nullable(),
   /** Last successful connectivity check (ISO); tool.lastOkAt tracks real tool success. */
-  lastOkAt: string | null;
+  lastOkAt: z.string().nullable(),
   /** When the current status began (ISO); null if unknown. */
-  since: string | null;
-}
+  since: z.string().nullable(),
+});
+export type UpstreamHealth = z.infer<typeof upstreamHealthSchema>;
 
 /** Upstream as returned by the API — credentials never leave the server. */
-export interface UpstreamView {
-  id: string;
-  slug: string;
-  name: string;
-  description: string | null;
+export const upstreamViewSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
   /**
    * Operator/agent-curated usage notes. Unlike `description` (what the server
-   * does, for routing), notes capture how to use it well — quirks, exact enum
+   * does, for routing), notes capture how to use it well: quirks, exact enum
    * values, gotchas learned from experience.
    */
-  notes: string | null;
-  transport: UpstreamTransport;
+  notes: z.string().nullable(),
+  transport: z.enum(["http", "agent"]),
   /** Null for agent upstreams (they have no URL; the agent relays stdio). */
-  url: string | null;
-  authType: UpstreamAuthType;
+  url: z.string().nullable(),
+  authType: upstreamAuthTypeSchema,
   /** Which network the gateway dials this server through. */
-  network: UpstreamNetwork;
+  network: upstreamNetworkSchema,
   /** For oauth upstreams: whether tokens are stored (i.e. Connect has completed). */
-  oauthConnected: boolean;
+  oauthConnected: z.boolean(),
   /** For oauth upstreams: how the provider's consent redirect comes back. */
-  oauthRedirectMode: OauthRedirectMode;
+  oauthRedirectMode: oauthRedirectModeSchema,
   /** Loopback mode: the callback port in use (per-server override or default). */
-  oauthLoopbackPort: number;
+  oauthLoopbackPort: z.number(),
   /**
    * Loopback mode only: a Connect is in progress and waiting for the owner to
    * paste the address of the page the provider redirected to.
    */
-  oauthAwaitingPaste: boolean;
+  oauthAwaitingPaste: z.boolean(),
   /**
    * Operations the gateway last saw from this server, read from its in-memory
    * catalog cache; null if it hasn't been probed since the gateway started.
-   * A connected server reporting 0 exposes no callable operations —
-   * "connected" (credentials stored) is not the same as "usable".
+   * A connected server reporting 0 exposes no callable operations: "connected"
+   * (credentials stored) is not the same as "usable".
    */
-  operationCount: number | null;
+  operationCount: z.number().nullable(),
   /**
    * Whether the server is query-first: it exposes a search/execute catalog but
-   * returns nothing for an empty query, so it can't be crawled — operations are
+   * returns nothing for an empty query, so it can't be crawled; operations are
    * discovered by searching with a term. Null when not probed this run.
    */
-  queryFirst: boolean | null;
+  queryFirst: z.boolean().nullable(),
   /** For agent upstreams: whether the providing agent is connected right now. Null for http. */
-  online: boolean | null;
-  enabled: boolean;
+  online: z.boolean().nullable(),
+  enabled: z.boolean(),
   /** Last-known connection health (live agent presence and OAuth state applied). */
-  health: UpstreamHealth;
+  health: upstreamHealthSchema,
   /** Enabled and in a status that needs the user's attention. */
-  attention: boolean;
-  createdAt: string;
-}
+  attention: z.boolean(),
+  createdAt: z.string(),
+});
+export type UpstreamView = z.infer<typeof upstreamViewSchema>;
 
-export interface UpstreamTestResult {
-  ok: boolean;
-  operations?: number;
+export const upstreamTestResultSchema = z.object({
+  ok: z.boolean(),
+  operations: z.number().optional(),
   /** How the gateway talks to this server: search/execute dialect or plain MCP tools. */
-  mode?: "gateway" | "tools";
+  mode: z.enum(["gateway", "tools"]).optional(),
   /** True when the server is query-first (empty query yields no catalog; search by term). */
-  queryFirst?: boolean;
-  error?: string;
+  queryFirst: z.boolean().optional(),
+  error: z.string().optional(),
   /** Health recorded by this test. */
-  health?: UpstreamHealth;
-}
+  health: upstreamHealthSchema.optional(),
+});
+export type UpstreamTestResult = z.infer<typeof upstreamTestResultSchema>;
+
+export const catalogOperationSchema = z.object({
+  operation_id: z.string(),
+  description: z.string(),
+  title: z.string().optional(),
+  read_only: z.boolean().optional(),
+  destructive: z.boolean().optional(),
+  input_schema: z.unknown().optional(),
+});
+export type CatalogOperation = z.infer<typeof catalogOperationSchema>;
 
 /** Response of GET /api/upstreams/:id/operations. */
-export interface UpstreamOperationsResult {
-  mode: "gateway" | "tools";
-  operations: CatalogOperation[];
+export const upstreamOperationsResultSchema = z.object({
+  mode: z.enum(["gateway", "tools"]),
+  operations: z.array(catalogOperationSchema),
   /** The server's own MCP initialize instructions, when it publishes them. */
-  instructions?: string;
-}
+  instructions: z.string().optional(),
+});
+export type UpstreamOperationsResult = z.infer<
+  typeof upstreamOperationsResultSchema
+>;
 
 /** Response of POST /api/upstreams/:id/oauth/start. */
-export interface OauthStartResult {
+export const oauthStartResultSchema = z.object({
   /** Provider consent URL to send the browser to; absent if already authorized. */
-  url?: string;
-  connected?: boolean;
+  url: z.string().optional(),
+  connected: z.boolean().optional(),
   /**
    * 'loopback': the consent page redirects to a local address that won't load;
    * finish with POST /api/upstreams/:id/oauth/complete {callback_url}.
    */
-  redirectMode?: OauthRedirectMode;
-}
+  redirectMode: oauthRedirectModeSchema.optional(),
+});
+export type OauthStartResult = z.infer<typeof oauthStartResultSchema>;
 
 /** Body of POST /api/upstreams/:id/oauth/complete. */
 export const oauthCompleteSchema = z.strictObject({
@@ -333,40 +357,45 @@ export const tailnetSettingsUpdateSchema = z.strictObject({
 export type TailnetSettingsUpdate = z.infer<typeof tailnetSettingsUpdateSchema>;
 
 /** Live state of one outbound tailnet connection (never includes keys). */
-export interface TailnetNetworkState {
+export const tailnetNetworkStateSchema = z.object({
   /** Whether the connection is set up (org: enabled in Settings; personal: TS_SERVE_AUTHKEY present). */
-  configured: boolean;
-  status: "disabled" | "starting" | "connected" | "error";
+  configured: z.boolean(),
+  status: z.enum(["disabled", "starting", "connected", "error"]),
   /** Present when status is "error". */
-  error?: string;
+  error: z.string().optional(),
   /** This node's tailnet DNS name, when connected. */
-  dnsName?: string;
+  dnsName: z.string().optional(),
   /** This node's tailnet IPs, when connected. */
-  ips?: string[];
+  ips: z.array(z.string()).optional(),
   /** Host suffixes upstreams on this network may use; null = unrestricted (org keeps its prior behavior). */
-  hostSuffixes: string[] | null;
-}
+  hostSuffixes: z.array(z.string()).nullable(),
+});
+export type TailnetNetworkState = z.infer<typeof tailnetNetworkStateSchema>;
 
 /**
  * Gateway-wide Tailscale connection state; the auth key never leaves the
  * server. The top-level fields describe the DB-configured org connection
  * (unchanged); `networks` reports every outbound network side by side.
  */
-export interface TailnetView {
+export const tailnetViewSchema = z.object({
   /** Per-network state: the org and personal outbound connections. */
-  networks: { org: TailnetNetworkState; personal: TailnetNetworkState };
-  enabled: boolean;
+  networks: z.object({
+    org: tailnetNetworkStateSchema,
+    personal: tailnetNetworkStateSchema,
+  }),
+  enabled: z.boolean(),
   /** Whether an auth key is stored (the key itself is write-only). */
-  authKeySet: boolean;
-  hostname: string;
-  status: "disabled" | "starting" | "connected" | "error";
+  authKeySet: z.boolean(),
+  hostname: z.string(),
+  status: z.enum(["disabled", "starting", "connected", "error"]),
   /** Present when status is "error". */
-  error?: string;
+  error: z.string().optional(),
   /** This node's tailnet DNS name, when connected. */
-  dnsName?: string;
+  dnsName: z.string().optional(),
   /** This node's tailnet IPs, when connected. */
-  ips?: string[];
-}
+  ips: z.array(z.string()).optional(),
+});
+export type TailnetView = z.infer<typeof tailnetViewSchema>;
 
 // ---- gateway access tokens -----------------------------------------------------
 
@@ -494,24 +523,26 @@ export const TOKEN_SCOPES: readonly TokenScope[] = [
   "agent",
 ];
 
-export interface GatewayTokenView {
-  id: string;
-  name: string;
-  prefix: string;
-  scopes: TokenScope[];
-  allowedUpstreamSlugs: string[] | null;
-  readOnly: boolean;
+export const gatewayTokenViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  prefix: z.string(),
+  scopes: z.array(z.enum(["execute", "manage", "manage_gated", "agent"])),
+  allowedUpstreamSlugs: z.array(z.string()).nullable(),
+  readOnly: z.boolean(),
   /** Null = usable from any IP. */
-  allowedCidrs: string[] | null;
-  expiresAt: string | null;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
+  allowedCidrs: z.array(z.string()).nullable(),
+  expiresAt: z.string().nullable(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+export type GatewayTokenView = z.infer<typeof gatewayTokenViewSchema>;
 
 /** Returned once, on creation only. */
-export interface GatewayTokenCreated extends GatewayTokenView {
-  token: string;
-}
+export const gatewayTokenCreatedSchema = gatewayTokenViewSchema.extend({
+  token: z.string(),
+});
+export type GatewayTokenCreated = z.infer<typeof gatewayTokenCreatedSchema>;
 
 // ---- catalog (normalized across upstream search/execute dialects) -------------
 
@@ -521,14 +552,6 @@ export interface GatewayTokenCreated extends GatewayTokenView {
  * gateway normalizes to this shape; optional fields are absent when an
  * upstream doesn't report them.
  */
-export interface CatalogOperation {
-  operation_id: string;
-  description: string;
-  title?: string;
-  read_only?: boolean;
-  destructive?: boolean;
-  input_schema?: unknown;
-}
 
 export interface SearchResult {
   total: number;

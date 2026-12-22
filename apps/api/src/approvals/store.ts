@@ -1,18 +1,20 @@
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { z } from "zod";
+
+import { config } from "../config.js";
 /**
  * Approval state: policies, requests and passkey presence, plus the mode
  * switch. Shadow mode (the default) records what WOULD be gated and never
  * blocks; enforcement applies only when APPROVALS_MODE=enforce AND the user
  * has registered a passkey.
  */
-
-import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
-
-import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { parseJsonWith } from "../guards.js";
 import { describeError } from "../log.js";
-import { type Credential, recordAudit } from "../security.js";
+import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { recordApproval } from "../telemetry.js";
 import { nonEmpty } from "../text.js";
 import {
@@ -214,9 +216,9 @@ export async function gate(
       approvalRequestId: id,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] audit failed", describeError(err));
+  });
   recordApproval(enforce ? "requested" : "shadow");
   return enforce
     ? { kind: "enforce", id, decision, expiresAt }
@@ -254,7 +256,7 @@ export async function expireStale(now = new Date()): Promise<void> {
       });
     return {
       batches: batches.map((b) => b.id),
-      requests: requests.filter((r) => !r.batchId).map((r) => r.id),
+      requests: requests.filter((r) => !isNonEmpty(r.batchId)).map((r) => r.id),
     };
   });
   recordApproval("expired", expired.batches.length + expired.requests.length);
@@ -347,9 +349,9 @@ export async function decide(
         via: viaOf(by.method),
       },
       null,
-    ).catch((err: unknown) =>
-      console.error("[approvals] audit failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[approvals] audit failed", describeError(err));
+    });
   }
   return row;
 }
@@ -395,7 +397,7 @@ export async function storeResult(
     {
       userId: row.userId,
       credential: {
-        kind: row.credentialKind as Credential["kind"],
+        kind: row.credentialKind,
         id: row.credentialId,
         label: row.credentialLabel,
       },
@@ -404,15 +406,26 @@ export async function storeResult(
       approvalRequestId: row.id,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] audit failed", describeError(err));
+  });
 }
 
+const storedResultSchema = z.object({
+  isError: z.boolean(),
+  content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+  executedAt: z.string(),
+});
+
+const storedArgsSchema = z.object({
+  input: z.unknown(),
+  context: z.unknown(),
+});
+
 export function readResult(row: RequestRow): StoredResult | null {
-  if (!row.resultCiphertext) return null;
+  if (!isNonEmpty(row.resultCiphertext)) return null;
   try {
-    return JSON.parse(open(row.resultCiphertext)) as StoredResult;
+    return parseJsonWith(storedResultSchema, open(row.resultCiphertext));
   } catch {
     return null;
   }
@@ -421,12 +434,9 @@ export function readResult(row: RequestRow): StoredResult | null {
 export function readArgs(
   row: RequestRow,
 ): { input: unknown; context: unknown } | null {
-  if (!row.argsCiphertext) return null;
+  if (!isNonEmpty(row.argsCiphertext)) return null;
   try {
-    const parsed = JSON.parse(open(row.argsCiphertext)) as {
-      input: unknown;
-      context: unknown;
-    };
+    const parsed = parseJsonWith(storedArgsSchema, open(row.argsCiphertext));
     // Pinning: the stored args must still hash to what was requested.
     if (
       argsHash(row.operationId, parsed.input, parsed.context) !== row.argsHash
@@ -456,14 +466,16 @@ export function requestView(row: RequestRow) {
           decision_method: row.decisionMethod,
           decision_via:
             row.decisionVia ??
-            (row.decisionMethod ? viaOf(row.decisionMethod) : null),
+            (isNonEmpty(row.decisionMethod) ? viaOf(row.decisionMethod) : null),
         }
       : {}),
     ...(row.executedAt ? { executed_at: row.executedAt.toISOString() } : {}),
-    ...(row.batchId
+    ...(isNonEmpty(row.batchId)
       ? { batch_id: row.batchId, batch_index: row.batchIndex }
       : {}),
-    approval_url: row.batchId ? batchUrl(row.batchId) : approvalUrl(row.id),
+    approval_url: isNonEmpty(row.batchId)
+      ? batchUrl(row.batchId)
+      : approvalUrl(row.id),
   };
 }
 

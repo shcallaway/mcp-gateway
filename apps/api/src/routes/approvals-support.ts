@@ -1,6 +1,5 @@
 /** Helpers shared by the approvals routes (split from approvals.ts). */
 import type { Error as ApprovalError } from "@shcallaway/approvals-protocol";
-import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { type Context } from "hono";
 
 import { BatchError, getBatch } from "../approvals/batch-core.js";
@@ -8,11 +7,13 @@ import {
   type StepUpPurpose,
   verifyAssertion,
   verifyStepUp,
+  isPresent,
 } from "../approvals/webauthn.js";
 import { ignoreError } from "../async-utils.js";
 import { describeError } from "../log.js";
 import { requestIp } from "../rate-limit.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 
 export type Variables = {
   userId: string;
@@ -104,12 +105,8 @@ export async function verifyOrFalse(
   assertion: unknown,
   what: string,
 ): Promise<boolean> {
-  if (!assertion) return false;
-  return verifyAssertion(
-    userId,
-    key,
-    assertion as AuthenticationResponseJSON,
-  ).catch((err: unknown) => {
+  if (!isPresent(assertion)) return false;
+  return verifyAssertion(userId, key, assertion).catch((err: unknown) => {
     console.error(
       `[approvals] ${what} passkey assertion failed`,
       describeError(err),
@@ -130,7 +127,7 @@ export async function batchErrorResponse(
   batchId?: string,
 ): Promise<Response> {
   if (!(err instanceof BatchError)) throw err;
-  if (err.status === 409 && batchId && c.get("v1")) {
+  if (err.status === 409 && isNonEmpty(batchId) && c.get("v1")) {
     const batch = await getBatch(c.get("userId"), batchId);
     if (batch && batch.status !== "pending")
       return alreadyDecided(c, batch.status);

@@ -85,48 +85,42 @@ export async function notifyPending(item: PendingApproval): Promise<void> {
       }),
     ),
   );
-  await fallbackAlert(item).catch((err: unknown) =>
-    console.error("[approvals] web alert failed", describeError(err)),
-  );
+  await fallbackAlert(item).catch((err: unknown) => {
+    console.error("[approvals] web alert failed", describeError(err));
+  });
 }
 
 /** Tell every notifier about a decision. Fire and forget; never throws. */
 export function notifyDecided(event: DecidedApproval): void {
   for (const n of active())
-    void n
-      .decided(event)
-      .catch((err: unknown) =>
-        console.error(
-          `[approvals] ${n.id} decided notification failed`,
-          describeError(err),
-        ),
+    void n.decided(event).catch((err: unknown) => {
+      console.error(
+        `[approvals] ${n.id} decided notification failed`,
+        describeError(err),
       );
+    });
 }
 
 /** Tell every notifier an auto-approve window ended. Fire and forget; never throws. */
 export function notifyWindowEnded(event: WindowEndedEvent): void {
   for (const n of active())
     if (n.windowEnded)
-      void n
-        .windowEnded(event)
-        .catch((err: unknown) =>
-          console.error(
-            `[approvals] ${n.id} window-ended notification failed`,
-            describeError(err),
-          ),
+      void n.windowEnded(event).catch((err: unknown) => {
+        console.error(
+          `[approvals] ${n.id} window-ended notification failed`,
+          describeError(err),
         );
+      });
 }
 
 function notifyExpired(id: string): void {
   for (const n of active())
-    void n
-      .expired(id)
-      .catch((err: unknown) =>
-        console.error(
-          `[approvals] ${n.id} expired notification failed`,
-          describeError(err),
-        ),
+    void n.expired(id).catch((err: unknown) => {
+      console.error(
+        `[approvals] ${n.id} expired notification failed`,
+        describeError(err),
       );
+    });
 }
 
 onExpired(({ requests, batches }) => {

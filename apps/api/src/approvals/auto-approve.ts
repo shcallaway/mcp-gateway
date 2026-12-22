@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Auto-approve windows (PRDs/Approvals app, "Auto-approve"): a revocable
  * grant that lets gated calls on chosen servers run without a hold. The rule lives here, in the gateway, where calls are held;
@@ -27,8 +28,6 @@
  * the window. Everything above (the floor, fail-closed, not on MCP) holds for
  * both kinds; batches are only ever waved through by `all` windows.
  */
-
-import { randomBytes } from "node:crypto";
 
 import {
   and,
@@ -64,8 +63,8 @@ import {
 } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { nonEmpty } from "../text.js";
-import type { ItemPreview } from "./batch-core.js";
 import { type GateInput, loadPolicies, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 
@@ -136,13 +135,13 @@ function windowCovers(
  * anything strong.
  */
 export function windowEligible(
-  call: { slug: string; forced?: unknown },
+  call: { slug: string; forced?: object },
   decision: GateDecision,
 ): boolean {
   return (
     decision.gated &&
     call.slug !== "gateway" &&
-    !call.forced &&
+    call.forced === undefined &&
     decision.strength !== "strong" &&
     decision.pinned !== true &&
     decision.recipient === undefined &&
@@ -156,7 +155,7 @@ export function windowEligible(
  */
 export async function coveringWindow(
   userId: string,
-  call: { slug: string; operationId: string; forced?: unknown },
+  call: { slug: string; operationId: string; forced?: object },
   decision: GateDecision,
   /** Kinds that may cover this call (batches accept only `all`). */
   kinds: readonly AutoApproveKind[] = ["all", "ai"],
@@ -208,7 +207,7 @@ export async function recordWindowPass(
     decidedBy: null,
     decisionMethod: via,
     decisionVia: via,
-    rule: `${values.rule} (auto-approve window${note ? `; ${note}` : ""})`.slice(
+    rule: `${values.rule} (auto-approve window${isNonEmpty(note) ? `; ${note}` : ""})`.slice(
       0,
       500,
     ),
@@ -226,9 +225,9 @@ export async function recordWindowPass(
       via,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] window audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] window audit failed", describeError(err));
+  });
 }
 
 // ---- views ------------------------------------------------------------------------
@@ -377,14 +376,14 @@ export async function autoApproveState(
     recent_batches: batches.map((b) => ({
       id: b.id,
       title: b.title,
-      window_id: b.decisionVia?.startsWith(WINDOW_VIA_PREFIX)
-        ? b.decisionVia.slice("auto:".length)
-        : null,
+      window_id:
+        b.decisionVia?.startsWith(WINDOW_VIA_PREFIX) === true
+          ? b.decisionVia.slice("auto:".length)
+          : null,
       requested_by: b.credentialLabel,
       created_at: b.createdAt.toISOString(),
-      status:
-        b.status as AutoApproveStateV1["recent_batches"][number]["status"],
-      items: (b.itemsPreview as ItemPreview[]).map((p) => ({
+      status: b.status,
+      items: b.itemsPreview.map((p) => ({
         index: p.index,
         operation: p.operation_id,
         note: p.note,
@@ -508,9 +507,9 @@ export async function createWindow(p: {
       via: p.via,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] window audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] window audit failed", describeError(err));
+  });
   return windowView(row);
 }
 
@@ -581,18 +580,18 @@ async function sweepExpiredWindows(): Promise<void> {
     )
     .returning();
   for (const row of rows)
-    void announceEnd(row, "expired").catch((err: unknown) =>
+    void announceEnd(row, "expired").catch((err: unknown) => {
       console.error(
         "[approvals] window expiry alert failed",
         describeError(err),
-      ),
-    );
+      );
+    });
 }
 
 const sweepWindowsTick = (): void => {
-  sweepExpiredWindows().catch((err: unknown) =>
-    console.error("[approvals] window sweep failed", describeError(err)),
-  );
+  sweepExpiredWindows().catch((err: unknown) => {
+    console.error("[approvals] window sweep failed", describeError(err));
+  });
 };
 
 export function startAutoApproveSweeper(): void {

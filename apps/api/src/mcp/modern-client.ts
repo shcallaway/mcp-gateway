@@ -1,3 +1,13 @@
+import {
+  Client,
+  ProtocolError,
+  SdkError,
+  SdkErrorCode,
+  SdkHttpError,
+  StreamableHTTPClientTransport,
+  UnauthorizedError as ModernUnauthorizedError,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/client";
 /**
  * MCP client for upstreams that speak the 2026-07-28 protocol era.
  *
@@ -17,23 +27,14 @@
  * classes health classification already understands, so nothing downstream
  * needs to know which client dialed.
  */
-
-import {
-  Client,
-  ProtocolError,
-  SdkError,
-  SdkErrorCode,
-  SdkHttpError,
-  StreamableHTTPClientTransport,
-  UnauthorizedError as ModernUnauthorizedError,
-  type OAuthClientProvider,
-} from "@modelcontextprotocol/client";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 
 import { ignoreError } from "../async-utils.js";
+import { prop } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import { VERSION } from "../version.js";
 
 /** First revision of the modern era; revision ids are ISO dates, so they sort as strings. */
@@ -50,10 +51,10 @@ const UNSUPPORTED_PROTOCOL_VERSION = -32022;
  * JSON-RPC body, depending on how the server framed it.
  */
 export function requiresModernEra(err: unknown): boolean {
-  const e = err as { code?: unknown; message?: unknown } | null;
-  const message = typeof e?.message === "string" ? e.message : "";
+  const rawMessage = prop(err, "message");
+  const message = typeof rawMessage === "string" ? rawMessage : "";
   const isUnsupportedVersion =
-    e?.code === UNSUPPORTED_PROTOCOL_VERSION ||
+    prop(err, "code") === UNSUPPORTED_PROTOCOL_VERSION ||
     message.includes(String(UNSUPPORTED_PROTOCOL_VERSION)) ||
     /unsupported protocol version/i.test(message);
   if (!isUnsupportedVersion) return false;
@@ -118,10 +119,13 @@ export interface ModernSession {
 }
 
 /** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
-function transportAuth(authProvider: unknown, authToken: string | undefined) {
-  if (authProvider)
-    return { authProvider: authProvider as OAuthClientProvider };
-  if (authToken)
+function transportAuth(
+  authProvider: OAuthClientProvider | null | undefined,
+  authToken: string | undefined,
+) {
+  if (authProvider !== null && authProvider !== undefined)
+    return { authProvider };
+  if (isNonEmpty(authToken))
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
     };
@@ -132,7 +136,7 @@ function transportAuth(authProvider: unknown, authToken: string | undefined) {
 export async function openModernSession(opts: {
   url: string;
   fetch: FetchLike;
-  authProvider?: unknown;
+  authProvider?: OAuthClientProvider | undefined;
   authToken?: string | undefined;
 }): Promise<ModernSession> {
   const client = new Client(

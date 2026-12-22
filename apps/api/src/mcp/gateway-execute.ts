@@ -15,6 +15,8 @@ import {
 } from "../approvals/manage.js";
 import { recordRecipients } from "../approvals/recipients.js";
 import { config } from "../config.js";
+import { required } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import { UpstreamServiceError } from "../upstreams-service.js";
 import { splitNamespacedId } from "./catalog.js";
 import {
@@ -33,6 +35,7 @@ import {
   type ToolResult,
   untrustedText,
   wrapUntrusted,
+  softenResult,
 } from "./gateway-core.js";
 import {
   explainApproval,
@@ -73,33 +76,45 @@ export function registerExecuteTool(server: McpServer, s: GatewayState): void {
       },
       annotations: { readOnlyHint: false },
     },
-    async (args) => {
-      const split = splitNamespacedId(args.operation_id);
-      if (!split) {
-        return errorResult(
-          `Operation ID must be namespaced as "<server>:<operation>" (got "${args.operation_id}"). ` +
-            `Connected servers: ${s.slugs}. Use \`search\` to list operations.`,
-        );
-      }
-      const { slug, operationId } = split;
-      s.ctx.onExecute?.(args.operation_id, auditKind(slug, operationId));
-      if (slug === "gateway") {
-        const builtin = await runBuiltinOperation(s, operationId, args.input);
-        if (builtin) return builtin;
-      }
-      const prepared = await prepareCall(
-        s,
-        slug,
-        operationId,
-        args.input,
-        args.context,
-      );
-      if ("error" in prepared) return prepared.error;
-      if (slug === "gateway")
-        return executeGatewayManage(s, operationId, prepared, args.input);
-      return forwardToUpstream(s, prepared, args.input);
-    },
+    async (args) =>
+      softenResult(await executeOperation(s, args), s.ctx.softErrors),
   );
+}
+
+interface ExecuteArgs {
+  operation_id: string;
+  input?: Record<string, unknown> | undefined;
+  context?: Record<string, Record<string, unknown>> | undefined;
+}
+
+async function executeOperation(
+  s: GatewayState,
+  args: ExecuteArgs,
+): Promise<ToolResult> {
+  const split = splitNamespacedId(args.operation_id);
+  if (!split) {
+    return errorResult(
+      `Operation ID must be namespaced as "<server>:<operation>" (got "${args.operation_id}"). ` +
+        `Connected servers: ${s.slugs}. Use \`search\` to list operations.`,
+    );
+  }
+  const { slug, operationId } = split;
+  s.ctx.onExecute?.(args.operation_id, auditKind(slug, operationId));
+  if (slug === "gateway") {
+    const builtin = await runBuiltinOperation(s, operationId, args.input);
+    if (builtin) return builtin;
+  }
+  const prepared = await prepareCall(
+    s,
+    slug,
+    operationId,
+    args.input,
+    args.context,
+  );
+  if ("error" in prepared) return prepared.error;
+  if (slug === "gateway")
+    return executeGatewayManage(s, operationId, prepared, args.input);
+  return forwardToUpstream(s, prepared, args.input);
 }
 
 /** Run `fn`, turning a validation failure of the operation's input into an error result. */
@@ -224,14 +239,14 @@ function upstreamContent(
       type: "text" as const,
       text: untrustedText(`upstream:${slug}:result`, c.text, 1_000_000),
     }));
-  if (prepared.warning)
+  if (isNonEmpty(prepared.warning))
     content.push({
       type: "text",
       text: `Gateway validation notice: ${prepared.warning}`,
     });
   // A failed call is exactly when curated quirks pay off — append the
   // server's notes so the caller can self-correct without re-searching.
-  if (result.isError && up.notes) {
+  if (result.isError === true && isNonEmpty(up.notes)) {
     content.push({
       type: "text" as const,
       text: untrustedText(`upstream:${slug}:notes`, up.notes),
@@ -249,7 +264,7 @@ async function forwardToUpstream(
   input: Record<string, unknown> | undefined,
 ): Promise<ToolResult> {
   const { slug, operationId } = prepared;
-  const up = prepared.up as UpstreamConn;
+  const up = required(prepared.up, "upstream connection");
   try {
     const approval = await applyApproval(
       s,
@@ -263,7 +278,7 @@ async function forwardToUpstream(
     const result = await s.executeFor(up, operationId, input, prepared.context);
     // A send that passed (or, in shadow mode, would have needed) a
     // new_recipient check: its recipients are known from now on.
-    if (!result.isError && approval.recipientKeys)
+    if (result.isError !== true && approval.recipientKeys)
       await recordRecipients(
         s.ctx.userId,
         slug,
@@ -271,7 +286,7 @@ async function forwardToUpstream(
         config.APPROVALS_MODE === "enforce" ? "sent" : "shadow",
       );
     return {
-      ...(result.isError ? { isError: true } : {}),
+      ...(result.isError === true ? { isError: true } : {}),
       content: upstreamContent(result, prepared, up),
     };
   } catch (err) {

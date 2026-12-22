@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, isNotNull, lt, notLike, sql } from "drizzle-orm";
 /**
  * Auto mode's judge (PRDs/MCP gateway approval modes, "Auto mode: the judge").
  *
@@ -15,15 +16,21 @@
  * bodies the agent read, or the agent's reasoning: those are the injection
  * path. Anything but a clean low-risk `approve` is an escalation.
  */
-
-import { and, desc, eq, gte, isNotNull, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalRequests, auditEvents } from "../db/schema.js";
+import { prop, readJson } from "../guards.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
+
+const judgeReplySchema = z.object({
+  content: z
+    .array(z.object({ type: z.string(), text: z.string().optional() }))
+    .optional(),
+});
 
 const JUDGE_VERDICT_SCHEMA = z.strictObject({
   verdict: z.enum(["approve", "escalate"]),
@@ -140,7 +147,7 @@ export type JudgeResult =
 /** One judge call: strict JSON out, any failure (timeout, HTTP, parse) is `ok:false`. */
 export async function askJudge(input: JudgeInput): Promise<JudgeResult> {
   const key = config.APPROVAL_JUDGE_API_KEY;
-  if (!key) return { ok: false, error: "no judge key configured" };
+  if (!isNonEmpty(key)) return { ok: false, error: "no judge key configured" };
   const model = config.APPROVAL_JUDGE_MODEL;
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -165,10 +172,8 @@ export async function askJudge(input: JudgeInput): Promise<JudgeResult> {
       const body = truncate(await response.text().catch(() => ""), 200);
       return { ok: false, error: `judge API ${response.status}: ${body}` };
     }
-    const data = (await response.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-    };
-    const text = (data.content ?? [])
+    const data = judgeReplySchema.safeParse(await readJson(response));
+    const text = (data.success ? (data.data.content ?? []) : [])
       .filter((c) => c.type === "text")
       .map((c) => c.text ?? "")
       .join("");
@@ -223,7 +228,7 @@ function similarity(a: Set<string>, b: Set<string>): number {
 }
 
 const argKeys = (args: unknown): string[] =>
-  args && typeof args === "object" && !Array.isArray(args)
+  args !== null && typeof args === "object" && !Array.isArray(args)
     ? Object.keys(args)
     : [];
 
@@ -235,7 +240,7 @@ interface DecisionContext {
 }
 
 const unitsOf = (args: unknown): string[] => {
-  const units = (args as { units?: unknown } | null)?.units;
+  const units = prop(args, "units");
   return Array.isArray(units)
     ? units.filter((u): u is string => typeof u === "string")
     : [];
@@ -277,11 +282,11 @@ async function decisionHistory(
     .limit(HISTORY_SCAN);
 
   const now = (before ?? new Date()).getTime();
-  const entries = rows.map((r) => ({
-    denied: r.status === "denied",
-    at: r.decidedAt as Date,
-    args: r.args,
-  }));
+  const entries = rows.flatMap((r) =>
+    r.decidedAt === null
+      ? []
+      : [{ denied: r.status === "denied", at: r.decidedAt, args: r.args }],
+  );
   const stats: JudgeStats = {
     approved_30d: 0,
     denied_30d: 0,
@@ -363,7 +368,7 @@ async function recentOperations(
     )
     .orderBy(desc(auditEvents.createdAt))
     .limit(RECENT_OPS);
-  return rows.flatMap((r) => (r.operation ? [r.operation] : []));
+  return rows.flatMap((r) => (isNonEmpty(r.operation) ? [r.operation] : []));
 }
 
 export async function buildJudgeInput(p: {

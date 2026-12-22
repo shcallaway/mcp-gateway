@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 /**
  * new_recipient approval rules: who a send reaches, and whether that
  * recipient is already known for the server.
@@ -16,14 +17,13 @@
  * address or conversation id in the clear.
  */
 
-import { createHash, createHmac } from "node:crypto";
-
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ApprovalRecipientSpec } from "shared";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { knownRecipients } from "../db/schema.js";
+import { isObject, required } from "../guards.js";
 import { describeError } from "../log.js";
 import { argValue, type GateDecision } from "./policy.js";
 import { looksSecret } from "./redact.js";
@@ -101,7 +101,7 @@ const MAX_VALUES = 100;
 function normalizeRecipient(raw: string): string | null {
   let v = raw.trim();
   const angle = /<([^<>\s]+@[^<>\s]+)>/.exec(v);
-  if (angle?.[1]) v = angle[1];
+  if (typeof angle?.[1] === "string" && angle[1] !== "") v = angle[1];
   if (v.includes("@")) v = v.toLowerCase();
   if (!v || v.length > MAX_VALUE_LENGTH) return null;
   return v;
@@ -127,9 +127,8 @@ export function extractRecipients(
       let text: string | null = null;
       if (typeof item === "string" || typeof item === "number")
         text = String(item);
-      else if (item && typeof item === "object") {
-        const o = item as Record<string, unknown>;
-        const pick = o.email ?? o.address ?? o.id;
+      else if (isObject(item)) {
+        const pick = item.email ?? item.address ?? item.id;
         if (typeof pick === "string" || typeof pick === "number")
           text = String(pick);
       }
@@ -250,7 +249,9 @@ export async function resolveRecipients(
       return gate(`no recipient in the call (${spec.keys.join(", ")})`);
     const hashes = values.map((v) => recipientHash(v.value));
     const known = await knownHashes(userId, slug, hashes);
-    const unknown = values.filter((_, i) => !known.has(hashes[i] as string));
+    const unknown = values.filter(
+      (_, i) => !known.has(required(hashes[i], "hash")),
+    );
     if (unknown.length > 0)
       return {
         decision: {

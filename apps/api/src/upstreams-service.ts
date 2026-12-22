@@ -1,9 +1,8 @@
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 /**
  * Upstream configuration logic shared by the dashboard REST routes and the
  * gateway:* MCP management operations. All functions are per-user scoped.
  */
-
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
 import type {
@@ -45,6 +44,7 @@ import {
   networkOfRow,
 } from "./network-hosts.js";
 import { OutboundPolicyError, validateOutboundUrl } from "./network-policy.js";
+import { isNonEmpty } from "./strings.js";
 import { currentPersonalSuffixes } from "./tailnet-serve.js";
 import { assertMayUsePersonalTailnet, TailnetAccessError } from "./tailnet.js";
 
@@ -99,7 +99,7 @@ export class UpstreamServiceError extends Error {
 /** Narrow a `.returning()` result: inserts/updates by id always return the row. */
 export function firstRow<T>(rows: T[]): T {
   const row = rows[0];
-  if (!row) throw new Error("expected a returned row");
+  if (row === undefined) throw new Error("expected a returned row");
   return row;
 }
 
@@ -238,9 +238,9 @@ export async function createUpstream(
     network,
     useTailnet: legacyUseTailnet(network),
     authTokenCiphertext:
-      authType === "bearer" && authToken ? seal(authToken) : null,
+      authType === "bearer" && isNonEmpty(authToken) ? seal(authToken) : null,
     oauthClientInfoCiphertext:
-      authType === "oauth" && oauthClientId
+      authType === "oauth" && isNonEmpty(oauthClientId)
         ? sealManualClientInfo(oauthClientId, oauthClientSecret)
         : null,
     oauthRedirectMode: oauthRedirectMode ?? "gateway",
@@ -325,7 +325,7 @@ async function assertUpdateAllowed(
   newNetwork: UpstreamNetwork | undefined,
   options: { passkeyApproved?: boolean },
 ): Promise<void> {
-  if (input.keepCredentials === true && !options.passkeyApproved)
+  if (input.keepCredentials === true && options.passkeyApproved !== true)
     throw new UpstreamServiceError(
       "keepCredentials needs the owner's passkey approval",
       403,
@@ -345,7 +345,7 @@ async function assertUpdateAllowed(
       400,
     );
   }
-  if (input.approval !== undefined && !options.passkeyApproved) {
+  if (input.approval !== undefined && options.passkeyApproved !== true) {
     await assertPolicyChangeAllowed(existing.userId, existing.slug);
     if (input.slug !== undefined && input.slug !== existing.slug)
       await assertPolicyChangeAllowed(existing.userId, input.slug);

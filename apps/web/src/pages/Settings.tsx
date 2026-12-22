@@ -16,9 +16,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { TailnetView } from "shared";
+import { tailnetViewSchema } from "shared";
 
-import { APPROVALS_URL, api } from "../lib/api";
+import { APPROVALS_URL, apiTyped } from "../lib/api";
 import { pageStatus } from "../lib/page-status";
+import { isNonEmpty } from "../lib/strings";
 
 const STATUS_LABEL: Record<TailnetView["status"], string> = {
   disabled: "Disabled",
@@ -34,6 +36,10 @@ const STATUS_TONE = {
   error: "danger",
 } as const satisfies Record<TailnetView["status"], string>;
 
+function ipsSuffix(ips: readonly string[] | undefined): string {
+  return ips !== undefined && ips.length > 0 ? ` (${ips.join(", ")})` : "";
+}
+
 export function Settings() {
   const queryClient = useQueryClient();
   const {
@@ -43,7 +49,7 @@ export function Settings() {
     refetch,
   } = useQuery({
     queryKey: ["tailnet"],
-    queryFn: () => api<TailnetView>("/api/tailnet"),
+    queryFn: () => apiTyped("/api/tailnet", tailnetViewSchema),
     // Keep the status dot honest while a join/leave settles.
     refetchInterval: (q) =>
       q.state.data?.status === "starting" ? 2000 : 15000,
@@ -59,7 +65,7 @@ export function Settings() {
       authKey?: string;
       hostname?: string;
     }) =>
-      api<TailnetView>("/api/tailnet", {
+      apiTyped("/api/tailnet", tailnetViewSchema, {
         method: "PUT",
         body: JSON.stringify(body),
       }),
@@ -69,7 +75,9 @@ export function Settings() {
       setHostname(null);
       setError(null);
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => {
+      setError(err.message);
+    },
   });
 
   return (
@@ -102,16 +110,15 @@ export function Settings() {
                     </Badge>
                   ),
                 },
-                ...(tailnet.status === "connected" && tailnet.dnsName
+                ...(tailnet.status === "connected" &&
+                isNonEmpty(tailnet.dnsName)
                   ? [
                       {
                         label: "Device",
                         value: (
                           <span className="break-all">
                             <Code>{tailnet.dnsName}</Code>
-                            {tailnet.ips?.length
-                              ? ` (${tailnet.ips.join(", ")})`
-                              : ""}
+                            {ipsSuffix(tailnet.ips)}
                           </span>
                         ),
                       },
@@ -129,13 +136,13 @@ export function Settings() {
                 },
               ]}
             />
-            {tailnet.status === "error" && tailnet.error && (
+            {tailnet.status === "error" && isNonEmpty(tailnet.error) && (
               <Alert tone="danger">
                 <AlertDescription>{tailnet.error}</AlertDescription>
               </Alert>
             )}
             {tailnet.networks.personal.status === "error" &&
-              tailnet.networks.personal.error && (
+              isNonEmpty(tailnet.networks.personal.error) && (
                 <Alert tone="danger">
                   <AlertDescription>
                     {tailnet.networks.personal.error}
@@ -167,7 +174,9 @@ export function Settings() {
                         : "tskey-auth-…"
                     }
                     value={authKey}
-                    onChange={(e) => setAuthKey(e.target.value)}
+                    onChange={(e) => {
+                      setAuthKey(e.target.value);
+                    }}
                   />
                 </Field>
                 <Field
@@ -176,7 +185,9 @@ export function Settings() {
                 >
                   <Input
                     value={hostname ?? tailnet.hostname}
-                    onChange={(e) => setHostname(e.target.value)}
+                    onChange={(e) => {
+                      setHostname(e.target.value);
+                    }}
                   />
                 </Field>
                 <ActionMessage tone="error">{error}</ActionMessage>
@@ -216,7 +227,7 @@ export function Settings() {
         description="Manage server policies, gated calls and passkeys."
       >
         <div className="flex flex-wrap gap-2">
-          {APPROVALS_URL ? (
+          {isNonEmpty(APPROVALS_URL) ? (
             <Button asChild variant="outline">
               <a href={APPROVALS_URL}>Open approvals</a>
             </Button>

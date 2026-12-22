@@ -1,13 +1,15 @@
 import { AuthScreen, Button, ActionMessage } from "@shcallaway/gui";
 import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
+import { z } from "zod";
 
-import { api } from "../lib/api";
+import { apiTyped } from "../lib/api";
 import {
   pendingAuthorizationURL,
   signInWithOIDC,
   useSession,
 } from "../lib/auth";
+import { isNonEmpty } from "../lib/strings";
 
 export function Login() {
   const { data: session, isPending } = useSession();
@@ -18,7 +20,7 @@ export function Login() {
       ? `${window.location.origin}/approver-clients`
       : null);
   const [error, setError] = useState<string | null>(
-    params.get("error") ? "Sign-in failed. Try again." : null,
+    isNonEmpty(params.get("error")) ? "Sign-in failed. Try again." : null,
   );
   const [redirecting, setRedirecting] = useState(false);
 
@@ -26,8 +28,12 @@ export function Login() {
   const [providerId, setProviderId] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    void api<{ oidcLabel: string | null; oidcProviderId: string | null }>(
+    void apiTyped(
       "/api/public-config",
+      z.object({
+        oidcLabel: z.string().nullable(),
+        oidcProviderId: z.string().nullable().optional(),
+      }),
     )
       .then((publicConfig) => {
         if (!active) return;
@@ -44,13 +50,15 @@ export function Login() {
   }, []);
 
   useEffect(() => {
-    if (!isPending && session && resumeURL) window.location.assign(resumeURL);
+    if (!isPending && session && isNonEmpty(resumeURL))
+      window.location.assign(resumeURL);
   }, [isPending, session, resumeURL]);
 
-  if (!isPending && session && !resumeURL) return <Navigate to="/" replace />;
+  if (!isPending && session && !isNonEmpty(resumeURL))
+    return <Navigate to="/" replace />;
 
   async function oidcSignIn() {
-    if (!providerId) return;
+    if (!isNonEmpty(providerId)) return;
     setError(null);
     setRedirecting(true);
     const result = await signInWithOIDC(providerId, resumeURL ?? undefined);
@@ -65,7 +73,7 @@ export function Login() {
       title="MCP Gateway"
       description="One connection to all your MCP servers."
     >
-      {oidcLabel && (
+      {isNonEmpty(oidcLabel) && (
         <Button
           loading={redirecting}
           disabled={redirecting}

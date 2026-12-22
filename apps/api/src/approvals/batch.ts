@@ -1,3 +1,4 @@
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 /**
  * Bulk approvals (PRDs/MCP gateway bulk approvals): an ordered set of calls
  * submitted together as one batch, approved (or partly approved) with one
@@ -13,12 +14,12 @@
  * Untick semantics (v1, deliberately blunt): unticking a gated item skips it
  * and every later item, so the approved prefix always runs in order.
  */
-
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { MAX_BATCH_ITEMS } from "shared";
 
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { required } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import type { BatchRow, ItemState } from "./batch-core.js";
 import {
   BatchError,
@@ -74,9 +75,11 @@ export async function checkSelection(
     throw new BatchError(409, "batch failed its integrity check");
   const rows = rowsOverride ?? (await batchRequests(batch.id));
   const byId = new Map(rows.map((r) => [r.id, r] as const));
-  const gated = previews.filter((p) => p.request_id);
-  for (const p of gated) {
-    const row = byId.get(p.request_id as string);
+  const gated = previews.flatMap((p) =>
+    isNonEmpty(p.request_id) ? [{ p, requestId: p.request_id }] : [],
+  );
+  for (const { p, requestId } of gated) {
+    const row = byId.get(requestId);
     if (!row || row.argsHash !== p.args_hash || row.batchIndex !== p.index)
       throw new BatchError(409, "batch failed its integrity check");
   }
@@ -84,14 +87,14 @@ export async function checkSelection(
   if (unique.size !== selectedIds.length || unique.size === 0)
     throw new BatchError(400, "select at least one item (each once)");
   for (const id of unique)
-    if (!gated.some((p) => p.request_id === id))
+    if (!gated.some((g) => g.requestId === id))
       throw new BatchError(400, "selection includes an item not in this batch");
   const cutoff =
-    gated.find((p) => !unique.has(p.request_id as string))?.index ??
+    gated.find((g) => !unique.has(g.requestId))?.p.index ??
     Number.POSITIVE_INFINITY;
   const selected = gated
-    .filter((p) => unique.has(p.request_id as string))
-    .map((p) => byId.get(p.request_id as string) as RequestRow);
+    .filter((g) => unique.has(g.requestId))
+    .map((g) => required(byId.get(g.requestId), "request row"));
   if (selected.some((r) => (r.batchIndex ?? 0) > cutoff))
     throw new BatchError(
       400,

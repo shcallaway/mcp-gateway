@@ -1,9 +1,8 @@
+import { StreamableHTTPTransport } from "@hono/mcp";
 /**
  * The /mcp endpoint: personal-access-token auth, then a fresh gateway server
  * per request (stateless Streamable HTTP) scoped to the token owner's upstreams.
  */
-
-import { StreamableHTTPTransport } from "@hono/mcp";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
@@ -22,6 +21,7 @@ import {
   type Credential,
   passesIpLock,
 } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { tailnetServeOrigin } from "../tailnet-serve.js";
 import { withCaller } from "../telemetry.js";
 import { connFromRow } from "./conn.js";
@@ -68,9 +68,9 @@ async function lookupAuthn(headers: Headers): Promise<Authn | null> {
   // "manage" implies "execute": gateway:* ops ride this connection, and older
   // rows may carry manage without execute.
   if (
-    identity?.scopes.includes("execute") ||
-    identity?.scopes.includes("manage") ||
-    identity?.scopes.includes("manage_gated")
+    identity?.scopes.includes("execute") === true ||
+    identity?.scopes.includes("manage") === true ||
+    identity?.scopes.includes("manage_gated") === true
   ) {
     const canManage = identity.scopes.includes("manage");
     return {
@@ -124,7 +124,7 @@ async function lookupAuthn(headers: Headers): Promise<Authn | null> {
 
 async function authenticate(c: Context): Promise<Authn | null> {
   const header = c.req.header("authorization");
-  if (!header) return null;
+  if (!isNonEmpty(header)) return null;
   return lookupAuthn(c.req.raw.headers);
 }
 
@@ -141,9 +141,10 @@ async function loadUserUpstreams(
   allowedUpstreamSlugs: string[] | null = null,
 ): Promise<UpstreamConn[]> {
   if (allowedUpstreamSlugs?.length === 0) return [];
-  const rows = (await upstreamsCache.get(userId, () =>
+  const rows = await upstreamsCache.get(userId, () =>
     queryUserUpstreams(userId),
-  )) as UpstreamConn[];
+  );
+  if (rows === null) throw new Error("upstream list unavailable");
   if (allowedUpstreamSlugs === null) return rows;
   const allowed = new Set(allowedUpstreamSlugs);
   return rows.filter((row) => allowed.has(row.slug));
@@ -154,7 +155,9 @@ const authenticatedLimiter = new FixedWindowRateLimiter();
 /** Configured API origins plus the live tailscale serve origin, if any. */
 function inboundApiOrigins(): string[] {
   const served = tailnetServeOrigin();
-  return served ? [...config.apiOrigins, served] : config.apiOrigins;
+  return isNonEmpty(served)
+    ? [...config.apiOrigins, served]
+    : config.apiOrigins;
 }
 
 export async function handleMcpRequest(c: Context): Promise<Response> {
@@ -206,7 +209,7 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
   }
   if (
     c.req.method === "POST" &&
-    !c.req.header("content-type")?.startsWith("application/json")
+    c.req.header("content-type")?.startsWith("application/json") !== true
   ) {
     return c.json({ error: "content-type must be application/json" }, 415);
   }
@@ -226,7 +229,7 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
                 credential: authn.credential,
                 clientLabel: origin.userAgent,
               }),
-      onExecute: (operation, kind) =>
+      onExecute: (operation, kind) => {
         auditCredentialUse(
           {
             userId: authn.userId,
@@ -235,7 +238,8 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
             operation,
           },
           origin,
-        ),
+        );
+      },
     },
   );
   const transport = new StreamableHTTPTransport();

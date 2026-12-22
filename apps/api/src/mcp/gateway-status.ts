@@ -105,7 +105,7 @@ export function buildInstructions(
       'No connection problems are known. `execute` "gateway:status" reports each connection\'s health.',
     );
   }
-  if (options.manageGated) {
+  if (options.manageGated === true) {
     lines.push(
       "",
       "Gateway configuration (gateway:* ops): reads (list_servers, test_server, get_notes, get_tailnet) run directly. " +
@@ -195,7 +195,7 @@ export async function connectionStatus(
   const { recheck: doRecheck } = statusInputSchema.parse(input ?? {});
   const healths = await Promise.all(
     upstreams.map((up) =>
-      doRecheck ? recheck(up) : Promise.resolve(healthOf(up)),
+      doRecheck === true ? recheck(up) : Promise.resolve(healthOf(up)),
     ),
   );
   const servers = upstreams.map((up, i) => {

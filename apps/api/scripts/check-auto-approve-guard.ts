@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
 /**
  * Forbidden-tool guard for auto-approve windows (approvals/auto-approve.ts).
  *
@@ -23,11 +24,11 @@
  *
  * Run: bun run guard (apps/api). No unit tests; this is a static scan.
  */
-
-import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const SRC = join(import.meta.dir, "..", "src");
+import { isNonEmpty } from "../src/strings.js";
+
+const SRC = join(import.meta.dirname, "..", "src");
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -107,14 +108,15 @@ for (const { rel, text } of files) {
 
 const routes = files.find((f) => f.rel === "routes/approvals.ts");
 const hook = routes?.text.match(/function webhookMayCall[\s\S]*?\n}\n/)?.[0];
-if (!hook) problems.push("routes/approvals.ts: webhookMayCall not found");
+if (!isNonEmpty(hook))
+  problems.push("routes/approvals.ts: webhookMayCall not found");
 else if (NAMES.test(hook))
   problems.push("routes/approvals.ts: webhookMayCall allows auto-approve");
 
-if (hook?.includes("decisions"))
+if (hook?.includes("decisions") === true)
   problems.push("routes/approvals.ts: webhookMayCall allows bulk /decisions");
 
-if (hook?.includes("pins"))
+if (hook?.includes("pins") === true)
   problems.push("routes/approvals.ts: webhookMayCall allows /pins");
 
 if (problems.length > 0) {

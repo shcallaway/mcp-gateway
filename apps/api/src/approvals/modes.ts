@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Approval modes (PRDs/MCP gateway approval modes): a per-token dial for how
  * gated calls are handled right now. `policy` (no active row) is the normal
@@ -10,8 +11,6 @@
  * Every call a mode waves through is a row in approval_requests (decision_via
  * `mode:<name>` / `auto:model`) plus an audit event.
  */
-
-import { randomBytes } from "node:crypto";
 
 import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import {
@@ -26,6 +25,7 @@ import { db } from "../db/client.js";
 import { approvalModes, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit, sendSecurityAlert } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { type GateInput, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 
@@ -107,7 +107,8 @@ const resolveCache = new Map<string, { at: number; rows: ActiveMode[] }>();
 
 /** Drop cached resolutions so a set/revert applies to the next call. */
 function forgetModes(userId: string, credentialId?: string): void {
-  if (credentialId) resolveCache.delete(`${userId}:${credentialId}`);
+  if (isNonEmpty(credentialId))
+    resolveCache.delete(`${userId}:${credentialId}`);
   else
     for (const key of Array.from(resolveCache.keys()))
       if (key.startsWith(`${userId}:`)) resolveCache.delete(key);
@@ -204,9 +205,9 @@ export async function recordModePass(
       via,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] mode audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] mode audit failed", describeError(err));
+  });
 }
 
 // ---- set / end --------------------------------------------------------------------------
@@ -229,7 +230,7 @@ const view = (row: typeof approvalModes.$inferSelect): ModeView => ({
   token: row.credentialLabel,
   token_id: row.credentialId,
   server: row.serverSlug || null,
-  mode: row.mode as LooseApprovalMode,
+  mode: row.mode,
   created_at: row.createdAt.toISOString(),
   expires_at: row.expiresAt.toISOString(),
   seconds_left: Math.max(
@@ -317,9 +318,9 @@ export async function enableMode(p: {
       via: p.via,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] mode audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] mode audit failed", describeError(err));
+  });
   void sendSecurityAlert(
     `🔓 **mcp-gateway mode on**: \`${row.mode}\` for ${clean(row.credentialLabel)}${
       row.serverSlug ? ` (server ${row.serverSlug})` : ""
@@ -408,9 +409,9 @@ export async function endModes(p: {
       },
       null,
     ).catch(ignoreError);
-    void announceEnd(row, p.reason).catch((err: unknown) =>
-      console.error("[approvals] mode end alert failed", describeError(err)),
-    );
+    void announceEnd(row, p.reason).catch((err: unknown) => {
+      console.error("[approvals] mode end alert failed", describeError(err));
+    });
   }
   return rows.length;
 }
@@ -472,16 +473,16 @@ async function sweepExpiredModes(): Promise<void> {
     .returning();
   for (const row of rows) {
     forgetModes(row.userId, row.credentialId);
-    void announceEnd(row, "expired").catch((err: unknown) =>
-      console.error("[approvals] mode expiry alert failed", describeError(err)),
-    );
+    void announceEnd(row, "expired").catch((err: unknown) => {
+      console.error("[approvals] mode expiry alert failed", describeError(err));
+    });
   }
 }
 
 const sweepModesTick = (): void => {
-  sweepExpiredModes().catch((err: unknown) =>
-    console.error("[approvals] mode sweep failed", describeError(err)),
-  );
+  sweepExpiredModes().catch((err: unknown) => {
+    console.error("[approvals] mode sweep failed", describeError(err));
+  });
 };
 
 export function startModeSweeper(): void {

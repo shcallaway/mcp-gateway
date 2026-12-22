@@ -1,5 +1,7 @@
 import { isIP } from "node:net";
 
+import { isNonEmpty } from "./strings.js";
+
 // Bind ingress identity to server-observed request metadata, never to an
 // arbitrary forwarding header on a directly exposed self-hosted listener.
 const addresses = new WeakMap<Headers, string>();
@@ -14,13 +16,16 @@ export function setClientIp(
     ?.split(",")
     .at(-1)
     ?.trim();
-  const ip = trustForwarded && forwarded && isIP(forwarded) ? forwarded : peer;
-  if (ip && isIP(ip)) addresses.set(req.headers, ip);
+  const ip =
+    trustForwarded && isNonEmpty(forwarded) && isIP(forwarded)
+      ? forwarded
+      : peer;
+  if (isNonEmpty(ip) && isIP(ip)) addresses.set(req.headers, ip);
 }
 
 export function copyClientIp(from: Request, to: Request): Request {
   const ip = addresses.get(from.headers);
-  if (ip) addresses.set(to.headers, ip);
+  if (isNonEmpty(ip)) addresses.set(to.headers, ip);
   return to;
 }
 

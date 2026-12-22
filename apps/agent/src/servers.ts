@@ -26,7 +26,9 @@ class ServerHandle {
       command: this.config.command,
       args: this.config.args ?? [],
       env: { ...getDefaultEnvironment(), ...this.config.env },
-      ...(this.config.cwd ? { cwd: this.config.cwd } : {}),
+      ...(typeof this.config.cwd === "string" && this.config.cwd !== ""
+        ? { cwd: this.config.cwd }
+        : {}),
       stderr: "inherit",
     });
     const client = new Client({ name: "mcp-gateway-agent", version: "1.0.0" });

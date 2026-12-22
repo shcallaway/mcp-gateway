@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 
 import type { CatalogOperation } from "shared";
+import { z } from "zod";
+
+import { parseJsonWith } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
+
+const cursorSchema = z.object({ signature: z.string(), after: z.string() });
 
 const MAX_SEARCH_BYTES = 128 * 1024;
 type Operation = CatalogOperation & { server: string };
@@ -37,13 +43,13 @@ export function searchPage(
     )
     .digest("hex");
   let after = "";
-  if (args.cursor) {
+  if (isNonEmpty(args.cursor)) {
     try {
-      const cursor = JSON.parse(
+      const cursor = parseJsonWith(
+        cursorSchema,
         Buffer.from(args.cursor, "base64url").toString(),
       );
-      if (cursor.signature !== signature || typeof cursor.after !== "string")
-        throw new Error("stale cursor");
+      if (cursor.signature !== signature) throw new Error("stale cursor");
       after = cursor.after;
     } catch {
       throw new Error(

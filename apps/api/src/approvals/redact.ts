@@ -1,10 +1,10 @@
+import { createHash } from "node:crypto";
 /**
  * Args hashing (pins an approval to the exact call) and secret masking for
  * approval cards and the audit trail.
  */
 
-import { createHash } from "node:crypto";
-
+import { isObject } from "../guards.js";
 import { truncate, wellFormed } from "../json-safe.js";
 
 /** JSON with object keys sorted recursively, so equal args hash equally. */
@@ -14,10 +14,9 @@ function compareStrings(a: string, b: string): number {
 }
 
 export function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object")
-    return JSON.stringify(value ?? null);
+  if (!isObject(value)) return JSON.stringify(value ?? null);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
+  const entries = Object.entries(value)
     .filter(([, v]) => v !== undefined)
     .toSorted(([a], [b]) => compareStrings(a, b));
   return `{${entries
@@ -70,16 +69,13 @@ export function looksSecret(value: string): boolean {
 
 function maskLeaves(value: unknown, depth = 0): unknown {
   if (value === undefined) return value;
-  if (value === null || typeof value !== "object") return "[masked]";
+  if (!isObject(value)) return "[masked]";
   if (depth >= MAX_DEPTH) return "[masked]";
   if (Array.isArray(value)) return value.map((v) => maskLeaves(v, depth + 1));
   return Object.fromEntries(
-    Object.keys(value)
+    Object.entries(value)
       .slice(0, MAX_KEYS)
-      .map((k) => [
-        k,
-        maskLeaves((value as Record<string, unknown>)[k], depth + 1),
-      ]),
+      .map(([k, v]) => [k, maskLeaves(v, depth + 1)]),
   );
 }
 
@@ -100,7 +96,7 @@ export function redactArgs(value: unknown, depth = 0, key = ""): unknown {
     const head = truncate(value, MAX_STRING);
     return `${head}… [${value.length - head.length} more chars]`;
   }
-  if (typeof value !== "object") return value;
+  if (!isObject(value)) return value;
   if (depth >= MAX_DEPTH) return "[nested]";
   if (Array.isArray(value)) {
     const items = value.slice(0, MAX_KEYS).map((v) => redactArgs(v, depth + 1));
@@ -109,7 +105,7 @@ export function redactArgs(value: unknown, depth = 0, key = ""): unknown {
     return items;
   }
   const out: Record<string, unknown> = {};
-  const entries = Object.entries(value as Record<string, unknown>);
+  const entries = Object.entries(value);
   for (const [k, v] of entries.slice(0, MAX_KEYS))
     out[wellFormed(k)] = redactArgs(v, depth + 1, k);
   if (entries.length > MAX_KEYS)

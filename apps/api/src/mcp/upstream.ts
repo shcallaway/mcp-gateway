@@ -1,3 +1,7 @@
+import {
+  UnauthorizedError,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 /**
  * MCP client to an upstream, plus a per-upstream catalog cache.
  *
@@ -13,11 +17,6 @@
  *  - "tools": any plain MCP server — every tool becomes a catalog operation
  *    and execute routes straight to callTool (e.g. X's official server)
  */
-
-import {
-  UnauthorizedError,
-  type OAuthClientProvider,
-} from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   StreamableHTTPClientTransport,
@@ -27,7 +26,9 @@ import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
 
 import { ignoreError, sleep } from "../async-utils.js";
+import { prop, isObject } from "../guards.js";
 import { fetchForNetwork } from "../network-dial.js";
+import { isNonEmpty } from "../strings.js";
 import { observeCall } from "../telemetry.js";
 import { VERSION } from "../version.js";
 import { agentRpc } from "./agents.js";
@@ -47,7 +48,7 @@ import {
   type SearchPaging,
   type ToolResult,
   type UpstreamCatalog,
-  type UpstreamTool,
+  isUpstreamTool,
 } from "./catalog.js";
 import {
   CONNECT_THROTTLE_RETRIES,
@@ -118,6 +119,21 @@ interface UpstreamClient {
   getInstructions?(): string | undefined;
 }
 
+function isToolResult(value: unknown): value is ToolResult {
+  return isObject(value) && Array.isArray(value.content);
+}
+
+/** Call a tool on the upstream; a reply without a content list is a protocol fault. */
+async function callToolResult(
+  client: UpstreamClient,
+  req: { name: string; arguments?: Record<string, unknown> },
+): Promise<ToolResult> {
+  const result = await client.callTool(req);
+  if (!isToolResult(result))
+    throw new Error(`upstream returned a malformed result for ${req.name}`);
+  return result;
+}
+
 /** Per-call timeout for HTTP upstream tool calls (SDK default is 60s). */
 const HTTP_CALL_TOOL_TIMEOUT_MS = 110_000;
 
@@ -159,9 +175,12 @@ async function withAgentClient<T>(
 ): Promise<T> {
   // Relayed through the providing agent's WebSocket; no connection to manage.
   return fn({
-    listTools: async () => ({
-      tools: (await agentRpc(up.userId, up.slug, "list_tools")) as unknown[],
-    }),
+    listTools: async () => {
+      const tools = await agentRpc(up.userId, up.slug, "list_tools");
+      if (!Array.isArray(tools))
+        throw new TypeError("agent returned a malformed tool list");
+      return { tools };
+    },
     callTool: (req) =>
       agentRpc(up.userId, up.slug, "call_tool", {
         name: req.name,
@@ -182,7 +201,7 @@ function transportAuth(
   authToken: string | undefined,
 ) {
   if (authProvider) return { authProvider };
-  if (authToken)
+  if (isNonEmpty(authToken))
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
     };
@@ -251,7 +270,7 @@ async function withHttpClient<T>(
   up: UpstreamConn,
   fn: (client: UpstreamClient) => Promise<T>,
 ): Promise<T> {
-  if (!up.url) throw new Error(`upstream "${up.slug}" has no URL`);
+  if (!isNonEmpty(up.url)) throw new Error(`upstream "${up.slug}" has no URL`);
   const url = up.url;
   const baseFetch = fetchForNetwork(up.network ?? "public", up.userId, up.slug);
   const diagnostics = diagnoseAuthFailures(
@@ -287,7 +306,7 @@ async function withHttpClient<T>(
 
 /** An error code that is safe to show (e.g. "invalid_token"). */
 function safeCode(code: string | null | undefined): string {
-  return code && /^[a-z_]{1,40}$/.test(code) ? ` ${code}` : "";
+  return isNonEmpty(code) && /^[a-z_]{1,40}$/.test(code) ? ` ${code}` : "";
 }
 
 /**
@@ -321,7 +340,7 @@ async function authFailureOf(
   }
   const status = challenge?.status ?? httpStatus;
   if (challenge?.error === "insufficient_scope") {
-    const scope = challenge.scope ? ` "${challenge.scope}"` : "";
+    const scope = isNonEmpty(challenge.scope) ? ` "${challenge.scope}"` : "";
     return new UpstreamAuthError(
       `upstream "${up.slug}" requires a scope its authorization lacks${scope}`,
       {
@@ -378,11 +397,11 @@ async function crawlSearchCatalog(
     if (paging.pageSize !== undefined) args.limit = paging.pageSize;
     if (cursor !== undefined) args.cursor = cursor;
     else if (rawSeen > 0 && paging.offset) args.offset = rawSeen;
-    const res = (await client.callTool({
+    const res = await callToolResult(client, {
       name: "search",
       arguments: args,
-    })) as ToolResult;
-    if (res.isError)
+    });
+    if (res.isError === true)
       throw new UpstreamSearchError(
         `upstream search failed: ${firstText(res)}`,
         true,
@@ -411,7 +430,7 @@ async function crawlSearchCatalog(
 /** Fetch the upstream's catalog, auto-detecting its dialect. */
 async function fetchCatalog(up: UpstreamConn): Promise<UpstreamCatalog> {
   return withClient(up, async (client) => {
-    const tools = (await client.listTools()).tools as UpstreamTool[];
+    const tools = (await client.listTools()).tools.filter(isUpstreamTool);
     const execTool = findExecuteTool(tools);
     const instructions = client.getInstructions?.();
 
@@ -436,7 +455,7 @@ async function fetchCatalog(up: UpstreamConn): Promise<UpstreamCatalog> {
       operations,
       execArgStyle,
       queryFirst: operations.length === 0,
-      ...(instructions ? { instructions } : {}),
+      ...(isNonEmpty(instructions) ? { instructions } : {}),
     };
   });
 }
@@ -459,11 +478,11 @@ export async function searchUpstream(
       // upstream's own search call; the structural query/limit always win.
       const args: Record<string, unknown> = { ...context, query };
       if (limit !== undefined) args.limit = limit;
-      const res = (await client.callTool({
+      const res = await callToolResult(client, {
         name: "search",
         arguments: args,
-      })) as ToolResult;
-      if (res.isError)
+      });
+      if (res.isError === true)
         throw new UpstreamSearchError(
           `upstream search failed: ${firstText(res)}`,
         );
@@ -488,20 +507,16 @@ async function trackUpstreamCall<T>(
   operation?: string,
 ): Promise<T> {
   try {
-    const result = await (operation
+    const result = await (isNonEmpty(operation)
       ? observeCall(
           up.slug,
           operation,
           call,
-          (r) =>
-            Boolean((r as ToolResult | null | undefined)?.isError) ||
-            envelopeFault(r),
+          (r) => Boolean(prop(r, "isError")) || envelopeFault(r),
         )
       : call());
-    if (operation) {
-      const isError =
-        Boolean((result as ToolResult | null | undefined)?.isError) ||
-        envelopeFault(result);
+    if (isNonEmpty(operation)) {
+      const isError = Boolean(prop(result, "isError")) || envelopeFault(result);
       // Health is written after the tool result, which may clear a sticky
       // auth failure that this success disproves.
       void noteToolResult(up.id, operation, isError).then(() => {
@@ -511,10 +526,10 @@ async function trackUpstreamCall<T>(
     return result;
   } catch (err) {
     if (isCallRejection(err)) {
-      if (operation) void noteToolResult(up.id, operation, true);
+      if (isNonEmpty(operation)) void noteToolResult(up.id, operation, true);
     } else {
       const outcome = classifyError(err);
-      if (operation && outcome.status === "needs_auth") {
+      if (isNonEmpty(operation) && outcome.status === "needs_auth") {
         // Credentials rejected on a real call: sticky, so it outlives catalog
         // fetches and other operations that still succeed.
         void noteToolResult(
@@ -522,7 +537,9 @@ async function trackUpstreamCall<T>(
           operation,
           true,
           outcome.reason ?? undefined,
-        ).then(() => noteFailure(up, err));
+        ).then(() => {
+          noteFailure(up, err);
+        });
       } else {
         noteFailure(up, err);
       }
@@ -670,13 +687,11 @@ export async function executeOnUpstream(
     return trackUpstreamCall(
       up,
       () =>
-        withClient(
-          up,
-          (client) =>
-            client.callTool({
-              name: operationId,
-              arguments: input ?? {},
-            }) as Promise<ToolResult>,
+        withClient(up, (client) =>
+          callToolResult(client, {
+            name: operationId,
+            arguments: input ?? {},
+          }),
         ),
       operationId,
     );
@@ -689,13 +704,11 @@ export async function executeOnUpstream(
   return trackUpstreamCall(
     up,
     () =>
-      withClient(
-        up,
-        (client) =>
-          client.callTool({
-            name: "execute",
-            arguments: args,
-          }) as Promise<ToolResult>,
+      withClient(up, (client) =>
+        callToolResult(client, {
+          name: "execute",
+          arguments: args,
+        }),
       ),
     operationId,
   );

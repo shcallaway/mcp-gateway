@@ -6,7 +6,9 @@ import { holdForDecision } from "../approvals/hold.js";
 import { type GateOutcome } from "../approvals/policy-store.js";
 import { type RecipientLookup } from "../approvals/recipients.js";
 import { config } from "../config.js";
+import { isObject, parseJson } from "../guards.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import { reservedContextKeys } from "./catalog.js";
 import { UpstreamAuthError } from "./errors.js";
 import {
@@ -102,9 +104,7 @@ export function recipientLookupFor(
       slug,
       operation,
       args,
-      context && typeof context === "object"
-        ? { [slug]: context as Record<string, unknown> }
-        : undefined,
+      isObject(context) ? { [slug]: context } : undefined,
     );
     if ("error" in prepared)
       throw new Error(prepared.error.content.map((c) => c.text).join(" "));
@@ -120,11 +120,11 @@ export function recipientLookupFor(
       (c): c is { type: "text"; text: string } =>
         c.type === "text" && typeof (c as { text?: unknown }).text === "string",
     )?.text;
-    if (result.isError || !text)
+    if (result.isError === true || !isNonEmpty(text))
       throw new Error(`${operation} returned an error`);
     const start = text.search(/[[{]/);
     if (start < 0) throw new Error(`${operation} returned no JSON`);
-    return JSON.parse(text.slice(start));
+    return parseJson(text.slice(start));
   };
 }
 
@@ -156,6 +156,39 @@ export function upstreamFailure(
   );
 }
 
+function prepareGatewayCall(
+  s: GatewayState,
+  slug: string,
+  operationId: string,
+): { error: ToolResult } | PreparedCall {
+  const { ctx } = s;
+  if (!ctx.canManage && ctx.canManageGated !== true) {
+    return {
+      error: errorResult(
+        'This access token lacks the "manage" (or approval-gated "manage_gated") scope required for ' +
+          'gateway:* operations. Tick "Manage servers with approval" on the token in the dashboard.',
+      ),
+    };
+  }
+  const gatewayOperation = gatewayOpsCatalog.find(
+    (operation) => operation.operation_id === operationId,
+  );
+  if (
+    ctx.readOnly &&
+    (gatewayOperation?.read_only !== true ||
+      gatewayOperation.destructive === true)
+  ) {
+    return { error: errorResult("This token is read-only.") };
+  }
+  return {
+    slug,
+    operationId,
+    known: Boolean(gatewayOperation),
+    readOnly: gatewayOperation?.read_only,
+    context: undefined,
+  };
+}
+
 /**
  * Everything that decides whether a call may run, short of the approval
  * policy: scopes, read-only tokens, the operation existing (catalog or
@@ -170,33 +203,7 @@ export async function prepareCall(
   contextBySlug: Record<string, Record<string, unknown>> | undefined,
 ): Promise<{ error: ToolResult } | PreparedCall> {
   const { ctx, upstreams, catalogFor, searchFor, slugs } = s;
-  if (slug === "gateway") {
-    if (!ctx.canManage && !ctx.canManageGated) {
-      return {
-        error: errorResult(
-          'This access token lacks the "manage" (or approval-gated "manage_gated") scope required for ' +
-            'gateway:* operations. Tick "Manage servers with approval" on the token in the dashboard.',
-        ),
-      };
-    }
-    const gatewayOperation = gatewayOpsCatalog.find(
-      (operation) => operation.operation_id === operationId,
-    );
-    if (
-      ctx.readOnly &&
-      (gatewayOperation?.read_only !== true ||
-        gatewayOperation.destructive === true)
-    ) {
-      return { error: errorResult("This token is read-only.") };
-    }
-    return {
-      slug,
-      operationId,
-      known: Boolean(gatewayOperation),
-      readOnly: gatewayOperation?.read_only,
-      context: undefined,
-    };
-  }
+  if (slug === "gateway") return prepareGatewayCall(s, slug, operationId);
   const up = upstreams.find((u) => u.slug === slug);
   if (!up) {
     return {
@@ -275,7 +282,7 @@ export async function prepareCall(
       }
     }
     const validation = validateOperationInput(operation?.input_schema, input);
-    if (validation.error)
+    if (isNonEmpty(validation.error))
       return {
         error: errorResult(
           `Invalid input for "${slug}:${operationId}": ${validation.error}`,
@@ -288,7 +295,9 @@ export async function prepareCall(
       readOnly: operation?.read_only,
       context,
       up,
-      ...(validation.warning ? { warning: validation.warning } : {}),
+      ...(isNonEmpty(validation.warning)
+        ? { warning: validation.warning }
+        : {}),
     };
   } catch (err) {
     return { error: upstreamFailure(up, slug, err) };
@@ -312,7 +321,7 @@ const attentionEntry = (
   server: up.slug,
   status: outcome.status,
   label: HEALTH_LABEL[outcome.status],
-  ...(outcome.reason ? { reason: outcome.reason } : {}),
+  ...(isNonEmpty(outcome.reason) ? { reason: outcome.reason } : {}),
   fix: fixFor(
     outcome.status,
     {
@@ -323,7 +332,7 @@ const attentionEntry = (
     },
     DASHBOARD_ATTENTION_URL,
   ),
-  ...(reference ? { reference } : {}),
+  ...(isNonEmpty(reference) ? { reference } : {}),
 });
 
 /** Human-readable failure for an upstream that can't be called. */

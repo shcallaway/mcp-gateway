@@ -1,3 +1,4 @@
+import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 /**
  * Gateway-wide Tailscale connection, managed at runtime from stored settings
  * (tailnet_settings) rather than boot-time env vars.
@@ -20,8 +21,6 @@
  * unreachable control plane) still park in an error state — retrying those
  * forever would hammer Tailscale with a credential only the owner can fix.
  */
-
-import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,11 +38,13 @@ import { open, seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { tailnetSettings, user } from "./db/schema.js";
 import { hostSuffixesFor } from "./network-hosts.js";
+import { isNonEmpty } from "./strings.js";
 import {
   currentPersonalSuffixes,
   personalTailnetState,
 } from "./tailnet-serve.js";
 import { dnsQueryResolver, run, startShim } from "./tailnet-shim.js";
+import { parseTailnetStatus } from "./tailnet-status.js";
 import {
   describeExit,
   OutputRing,
@@ -335,7 +336,7 @@ async function reconcile(): Promise<void> {
   ownerUserId = row.userId;
   await stop();
   if (!row.enabled) return;
-  if (!row.authKeyCiphertext) {
+  if (!isNonEmpty(row.authKeyCiphertext)) {
     state = { phase: "error", message: "enabled, but no auth key is stored" };
     return;
   }
@@ -412,10 +413,11 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
     ]);
     if (status.ok) {
       try {
-        const parsed = JSON.parse(status.stdout) as {
-          Self?: { DNSName?: string; TailscaleIPs?: string[] };
-        };
-        if (parsed.Self?.DNSName) {
+        const parsed = parseTailnetStatus(status.stdout);
+        if (
+          typeof parsed.Self?.DNSName === "string" &&
+          parsed.Self.DNSName !== ""
+        ) {
           org.dnsName = parsed.Self.DNSName.replace(/\.$/, "");
         }
         if (parsed.Self?.TailscaleIPs) org.ips = parsed.Self.TailscaleIPs;
@@ -436,8 +438,8 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
     hostname: row.hostname,
     status: org.status,
   };
-  if (org.error) view.error = org.error;
-  if (org.dnsName) view.dnsName = org.dnsName;
+  if (isNonEmpty(org.error)) view.error = org.error;
+  if (isNonEmpty(org.dnsName)) view.dnsName = org.dnsName;
   if (org.ips) view.ips = org.ips;
   return view;
 }

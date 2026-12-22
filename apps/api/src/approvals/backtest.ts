@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 /**
  * Auto mode backtest (PRDs/MCP gateway approval modes, rollout step 1):
  * replay the operator's decided approval history through the judge, each call
@@ -8,13 +9,12 @@
  * pinned tool, not a new-recipient or outside-owner rule, and decided by a
  * human (mode and auto rows are skipped).
  */
-
-import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalPolicies, approvalRequests } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { batchBacktest } from "./backtest-batches.js";
 import {
   type JudgeInput,
@@ -24,6 +24,7 @@ import {
 } from "./judge.js";
 import { checkShaOnMain } from "./main-check.js";
 import { isPinnedTool } from "./policy.js";
+import { parseShard } from "./shard.js";
 
 export const backtestInputSchema = z.strictObject({
   days: z.number().int().min(1).max(365).default(90),
@@ -189,7 +190,7 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
       days,
       limit: Math.min(limit, 300),
       details,
-      ...(shard ? { shard } : {}),
+      ...(isNonEmpty(shard) ? { shard } : {}),
       ...(synthetic !== undefined ? { synthetic } : {}),
       ...(history !== undefined ? { history } : {}),
     });
@@ -208,7 +209,7 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
         }),
       ),
     };
-  if (!config.APPROVAL_JUDGE_API_KEY)
+  if (!isNonEmpty(config.APPROVAL_JUDGE_API_KEY))
     return {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",
@@ -267,12 +268,10 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
   );
   const denied = eligible.filter((r) => r.status === "denied");
   const approved = eligible.filter((r) => r.status !== "denied");
-  const [shardIndex, shardCount] = (shard ?? "0/1").split("/").map(Number) as [
-    number,
-    number,
-  ];
-  if (!shardCount || shardIndex >= shardCount)
+  const parsedShard = parseShard(shard);
+  if (parsedShard === null)
     return { ok: false, error: "shard must be i/n with i < n" };
+  const { shardIndex, shardCount } = parsedShard;
   const approvedShard = approved.filter(
     (_, i) => i % shardCount === shardIndex,
   );

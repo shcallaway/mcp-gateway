@@ -2,7 +2,6 @@ import type {
   BulkDecisionResult,
   DecisionResult,
 } from "@shcallaway/approvals-protocol";
-import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import type { Hono } from "hono";
 import {
   approvalPolicySchema,
@@ -43,12 +42,15 @@ import {
   registerPasskey,
   registrationOptions,
   stepUpOptions,
+  isPresent,
 } from "../approvals/webauthn.js";
 import {
   webhookAllowedBy,
   webhookMethod,
 } from "../approvals/webhook-config.js";
+import { recordOf } from "../guards.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import {
   type Variables,
   json,
@@ -81,7 +83,7 @@ function registerPasskeyAndRequestRoutes(app: App): void {
   // Adding a passkey once one exists needs a step-up with an existing one, so a
   // stolen session can't enroll the attacker's authenticator.
   app.post(`${prefix}/passkeys/options`, async (c) => {
-    const body = (await json(c)) as { assertion?: unknown };
+    const body = recordOf(await json(c));
     const denied = await requireStepUp(c, "passkey-add", body);
     if (denied) return denied;
     const options = await registrationOptions(
@@ -96,16 +98,14 @@ function registerPasskeyAndRequestRoutes(app: App): void {
 
   app.post(`${prefix}/passkeys`, async (c) => {
     const userId = c.get("userId");
-    const body = (await json(c)) as {
-      response?: RegistrationResponseJSON;
-      name?: string;
-    };
-    if (!body.response) return c.json({ error: "missing response" }, 400);
+    const body = recordOf(await json(c));
+    if (body.response === undefined || body.response === null)
+      return c.json({ error: "missing response" }, 400);
     try {
       const ok = await registerPasskey(
         userId,
         body.response,
-        body.name ?? "Passkey",
+        typeof body.name === "string" ? body.name : "Passkey",
       );
       if (!ok) return c.json({ error: "passkey verification failed" }, 400);
     } catch (err) {
@@ -120,7 +120,7 @@ function registerPasskeyAndRequestRoutes(app: App): void {
   });
 
   app.post(`${prefix}/passkeys/:id/delete`, async (c) => {
-    const body = (await json(c)) as { assertion?: unknown };
+    const body = recordOf(await json(c));
     const denied = await requireStepUp(c, "passkey-delete", body);
     if (denied) return denied;
     await deletePasskey(c.get("userId"), c.req.param("id"));
@@ -146,19 +146,22 @@ function registerPasskeyAndRequestRoutes(app: App): void {
     const row = await getRequest(userId, id);
     if (!row) return c.json({ error: "not found" }, 404);
     if (row.status !== "pending") return alreadyDecided(c, row.status);
-    if (row.batchId)
+    if (isNonEmpty(row.batchId))
       return c.json(
         { error: "this request is part of a batch; decide on the batch page" },
         409,
       );
     const hook = c.get("webhook");
     const label = c.get("approverLabel");
-    let method = label ?? (hook ? webhookMethod(hook) : "web");
-    if (label && row.strength === "strong")
+    let method = label ?? (isNonEmpty(hook) ? webhookMethod(hook) : "web");
+    if (isNonEmpty(label) && row.strength === "strong")
       return c.json({ error: "passkey_required" }, 403);
-    if (label && !webhookAllowedBy(await getPolicy(userId, row.upstreamSlug)))
+    if (
+      isNonEmpty(label) &&
+      !webhookAllowedBy(await getPolicy(userId, row.upstreamSlug))
+    )
       return c.json({ error: "method_not_allowed" }, 403);
-    if (hook && parsed.data.decision === "approved") {
+    if (isNonEmpty(hook) && parsed.data.decision === "approved") {
       // Webhook frontends never hold a passkey: strong requests are approved
       // on the web only, and a server's policy can switch webhooks off.
       if (row.strength === "strong")
@@ -195,9 +198,9 @@ function registerPasskeyAndRequestRoutes(app: App): void {
     }
     notifyDecided({ id, status: decided.status, via: viaOf(method) });
     if (decided.status === "approved")
-      void runApproved(id).catch((err: unknown) =>
-        console.error("[approvals] run failed", describeError(err)),
-      );
+      void runApproved(id).catch((err: unknown) => {
+        console.error("[approvals] run failed", describeError(err));
+      });
     return c.json({
       ok: true,
       status: decided.status,
@@ -241,8 +244,8 @@ function registerBatchRoutes(app: App): void {
     const ids = selectionOf(parsed.data) ?? [];
     const hook = c.get("webhook");
     const label = c.get("approverLabel");
-    const via = label ?? (hook ? webhookMethod(hook) : "web");
-    if (label) {
+    const via = label ?? (isNonEmpty(hook) ? webhookMethod(hook) : "web");
+    if (isNonEmpty(label)) {
       const batch = await getBatch(userId, id);
       if (!batch) return c.json({ error: "not found" }, 404);
       if (batch.status !== "pending") return alreadyDecided(c, batch.status);
@@ -268,9 +271,9 @@ function registerBatchRoutes(app: App): void {
         return c.json({ ok: true, status: "denied" } satisfies DecisionResult);
       }
       const sel = await checkSelection(userId, id, ids);
-      if (label && sel.strong)
+      if (isNonEmpty(label) && sel.strong)
         return c.json({ error: "passkey_required" }, 403);
-      if (hook) {
+      if (isNonEmpty(hook)) {
         // Webhook frontends approve a whole non-strong batch or nothing: no
         // partial selections (the gateway skips everything after an unticked
         // item), no strong items, and every server's policy must allow it.
@@ -294,7 +297,7 @@ function registerBatchRoutes(app: App): void {
         const allowed = previewsOf(sel.batch)
           .filter((p) => p.gated)
           .every((p) => webhookAllowedBy(policies.get(p.slug) ?? null));
-        if (!allowed || parsed.data.assertion)
+        if (!allowed || isPresent(parsed.data.assertion))
           return c.json(
             {
               error: "method_not_allowed",
@@ -304,7 +307,11 @@ function registerBatchRoutes(app: App): void {
           );
       }
       let method = via;
-      if (!hook && !label && (sel.strong || parsed.data.assertion)) {
+      if (
+        !isNonEmpty(hook) &&
+        !isNonEmpty(label) &&
+        (sel.strong || isPresent(parsed.data.assertion))
+      ) {
         const ok = await verifyOrFalse(
           userId,
           `batch:${id}:${sel.digest}`,
@@ -354,7 +361,11 @@ function registerMultiRoutes(app: App): void {
     const userId = c.get("userId");
     const parsed = batchDecisionV1Schema.safeParse(await json(c));
     const selected = parsed.success ? selectionOf(parsed.data) : undefined;
-    if (!parsed.success || !selected?.length)
+    if (
+      !parsed.success ||
+      typeof selected?.length !== "number" ||
+      selected.length === 0
+    )
       return c.json({ error: "invalid decision" }, 400);
     try {
       const sel = await checkMulti(userId, selected);
@@ -370,7 +381,7 @@ function registerMultiRoutes(app: App): void {
         return c.json({ ok: true, status: "denied", denied });
       }
       let method = "web";
-      if (sel.strong || parsed.data.assertion) {
+      if (sel.strong || isPresent(parsed.data.assertion)) {
         const ok = await verifyOrFalse(
           userId,
           `multi:${sel.digest}`,
@@ -453,7 +464,7 @@ function registerBulkRoutes(app: App): void {
     const slug = c.req.param("slug");
     if (slug !== "gateway" && !upstreamSlugSchema.safeParse(slug).success)
       return c.json({ error: "invalid slug" }, 400);
-    const body = (await json(c)) as { policy?: unknown; assertion?: unknown };
+    const body = recordOf(await json(c));
     const parsed =
       body.policy === null ? null : approvalPolicySchema.safeParse(body.policy);
     if (parsed && !parsed.success)

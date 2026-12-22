@@ -1,15 +1,16 @@
+import { isObject, recordOf } from "../guards.js";
+import { describeError } from "../log.js";
 /**
  * Runs an approved request with its exact stored (hash-checked) args, once:
  * whoever wins the atomic approved -> executing claim runs it, so the held
  * MCP call, the approvals app and approval_result can all trigger it safely.
  */
-
-import { describeError } from "../log.js";
 import { connFromRow } from "../mcp/conn.js";
 import { UpstreamAuthError } from "../mcp/errors.js";
 import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
-import { type Credential, recordAudit } from "../security.js";
+import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { getOwnedUpstreamBySlug } from "../upstreams-service.js";
 import { isManageChange } from "./manage.js";
 import { recordRecipients } from "./recipients.js";
@@ -43,7 +44,7 @@ export async function runCall(call: {
   approval?: { id: string; decidedBy: string | null; via: string | null };
 }): Promise<CallResult> {
   const operationId = call.operationId.slice(call.slug.length + 1);
-  const input = (call.input ?? {}) as Record<string, unknown>;
+  const input = recordOf(call.input);
   try {
     if (call.slug === "gateway") {
       const value = await executeGatewayOp(call.userId, operationId, input, {
@@ -56,7 +57,7 @@ export async function runCall(call: {
       };
     }
     const upstream = await getOwnedUpstreamBySlug(call.userId, call.slug);
-    if (!upstream?.enabled)
+    if (upstream?.enabled !== true)
       return {
         isError: true,
         content: [
@@ -66,16 +67,15 @@ export async function runCall(call: {
           },
         ],
       };
-    const context = call.context as Record<string, unknown> | null | undefined;
+    const context = isObject(call.context) ? call.context : undefined;
     const result = await executeOnUpstream(
       connFromRow(upstream),
       operationId,
       input,
-      context ?? undefined,
+      context,
     );
     const content = (result.content ?? []).filter(
-      (c): c is Text =>
-        c.type === "text" && typeof (c as Text).text === "string",
+      (c): c is Text => c.type === "text" && typeof c.text === "string",
     );
     return {
       isError: result.isError === true,
@@ -96,7 +96,7 @@ export async function runCall(call: {
         {
           type: "text",
           text:
-            err instanceof UpstreamAuthError && err.reason
+            err instanceof UpstreamAuthError && isNonEmpty(err.reason)
               ? `Approved call failed: ${err.reason} (reference ${reference}).`
               : `Approved call failed (reference ${reference}).`,
         },
@@ -138,7 +138,11 @@ export async function runApproved(id: string): Promise<void> {
   const result = await run(row);
   await storeResult(row, result);
   // An approved new_recipient send that succeeded: its recipients are known now.
-  if (!result.isError && row.recipientKeys?.length)
+  if (
+    !result.isError &&
+    typeof row.recipientKeys?.length === "number" &&
+    row.recipientKeys.length !== 0
+  )
     await recordRecipients(
       row.userId,
       row.upstreamSlug,
@@ -155,7 +159,7 @@ export async function runApproved(id: string): Promise<void> {
       {
         userId: row.userId,
         credential: {
-          kind: row.credentialKind as Credential["kind"],
+          kind: row.credentialKind,
           id: row.credentialId,
           label: row.credentialLabel,
         },
@@ -164,7 +168,7 @@ export async function runApproved(id: string): Promise<void> {
         approvalRequestId: row.id,
       },
       null,
-    ).catch((err: unknown) =>
-      console.error("[approvals] manage audit failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[approvals] manage audit failed", describeError(err));
+    });
 }

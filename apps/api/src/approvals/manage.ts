@@ -1,3 +1,11 @@
+import {
+  type ApprovalPolicyInput,
+  networkOfInput,
+  type UpstreamNetwork,
+  tailnetSettingsUpdateSchema,
+  upstreamCreateSchema,
+  upstreamUpdateSchema,
+} from "shared";
 /**
  * Approval-gated management for tokens holding the "manage_gated" scope.
  *
@@ -23,21 +31,16 @@
  * (bearer tokens, OAuth client secrets, tailnet auth keys, secret-looking URL
  * query values) never appear in it.
  */
-
-import {
-  type ApprovalPolicyInput,
-  networkOfInput,
-  type UpstreamNetwork,
-  upstreamUpdateSchema,
-} from "shared";
 import { z } from "zod";
 
+import { prop } from "../guards.js";
 import { truncate, wellFormed } from "../json-safe.js";
 import {
   gatewayOpsCatalog,
   parseGatewayOpInput,
   resolveModeToken,
 } from "../mcp/gateway-ops.js";
+import { isNonEmpty } from "../strings.js";
 import { TailnetAccessError, tailnetView } from "../tailnet.js";
 import {
   getOwnedUpstreamBySlug,
@@ -70,13 +73,14 @@ export function isAutoApprovedManageChange(
   if (operationId === "connect_oauth") return true;
   // Back to the normal policy only tightens: no approval needed.
   if (operationId === "set_approval_mode")
-    return (input as { mode?: unknown } | null | undefined)?.mode === "policy";
+    return prop(input, "mode") === "policy";
   if (operationId !== "add_server") return false;
-  const added = (input ?? {}) as { network?: unknown; useTailnet?: unknown };
+  const network = prop(input, "network");
+  const useTailnet = prop(input, "useTailnet");
   // Only an explicit public network (or none at all, the default) runs
   // unattended; anything else, including an unrecognized value, is held.
-  if (added.network !== undefined) return added.network === "public";
-  return added.useTailnet === undefined || added.useTailnet === false;
+  if (network !== undefined) return network === "public";
+  return useTailnet === undefined || useTailnet === false;
 }
 
 /** Rule recorded on manage_gated changes that run without approval. */
@@ -139,7 +143,7 @@ function serverSummary(row: Awaited<ReturnType<typeof existing>>) {
   return {
     slug: view.slug,
     name: view.name,
-    url: view.url ? previewUrl(view.url) : null,
+    url: isNonEmpty(view.url) ? previewUrl(view.url) : null,
     auth_type: view.authType,
     network: view.network,
     enabled: view.enabled,
@@ -180,30 +184,28 @@ type HoldFn = (
   preview: Record<string, unknown>,
 ) => ManageHold;
 
+const slugInputSchema = z.object({ slug: z.string() });
+const notesInputSchema = z.object({
+  slug: z.string(),
+  notes: z.string().nullable(),
+});
+const modeInputSchema = z.object({
+  token: z.string(),
+  mode: z.enum(["policy", "read-only", "auto", "yolo"]),
+  ttl: z.string().optional(),
+  server: z.string().optional(),
+});
+
 async function holdAddServer(
   userId: string,
   input: unknown,
   hold: HoldFn,
   pendingAdds: PendingAdds | undefined,
 ): Promise<ManageHold> {
-  const v = input as {
-    slug: string;
-    name: string;
-    url: string;
-    authType: string;
-    network?: UpstreamNetwork;
-    useTailnet?: boolean;
-    description?: string;
-    notes?: string;
-    authToken?: string;
-    oauthClientId?: string;
-    oauthClientSecret?: string;
-    oauthRedirectMode?: string;
-    oauthLoopbackPort?: number;
-    approval?: unknown;
-  };
+  const v = upstreamCreateSchema.parse(input);
+
   if (
-    pendingAdds?.has(v.slug) ||
+    pendingAdds?.has(v.slug) === true ||
     (await getOwnedUpstreamBySlug(userId, v.slug))
   )
     throw new UpstreamServiceError(
@@ -218,16 +220,22 @@ async function holdAddServer(
     network: networkOfInput(v) ?? "public",
     description: v.description ?? null,
     notes: clip(v.notes),
-    ...(v.oauthRedirectMode
+    ...(isNonEmpty(v.oauthRedirectMode)
       ? { oauth_redirect_mode: v.oauthRedirectMode }
       : {}),
-    ...(v.oauthLoopbackPort
+    ...(typeof v.oauthLoopbackPort === "number" && v.oauthLoopbackPort !== 0
       ? { oauth_loopback_port: v.oauthLoopbackPort }
       : {}),
-    ...(v.authToken ? { bearer_token: MASKED_NEW } : {}),
-    ...(v.oauthClientId ? { oauth_client_id: plain(v.oauthClientId) } : {}),
-    ...(v.oauthClientSecret ? { oauth_client_secret: MASKED_NEW } : {}),
-    ...(v.approval ? { approval_policy: v.approval } : {}),
+    ...(isNonEmpty(v.authToken) ? { bearer_token: MASKED_NEW } : {}),
+    ...(isNonEmpty(v.oauthClientId)
+      ? { oauth_client_id: plain(v.oauthClientId) }
+      : {}),
+    ...(isNonEmpty(v.oauthClientSecret)
+      ? { oauth_client_secret: MASKED_NEW }
+      : {}),
+    ...(v.approval !== undefined && v.approval !== null
+      ? { approval_policy: v.approval }
+      : {}),
   });
 }
 
@@ -299,17 +307,21 @@ async function holdUpdateServer(
     };
   if (patch.authToken !== undefined)
     changes.bearer_token = {
-      was: row.authTokenCiphertext ? "[set]" : "[none]",
+      was: isNonEmpty(row.authTokenCiphertext) ? "[set]" : "[none]",
       becomes: MASKED_NEW,
     };
   if (patch.oauthClientId !== undefined)
     changes.oauth_client_id = {
-      was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
+      was: isNonEmpty(row.oauthClientInfoCiphertext)
+        ? "[stored client]"
+        : "[none]",
       becomes: plain(patch.oauthClientId),
     };
   if (patch.oauthClientSecret !== undefined)
     changes.oauth_client_secret = {
-      was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
+      was: isNonEmpty(row.oauthClientInfoCiphertext)
+        ? "[stored client]"
+        : "[none]",
       becomes: MASKED_NEW,
     };
   if (Object.keys(changes).length === 0)
@@ -348,7 +360,7 @@ async function holdRemoveServer(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const { slug } = input as { slug: string };
+  const { slug } = slugInputSchema.parse(input);
   return hold("strong", {
     server: serverSummary(await existing(userId, slug)),
   });
@@ -359,7 +371,7 @@ async function holdSetNotes(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const { slug, notes } = input as { slug: string; notes: string | null };
+  const { slug, notes } = notesInputSchema.parse(input);
   const row = await existing(userId, slug);
   return hold("any", {
     server: serverSummary(row),
@@ -372,11 +384,8 @@ async function holdSetTailnet(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const v = input as {
-    enabled?: boolean;
-    authKey?: string | null;
-    hostname?: string;
-  };
+  const v = tailnetSettingsUpdateSchema.parse(input);
+
   let current: { enabled: boolean; hostname: string | null } | null = null;
   try {
     current = await tailnetView(userId);
@@ -407,14 +416,10 @@ async function holdSetApprovalMode(
   input: unknown,
   hold: HoldFn,
 ): Promise<ManageHold> {
-  const v = input as {
-    token: string;
-    mode: "policy" | "read-only" | "auto" | "yolo";
-    ttl?: string;
-    server?: string;
-  };
+  const v = modeInputSchema.parse(input);
+
   const token = await resolveModeToken(userId, v.token);
-  if (v.server) await existing(userId, v.server);
+  if (isNonEmpty(v.server)) await existing(userId, v.server);
   if (!isLoosening(v.mode))
     return hold("any", {
       token: token.name,
@@ -445,7 +450,7 @@ async function holdConnectOauth(
   hold: HoldFn,
   pendingAdds: PendingAdds | undefined,
 ): Promise<ManageHold> {
-  const { slug } = input as { slug: string };
+  const { slug } = slugInputSchema.parse(input);
   const added = pendingAdds?.get(slug);
   if (added && !(await getOwnedUpstreamBySlug(userId, slug))) {
     if (added.authType !== "oauth")

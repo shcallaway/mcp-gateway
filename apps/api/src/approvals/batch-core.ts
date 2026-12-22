@@ -2,12 +2,15 @@
 import { createHash } from "node:crypto";
 
 import { and, asc, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
+import { parseJsonWith } from "../guards.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { type CallResult } from "./execute.js";
 import type { GateDecision } from "./policy.js";
 import { type RecipientLookup } from "./recipients.js";
@@ -72,6 +75,11 @@ export interface ItemPreview {
   judge?: { verdict: "approve" | "escalate"; reason: string };
 }
 
+/** Batch item rows are never shadow records; treat one defensively as pending. */
+export function itemStatusOf(status: RequestRow["status"]): ItemStatus {
+  return status === "shadow" ? "pending" : status;
+}
+
 export type ItemStatus =
   | "pending"
   | "approved"
@@ -91,11 +99,17 @@ export interface ItemState {
   reason?: string;
 }
 
-export interface SealedItem {
-  index: number;
-  input: unknown;
-  context: unknown;
-}
+const sealedItemSchema = z.object({
+  index: z.number(),
+  input: z.unknown(),
+  context: z.unknown(),
+});
+export type SealedItem = z.infer<typeof sealedItemSchema>;
+
+const callResultSchema = z.object({
+  isError: z.boolean(),
+  content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+});
 
 export class BatchError extends Error {
   constructor(
@@ -157,9 +171,9 @@ export function audit(
       via: credential.via ?? null,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] audit failed", describeError(err));
+  });
 }
 
 export const approver = (
@@ -220,11 +234,11 @@ export async function batchRequests(batchId: string): Promise<RequestRow[]> {
 }
 
 export function previewsOf(batch: BatchRow): ItemPreview[] {
-  return batch.itemsPreview as ItemPreview[];
+  return batch.itemsPreview;
 }
 
 export function stateOf(batch: BatchRow): Record<string, ItemState> {
-  return (batch.itemState ?? {}) as Record<string, ItemState>;
+  return batch.itemState;
 }
 
 export interface BatchItemView {
@@ -233,7 +247,7 @@ export interface BatchItemView {
   note: string | null;
   gated: boolean;
   id: string | null;
-  status: ItemStatus | "running";
+  status: Exclude<ItemStatus, "executing"> | "running";
   rule: string;
   strength: "any" | "strong";
   args_preview: unknown;
@@ -243,9 +257,9 @@ export interface BatchItemView {
 }
 
 function readSealedResult(value: string | undefined): CallResult | null {
-  if (!value) return null;
+  if (!isNonEmpty(value)) return null;
   try {
-    return JSON.parse(open(value)) as CallResult;
+    return parseJsonWith(callResultSchema, open(value));
   } catch {
     return null;
   }
@@ -261,9 +275,9 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
     let status: ItemStatus;
     let ranAt: string | null = null;
     let result: CallResult | null = null;
-    const row = p.request_id ? rows.get(p.request_id) : undefined;
+    const row = isNonEmpty(p.request_id) ? rows.get(p.request_id) : undefined;
     if (row) {
-      status = row.status as ItemStatus;
+      status = itemStatusOf(row.status);
       const stored: StoredResult | null = readResult(row);
       if (stored) {
         result = { isError: stored.isError, content: stored.content };
@@ -275,7 +289,7 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
       ranAt = s.ranAt ?? null;
       result =
         readSealedResult(s.result) ??
-        (s.reason
+        (isNonEmpty(s.reason)
           ? { isError: true, content: [{ type: "text", text: s.reason }] }
           : null);
       if (status === "pending" && batch.status === "expired")
@@ -326,9 +340,12 @@ export const skipResult = (reason: string) =>
   );
 
 export function sealedItems(batch: BatchRow): Map<number, SealedItem> {
-  if (!batch.itemsCiphertext) return new Map();
+  if (!isNonEmpty(batch.itemsCiphertext)) return new Map();
   try {
-    const items = JSON.parse(open(batch.itemsCiphertext)) as SealedItem[];
+    const items = parseJsonWith(
+      z.array(sealedItemSchema),
+      open(batch.itemsCiphertext),
+    );
     return new Map(items.map((i) => [i.index, i] as const));
   } catch {
     return new Map();

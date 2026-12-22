@@ -1,13 +1,14 @@
+import type { CatalogOperation } from "shared";
 /**
  * MCP-facing side of bulk approvals: gateway:execute_batch (validate, create,
  * one notification, one hold) and gateway:batch_result.
  */
-
-import type { CatalogOperation } from "shared";
 import { z } from "zod";
 
 import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
+import { parseJson } from "../guards.js";
+import { isNonEmpty } from "../strings.js";
 import {
   type BatchItemView,
   type BatchRow,
@@ -28,7 +29,7 @@ const contextField = z
     (v) => {
       if (typeof v !== "string") return v;
       try {
-        return JSON.parse(v);
+        return parseJson(v);
       } catch {
         return v;
       }
@@ -126,7 +127,7 @@ function itemOutcome(
   wrapped: string,
 ): { error: string } | { result: string } {
   if (item.status === "skipped") return { error: plain };
-  if (item.result?.isError) return { error: wrapped };
+  if (item.result?.isError === true) return { error: wrapped };
   return { result: wrapped };
 }
 
@@ -172,9 +173,9 @@ function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
         index: item.index,
         operation_id: item.operation_id,
         gated: item.gated,
-        ...(item.id ? { id: item.id } : {}),
+        ...(isNonEmpty(item.id) ? { id: item.id } : {}),
         status: item.status,
-        ...(item.ran_at ? { ran_at: item.ran_at } : {}),
+        ...(isNonEmpty(item.ran_at) ? { ran_at: item.ran_at } : {}),
         ...(resultText === null
           ? {}
           : itemOutcome(
@@ -201,7 +202,7 @@ async function finalBatchResult(
   const view = batchView(batch, await batchItems(batch), wrap);
   const note = batchNote(batch.status);
   return text(
-    note ? { ...view, note } : view,
+    isNonEmpty(note) ? { ...view, note } : view,
     batch.status === "denied" ||
       batch.status === "expired" ||
       batch.status === "failed",
@@ -235,7 +236,7 @@ export async function holdBatch(
       index: i.index,
       operation_id: i.operation_id,
       gated: i.gated,
-      ...(i.id ? { id: i.id } : {}),
+      ...(isNonEmpty(i.id) ? { id: i.id } : {}),
       status: i.status,
     })),
     message:

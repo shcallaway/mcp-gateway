@@ -1,11 +1,19 @@
 // Dashboard OIDC sign-in. MCP bearer auth is independent.
 import { genericOAuth } from "better-auth/plugins";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { z } from "zod";
 
 import { config } from "./config";
+import { readJson } from "./guards.js";
+import { isNonEmpty } from "./strings.js";
 
 // This is both the callback suffix and the stored account namespace.
 export const OIDC_PROVIDER_ID = config.OIDC_PROVIDER_ID;
+
+const discoverySchema = z.object({
+  issuer: z.string().optional(),
+  jwks_uri: z.string().optional(),
+});
 
 const allowedEmails = new Set(
   config.OIDC_ALLOWED_EMAILS.split(",")
@@ -63,7 +71,7 @@ async function verifiedClaims(
   clientId: string,
   jwks: ReturnType<typeof createRemoteJWKSet>,
 ): Promise<Record<string, unknown> | null> {
-  if (!idToken) return null;
+  if (!isNonEmpty(idToken)) return null;
   try {
     const { payload } = await jwtVerify(idToken, jwks, {
       issuer,
@@ -92,7 +100,7 @@ async function oidcUserInfo(
   if (config.OIDC_ACCESS === "allowlist" && !allowedEmails.has(primary))
     return null;
   const email = pickExistingEmail(await listUsers(), primary);
-  if (!email) return null;
+  if (!isNonEmpty(email)) return null;
   return {
     // better-auth derives the account id from `sub` for OIDC providers; without
     // it the callback fails with unable_to_get_user_info.
@@ -127,11 +135,8 @@ export function oidcPlugin(opts: {
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new Error("OIDC discovery failed");
-    const metadata = (await response.json()) as {
-      issuer?: string;
-      jwks_uri?: string;
-    };
-    if (metadata.issuer !== issuer || !metadata.jwks_uri)
+    const metadata = discoverySchema.parse(await readJson(response));
+    if (metadata.issuer !== issuer || !isNonEmpty(metadata.jwks_uri))
       throw new Error("OIDC discovery issuer or JWKS URI mismatch");
     const url = new URL(metadata.jwks_uri);
     if (

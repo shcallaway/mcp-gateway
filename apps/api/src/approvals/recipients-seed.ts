@@ -1,3 +1,4 @@
+import { and, eq, sql } from "drizzle-orm";
 /**
  * Backfill known_recipients from sends that already ran after an approval,
  * so conversations the operator has already approved don't ask once more. Runs
@@ -8,11 +9,10 @@
  * are skipped, never guessed.
  */
 
-import { and, eq, sql } from "drizzle-orm";
-
 import { db } from "../db/client.js";
 import { approvalRequests, knownRecipients } from "../db/schema.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import { loadPolicies } from "./policy-store.js";
 import { evaluatePolicy } from "./policy.js";
 import {
@@ -26,7 +26,7 @@ import { readResult } from "./store.js";
 const UNUSABLE = /^\[masked\]$|^\[nested\]$|… \[\d+ more chars\]$/;
 
 function resultJson(text: string | undefined): unknown {
-  if (!text) return undefined;
+  if (!isNonEmpty(text)) return undefined;
   const start = text.search(/[[{]/);
   if (start < 0) return undefined;
   try {
@@ -94,11 +94,11 @@ async function seedKnownRecipientsFromHistory(): Promise<void> {
 
 export function startKnownRecipientSeed(): void {
   setTimeout(() => {
-    seedKnownRecipientsFromHistory().catch((err: unknown) =>
+    seedKnownRecipientsFromHistory().catch((err: unknown) => {
       console.error(
         "[known-recipients] history seed failed",
         describeError(err),
-      ),
-    );
+      );
+    });
   }, 8_000);
 }

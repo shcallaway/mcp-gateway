@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+
+import { and, desc, eq } from "drizzle-orm";
 /**
  * Web Push notifier (PRDs/Approvals app, "Notifier bus"): wakes the approvals
  * browser or PWA when a request or batch is held. One adapter on the same
@@ -15,19 +18,17 @@
  * - A push service answering 404/410 deletes the row. Endpoints are limited
  *   to the browsers' push services, since the gateway POSTs to them.
  */
-
-import { createHash } from "node:crypto";
-
-import { and, desc, eq } from "drizzle-orm";
 import type { PushDevicesV1 } from "shared";
 import webpush from "web-push";
+import { z } from "zod";
 
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { pushSubscriptions } from "../db/schema.js";
+import { parseJsonWith, prop } from "../guards.js";
 import { describeError } from "../log.js";
-import type { ItemPreview } from "./batch-core.js";
+import { isNonEmpty } from "../strings.js";
 import type {
   ApprovalNotifier,
   PendingApproval,
@@ -65,10 +66,8 @@ export function isPushEndpoint(endpoint: string): boolean {
   );
 }
 
-export interface PushKeys {
-  p256dh: string;
-  auth: string;
-}
+const pushKeysSchema = z.object({ p256dh: z.string(), auth: z.string() });
+export type PushKeys = z.infer<typeof pushKeysSchema>;
 
 export interface PushMessage {
   title: string;
@@ -89,7 +88,7 @@ function messageFor(item: PendingApproval): PushMessage {
     return {
       title: "Approval needed",
       // A call the AI reviewer held says why, so the phone shows what to look at.
-      body: req.judgeReason
+      body: isNonEmpty(req.judgeReason)
         ? `${clip(`${req.credentialLabel} · ${req.operationId}`)}\n${clip(req.judgeReason, 140)}`
         : clip(`${req.credentialLabel} · ${req.operationId}`),
       url: `/r/${encodeURIComponent(req.id)}`,
@@ -100,7 +99,7 @@ function messageFor(item: PendingApproval): PushMessage {
   const n = batch.gatedCount;
   // The AI reviewer's flags (approvals/batch.ts item previews): say how many
   // and why the first, so the phone shows what to look at.
-  const flagged = (batch.itemsPreview as ItemPreview[]).filter(
+  const flagged = batch.itemsPreview.filter(
     (p) => p.judge?.verdict === "escalate",
   );
   const head = clip(
@@ -230,7 +229,7 @@ async function sendOne(
   const vapid = config.vapid;
   if (!vapid) return "failed";
   try {
-    const keys = JSON.parse(open(row.keysSealed)) as PushKeys;
+    const keys = parseJsonWith(pushKeysSchema, open(row.keysSealed));
     await webpush.sendNotification({ endpoint: row.endpoint, keys }, payload, {
       TTL: TTL_SECONDS,
       urgency: "high",
@@ -247,7 +246,7 @@ async function sendOne(
       .where(eq(pushSubscriptions.id, row.id));
     return "sent";
   } catch (err) {
-    const status = (err as { statusCode?: number }).statusCode;
+    const status = prop(err, "statusCode");
     if (status === 404 || status === 410) {
       await db
         .delete(pushSubscriptions)
@@ -255,7 +254,7 @@ async function sendOne(
       return "removed";
     }
     console.error(
-      `[approvals:push] send failed (${status ?? "no status"})`,
+      `[approvals:push] send failed (${typeof status === "number" ? status : "no status"})`,
       describeError(err),
     );
     return "failed";
@@ -272,7 +271,7 @@ export async function sendPush(
     .select()
     .from(pushSubscriptions)
     .where(
-      endpoint
+      isNonEmpty(endpoint)
         ? and(
             eq(pushSubscriptions.userId, userId),
             eq(pushSubscriptions.endpoint, endpoint),
@@ -308,14 +307,14 @@ export const webpushNotifier: ApprovalNotifier = {
       item.kind === "request" ? item.request.userId : item.batch.userId;
     // Fire and forget: the held call's reply never waits on a push service.
     void sendPush(userId, messageFor(item))
-      .then((o) =>
+      .then((o) => {
         console.log(
           `[approvals:push] ${id} sent=${o.sent} failed=${o.failed} removed=${o.removed}`,
-        ),
-      )
-      .catch((err: unknown) =>
-        console.error("[approvals:push] pending failed", describeError(err)),
-      );
+        );
+      })
+      .catch((err: unknown) => {
+        console.error("[approvals:push] pending failed", describeError(err));
+      });
     // Not an actionable card: the web alert fallback still runs.
     return Promise.resolve(false);
   },

@@ -54,7 +54,9 @@ export class StaleCache<V> {
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<typeof TIMED_OUT>((resolve) => {
-      timer = setTimeout(() => resolve(TIMED_OUT), this.opts.raceMs);
+      timer = setTimeout(() => {
+        resolve(TIMED_OUT);
+      }, this.opts.raceMs);
     });
     try {
       const result = await Promise.race([pending, timeout]);

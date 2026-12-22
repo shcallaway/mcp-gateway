@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 /** Browser-visible settings served by the dashboard host, not the build. */
 declare global {
   interface Window {
@@ -22,7 +24,7 @@ class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function request(path: string, init?: RequestInit): Promise<unknown> {
   const headers = new Headers(init?.headers);
   if (!headers.has("content-type"))
     headers.set("content-type", "application/json");
@@ -34,12 +36,30 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let message = res.statusText;
     try {
-      const body = (await res.json()) as { error?: string };
-      if (body.error) message = body.error;
+      const body: unknown = await res.json();
+      if (isObject(body) && typeof body.error === "string" && body.error !== "")
+        message = body.error;
     } catch {
       // non-json error body
     }
     throw new ApiError(res.status, message);
   }
-  return res.json() as Promise<T>;
+  const body: unknown = await res.json();
+  return body;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Call the API and return the untrusted JSON body. */
+export const api = request;
+
+/** Call the API and validate the JSON body against `schema`. */
+export async function apiTyped<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  init?: RequestInit,
+): Promise<z.output<S>> {
+  return schema.parse(await request(path, init));
 }
