@@ -115,7 +115,7 @@ function menuOf(
 
 function operationsText(u: UpstreamView): string | null {
   if (u.queryFirst === true) return "Query-first";
-  if (u.operationCount === null || u.operationCount === undefined) return null;
+  if (u.operationCount === null) return null;
   return `${u.operationCount} operations`;
 }
 
