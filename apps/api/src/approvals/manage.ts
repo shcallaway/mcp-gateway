@@ -236,7 +236,9 @@ async function holdAddServer(
     ...(typeof v.oauthClientSecret === "string" && v.oauthClientSecret !== ""
       ? { oauth_client_secret: MASKED_NEW }
       : {}),
-    ...(v.approval ? { approval_policy: v.approval } : {}),
+    ...(v.approval !== undefined && v.approval !== null
+      ? { approval_policy: v.approval }
+      : {}),
   });
 }
 

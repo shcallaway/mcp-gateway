@@ -450,7 +450,7 @@ export function ApproverClients() {
                       copyLabel="Copy environment variables"
                       wrap
                     />
-                    {reveal.railway && railwayVariables && (
+                    {reveal.railway && railwayVariables !== undefined && (
                       <p>
                         Open{" "}
                         <TextLink

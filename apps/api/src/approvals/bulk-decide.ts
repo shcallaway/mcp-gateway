@@ -36,6 +36,7 @@ import { notifyDecided } from "./notifier.js";
 import { loadPolicies } from "./policy-store.js";
 import { canonicalJson } from "./redact.js";
 import { decide, expireStale, type RequestRow, viaOf } from "./store.js";
+import { isPresent } from "./webauthn.js";
 import { webhookAllowedBy } from "./webhook-config.js";
 
 type BulkKind = "request" | "batch";
@@ -404,7 +405,7 @@ export async function decideBulk(
   if (
     (typeof approverLabel !== "string" || approverLabel === "") &&
     decision === "approved" &&
-    (needsPasskey || assertion)
+    (needsPasskey || isPresent(assertion))
   ) {
     if (!(await verify(bulkKey(loaded.digest), assertion)))
       throw new BulkError(403, "passkey verification failed");

@@ -102,7 +102,7 @@ export function recipientLookupFor(
       slug,
       operation,
       args,
-      context && typeof context === "object"
+      context !== null && typeof context === "object"
         ? { [slug]: context as Record<string, unknown> }
         : undefined,
     );

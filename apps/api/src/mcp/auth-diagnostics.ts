@@ -82,7 +82,9 @@ function describeRequest(init: RequestInit | undefined): string | null {
   if (!body.startsWith("{") && !body.startsWith("[")) return null;
   try {
     const parsed = JSON.parse(body) as unknown;
-    const msg = Array.isArray(parsed) ? parsed[0] : parsed;
+    const msg: unknown = Array.isArray(parsed)
+      ? (parsed[0] as unknown)
+      : parsed;
     const method = (msg as { method?: unknown } | null | undefined)?.method;
     if (typeof method !== "string") return null;
     const name = (msg as { params?: { name?: unknown } } | null | undefined)

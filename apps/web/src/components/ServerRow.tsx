@@ -149,7 +149,8 @@ export function ServerRow({
   const showSignIn =
     u.authType === "oauth" &&
     u.oauthRedirectMode === "loopback" &&
-    (u.oauthAwaitingPaste || signInLink);
+    (u.oauthAwaitingPaste ||
+      (typeof signInLink === "string" && signInLink !== ""));
   return (
     <Fragment>
       <TableRow>
@@ -160,7 +161,7 @@ export function ServerRow({
               ? "Local agent · stdio"
               : (u.description ?? u.url)}
           </div>
-          {t && <TestOutcome result={t} />}
+          {t !== undefined && <TestOutcome result={t} />}
           <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
             <Badge tone={statusTone}>{statusLabel}</Badge>
             {primary && (

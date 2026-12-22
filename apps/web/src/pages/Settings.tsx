@@ -134,13 +134,16 @@ export function Settings() {
                 },
               ]}
             />
-            {tailnet.status === "error" && tailnet.error && (
-              <Alert tone="danger">
-                <AlertDescription>{tailnet.error}</AlertDescription>
-              </Alert>
-            )}
+            {tailnet.status === "error" &&
+              typeof tailnet.error === "string" &&
+              tailnet.error !== "" && (
+                <Alert tone="danger">
+                  <AlertDescription>{tailnet.error}</AlertDescription>
+                </Alert>
+              )}
             {tailnet.networks.personal.status === "error" &&
-              tailnet.networks.personal.error && (
+              typeof tailnet.networks.personal.error === "string" &&
+              tailnet.networks.personal.error !== "" && (
                 <Alert tone="danger">
                   <AlertDescription>
                     {tailnet.networks.personal.error}

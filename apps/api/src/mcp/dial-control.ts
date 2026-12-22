@@ -34,7 +34,7 @@ export function jittered(ms: number, random = Math.random): number {
 /** HTTP 429 from the MCP transport (the request was refused, never processed). */
 export function isThrottled(err: unknown): boolean {
   let cur: unknown = err;
-  for (let depth = 0; depth < 4 && cur; depth++) {
+  for (let depth = 0; depth < 4 && cur !== null && cur !== undefined; depth++) {
     if (cur instanceof StreamableHTTPError && cur.code === 429) return true;
     cur = (cur as { cause?: unknown }).cause;
   }

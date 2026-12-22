@@ -224,7 +224,7 @@ function similarity(a: Set<string>, b: Set<string>): number {
 }
 
 const argKeys = (args: unknown): string[] =>
-  args && typeof args === "object" && !Array.isArray(args)
+  args !== null && typeof args === "object" && !Array.isArray(args)
     ? Object.keys(args)
     : [];
 

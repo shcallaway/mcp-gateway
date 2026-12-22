@@ -136,13 +136,13 @@ function windowCovers(
  * anything strong.
  */
 export function windowEligible(
-  call: { slug: string; forced?: unknown },
+  call: { slug: string; forced?: object },
   decision: GateDecision,
 ): boolean {
   return (
     decision.gated &&
     call.slug !== "gateway" &&
-    !call.forced &&
+    call.forced === undefined &&
     decision.strength !== "strong" &&
     decision.pinned !== true &&
     decision.recipient === undefined &&
@@ -156,7 +156,7 @@ export function windowEligible(
  */
 export async function coveringWindow(
   userId: string,
-  call: { slug: string; operationId: string; forced?: unknown },
+  call: { slug: string; operationId: string; forced?: object },
   decision: GateDecision,
   /** Kinds that may cover this call (batches accept only `all`). */
   kinds: readonly AutoApproveKind[] = ["all", "ai"],

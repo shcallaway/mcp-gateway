@@ -8,6 +8,7 @@ import {
   type StepUpPurpose,
   verifyAssertion,
   verifyStepUp,
+  isPresent,
 } from "../approvals/webauthn.js";
 import { ignoreError } from "../async-utils.js";
 import { describeError } from "../log.js";
@@ -104,7 +105,7 @@ export async function verifyOrFalse(
   assertion: unknown,
   what: string,
 ): Promise<boolean> {
-  if (!assertion) return false;
+  if (!isPresent(assertion)) return false;
   return verifyAssertion(
     userId,
     key,

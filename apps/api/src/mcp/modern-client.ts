@@ -119,7 +119,7 @@ export interface ModernSession {
 
 /** Transport options for the upstream's credential: OAuth provider, bearer token, or none. */
 function transportAuth(authProvider: unknown, authToken: string | undefined) {
-  if (authProvider)
+  if (authProvider !== null && authProvider !== undefined)
     return { authProvider: authProvider as OAuthClientProvider };
   if (typeof authToken === "string" && authToken !== "")
     return {

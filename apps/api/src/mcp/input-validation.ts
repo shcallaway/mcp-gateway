@@ -48,7 +48,7 @@ export function validateOperationInput(
       const dialect = typeof declared === "string" ? declared : "";
       const ajv = validatorForDialect(dialect);
       validate = ajv.compile(schema);
-      if ("$async" in validate && validate.$async) validate = null;
+      if ("$async" in validate && validate.$async === true) validate = null;
     } catch {
       validate = null;
     }

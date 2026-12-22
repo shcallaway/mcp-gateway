@@ -19,7 +19,8 @@ export function describeExit(
   code: number | null,
   signal: string | number | null,
 ): string {
-  if (signal) return `signal ${signal}`;
+  if (signal !== null && signal !== "" && signal !== 0)
+    return `signal ${signal}`;
   if (code !== null) return `exit code ${code}`;
   return "unknown cause";
 }

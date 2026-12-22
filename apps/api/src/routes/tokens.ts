@@ -225,7 +225,7 @@ export const tokensRoute = new Hono<Env>()
       if (!row) return c.json({ error: "not found" }, 404);
       const scopes = row.scopes
         .split(",")
-        .filter((scope) => scope && scope !== "manage_gated");
+        .filter((scope) => scope !== "" && scope !== "manage_gated");
       if (parsed.data.manageGated) {
         // gateway:* ops ride the /mcp connection, which needs "execute".
         if (!scopes.includes("execute")) scopes.unshift("execute");

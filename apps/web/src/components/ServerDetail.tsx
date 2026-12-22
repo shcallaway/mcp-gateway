@@ -93,7 +93,7 @@ export function ServerDetail({
             <AlertDescription>{problemOf(u)}</AlertDescription>
           </Alert>
         )}
-        {t && <TestResult result={t} />}
+        {t !== undefined && <TestResult result={t} />}
         <OperationsBrowser upstream={u} />
       </Stack>
     </Sheet>

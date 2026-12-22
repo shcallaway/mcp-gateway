@@ -104,7 +104,11 @@ function expandIpv6(address: string): string[] | null {
   const left = head ? head.split(":") : [];
   const right = typeof tail === "string" && tail !== "" ? tail.split(":") : [];
   const missing = tail === undefined ? 0 : 8 - left.length - right.length;
-  const groups = [...left, ...Array(Math.max(0, missing)).fill("0"), ...right];
+  const groups = [
+    ...left,
+    ...Array.from({ length: Math.max(0, missing) }, () => "0"),
+    ...right,
+  ];
   return groups.length === 8 ? groups : null;
 }
 

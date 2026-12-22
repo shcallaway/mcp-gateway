@@ -99,7 +99,7 @@ export class UpstreamServiceError extends Error {
 /** Narrow a `.returning()` result: inserts/updates by id always return the row. */
 export function firstRow<T>(rows: T[]): T {
   const row = rows[0];
-  if (!row) throw new Error("expected a returned row");
+  if (row === undefined) throw new Error("expected a returned row");
   return row;
 }
 

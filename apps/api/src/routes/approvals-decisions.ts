@@ -43,6 +43,7 @@ import {
   registerPasskey,
   registrationOptions,
   stepUpOptions,
+  isPresent,
 } from "../approvals/webauthn.js";
 import {
   webhookAllowedBy,
@@ -306,7 +307,7 @@ function registerBatchRoutes(app: App): void {
         const allowed = previewsOf(sel.batch)
           .filter((p) => p.gated)
           .every((p) => webhookAllowedBy(policies.get(p.slug) ?? null));
-        if (!allowed || parsed.data.assertion)
+        if (!allowed || isPresent(parsed.data.assertion))
           return c.json(
             {
               error: "method_not_allowed",
@@ -319,7 +320,7 @@ function registerBatchRoutes(app: App): void {
       if (
         (typeof hook !== "string" || hook === "") &&
         (typeof label !== "string" || label === "") &&
-        (sel.strong || parsed.data.assertion)
+        (sel.strong || isPresent(parsed.data.assertion))
       ) {
         const ok = await verifyOrFalse(
           userId,
@@ -390,7 +391,7 @@ function registerMultiRoutes(app: App): void {
         return c.json({ ok: true, status: "denied", denied });
       }
       let method = "web";
-      if (sel.strong || parsed.data.assertion) {
+      if (sel.strong || isPresent(parsed.data.assertion)) {
         const ok = await verifyOrFalse(
           userId,
           `multi:${sel.digest}`,

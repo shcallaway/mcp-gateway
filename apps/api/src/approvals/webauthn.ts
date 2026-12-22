@@ -64,6 +64,10 @@ function rpIdFits(rp: string, origin: string | null | undefined): boolean {
   return host === rp || host.endsWith(`.${rp}`);
 }
 
+/** Whether an optional request field was supplied at all (not undefined or null). */
+export const isPresent = (value: unknown): boolean =>
+  value !== undefined && value !== null;
+
 /** Whether `origin` is one the gateway accepts WebAuthn ceremonies from. */
 export function isCeremonyOrigin(origin: string | null | undefined): boolean {
   return (
@@ -302,7 +306,7 @@ export async function verifyStepUp(
 ): Promise<boolean> {
   const passkeys = await listPasskeys(userId);
   if (passkeys.length === 0) return true;
-  if (!assertion || typeof assertion !== "object") {
+  if (!isPresent(assertion) || typeof assertion !== "object") {
     // First passkey on a new host: no passkey of the user's fits this page, so
     // the page can't produce an assertion. A recent passkey-add step-up from a
     // host that has one stands in, once.

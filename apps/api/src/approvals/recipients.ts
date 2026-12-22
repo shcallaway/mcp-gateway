@@ -127,7 +127,7 @@ export function extractRecipients(
       let text: string | null = null;
       if (typeof item === "string" || typeof item === "number")
         text = String(item);
-      else if (item && typeof item === "object") {
+      else if (item !== null && typeof item === "object") {
         const o = item as Record<string, unknown>;
         const pick = o.email ?? o.address ?? o.id;
         if (typeof pick === "string" || typeof pick === "number")
