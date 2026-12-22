@@ -122,10 +122,17 @@ function noteServer(
   notes: string | undefined,
   instructions: string | undefined,
 ): void {
-  if (c.serverNotes[slug] || (!notes && !instructions)) return;
+  if (
+    c.serverNotes[slug] ||
+    ((typeof notes !== "string" || notes === "") &&
+      (typeof instructions !== "string" || instructions === ""))
+  )
+    return;
   c.serverNotes[slug] = {
-    ...(notes ? { notes: untrustedText(`upstream:${slug}:notes`, notes) } : {}),
-    ...(instructions
+    ...(typeof notes === "string" && notes !== ""
+      ? { notes: untrustedText(`upstream:${slug}:notes`, notes) }
+      : {}),
+    ...(typeof instructions === "string" && instructions !== ""
       ? {
           instructions: untrustedText(
             `upstream:${slug}:instructions`,
@@ -138,7 +145,12 @@ function noteServer(
 
 /** The gateway's own operations that match the query. */
 function collectGatewayOperations(s: GatewayState, c: SearchCollector): void {
-  if (c.args.server && c.args.server !== "gateway") return;
+  if (
+    typeof c.args.server === "string" &&
+    c.args.server !== "" &&
+    c.args.server !== "gateway"
+  )
+    return;
   for (const op of s.gatewayOps) {
     const namespacedId = namespaceOperationId("gateway", op.operation_id);
     if (
@@ -177,7 +189,7 @@ async function collectQueryFirst(
   // the upstream's ranked text search; retry with its bare name.
   if (hits.length === 0) {
     const [, bare] = exactSearchQueries(upstreamQuery);
-    if (bare)
+    if (typeof bare === "string" && bare !== "")
       hits = (await s.searchFor(up, bare, 100, upContext)).filter(
         (op) => op.operation_id === upstreamQuery,
       );
@@ -296,7 +308,8 @@ async function searchOperations(
 ): Promise<ToolResult> {
   const { ctx, upstreams, manageGated } = s;
   if (
-    args.server &&
+    typeof args.server === "string" &&
+    args.server !== "" &&
     args.server !== "gateway" &&
     !upstreams.some((up) => up.slug === args.server)
   )
@@ -310,7 +323,12 @@ async function searchOperations(
     serverNotes: {},
   };
   for (const up of upstreams) {
-    if (args.server && args.server !== up.slug) continue;
+    if (
+      typeof args.server === "string" &&
+      args.server !== "" &&
+      args.server !== up.slug
+    )
+      continue;
     const health = healthOf(up);
     if (needsAttention(health.status)) {
       c.attention.set(up.slug, attentionEntry(up, health));
@@ -319,7 +337,12 @@ async function searchOperations(
   collectGatewayOperations(s, c);
   await Promise.all(
     upstreams
-      .filter((up) => !args.server || args.server === up.slug)
+      .filter(
+        (up) =>
+          typeof args.server !== "string" ||
+          args.server === "" ||
+          args.server === up.slug,
+      )
       .map((up) => searchUpstreamSafely(s, c, up)),
   );
   c.operations.sort((a, b) => a.operation_id.localeCompare(b.operation_id));

@@ -342,7 +342,10 @@ async function decideItem(
 export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
   if (p.items.length < 1 || p.items.length > MAX_BATCH_ITEMS)
     throw new BatchError(400, `a batch has 1..${MAX_BATCH_ITEMS} items`);
-  if (p.mode !== "enforce" && p.items.some((item) => item.forced?.gated))
+  if (
+    p.mode !== "enforce" &&
+    p.items.some((item) => item.forced?.gated) === true
+  )
     throw new BatchError(
       403,
       "approval-gated management needs enforced approvals and a passkey",
@@ -408,7 +411,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       if (!strength || STRONGER[decision.strength] > STRONGER[strength])
         strength = decision.strength;
     }
-    if (!requestId) {
+    if (typeof requestId !== "string" || requestId === "") {
       sealed.push({
         index,
         input: item.input ?? {},
@@ -420,7 +423,10 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       index,
       operation_id: namespaced,
       slug: item.slug,
-      note: item.note ? truncate(item.note, 300) : null,
+      note:
+        typeof item.note === "string" && item.note !== ""
+          ? truncate(item.note, 300)
+          : null,
       gated: decision.gated,
       request_id: requestId,
       shadow_id: shadowId,
@@ -435,9 +441,10 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       ...(run.verdicts.has(index)
         ? {
             judge: {
-              verdict: run.verdicts.get(index)?.approve
-                ? ("approve" as const)
-                : ("escalate" as const),
+              verdict:
+                run.verdicts.get(index)?.approve === true
+                  ? ("approve" as const)
+                  : ("escalate" as const),
               reason: truncate(run.verdicts.get(index)?.reason ?? "", 400),
             },
           }
@@ -451,7 +458,10 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     credentialKind: p.credential.kind,
     credentialId: p.credential.id,
     credentialLabel: truncate(p.credential.label, 200),
-    clientLabel: p.clientLabel ? truncate(p.clientLabel, 300) : null,
+    clientLabel:
+      typeof p.clientLabel === "string" && p.clientLabel !== ""
+        ? truncate(p.clientLabel, 300)
+        : null,
     mode: p.mode,
     status: needsApproval ? "pending" : "running",
     itemsDigest: itemsDigest(id, previews),
@@ -467,7 +477,10 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     startedAt: needsApproval ? null : now,
     // Ran on its own: an auto-approve window, a token mode or the AI reviewer
     // approved every gated item, so no human decided it.
-    ...(enforce && !needsApproval && run.via
+    ...(enforce &&
+    !needsApproval &&
+    typeof run.via === "string" &&
+    run.via !== ""
       ? {
           decidedAt: now,
           decisionMethod: run.via,

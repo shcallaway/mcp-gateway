@@ -89,16 +89,14 @@ export class UpstreamSearchError extends Error {
 /** Reject with UpstreamTimeoutError if `promise` hasn't settled within `ms`. */
 export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () =>
-        reject(
-          new UpstreamTimeoutError(
-            `no response within ${ms / 1000}s — skipped`,
-            ms,
-          ),
+    const timer = setTimeout(() => {
+      reject(
+        new UpstreamTimeoutError(
+          `no response within ${ms / 1000}s — skipped`,
+          ms,
         ),
-      ms,
-    );
+      );
+    }, ms);
     promise.then(
       (value) => {
         clearTimeout(timer);

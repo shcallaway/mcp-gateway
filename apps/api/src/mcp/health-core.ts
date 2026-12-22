@@ -216,7 +216,7 @@ export function classifyError(err: unknown): HealthOutcome {
   }
   for (const e of errors) {
     const code = networkCode(e);
-    if (code) {
+    if (typeof code === "string" && code !== "") {
       return { status: "unreachable", reason: `network error (${code})` };
     }
     if (e instanceof Error && e.name === "TimeoutError") {
@@ -271,7 +271,7 @@ export function catalogOutcome(catalog: {
   operations: unknown[];
   queryFirst?: boolean;
 }): HealthOutcome {
-  if (catalog.operations.length > 0 || catalog.queryFirst) {
+  if (catalog.operations.length > 0 || catalog.queryFirst === true) {
     return { status: "ok", reason: null };
   }
   return {
@@ -390,7 +390,11 @@ export function effectiveHealth(
     reason = null;
   } else if (row.authType === "oauth" && row.oauthTokensCiphertext === null) {
     status = "needs_auth";
-    if (stored !== "needs_auth" || !reason) {
+    if (
+      stored !== "needs_auth" ||
+      typeof reason !== "string" ||
+      reason === ""
+    ) {
       reason = row.healthOkAt
         ? "authorization expired or was revoked"
         : "OAuth authorization hasn't been completed yet";
@@ -413,7 +417,10 @@ export function effectiveHealth(
     if (functional) {
       status = functional.status;
       reason = functional.reason;
-      since = functional.since ? new Date(functional.since) : null;
+      since =
+        typeof functional.since === "string" && functional.since !== ""
+          ? new Date(functional.since)
+          : null;
     }
   }
   return {
@@ -440,8 +447,10 @@ export function describeHealth(
 ): string {
   const label = HEALTH_LABEL[health.status];
   const title = name && name !== slug ? `${slug} (${name})` : slug;
-  return `${title}: ${label}${health.reason ? ` — ${health.reason}` : ""}${
-    health.fix ? `. Fix: ${health.fix}` : ""
+  return `${title}: ${label}${typeof health.reason === "string" && health.reason !== "" ? ` — ${health.reason}` : ""}${
+    typeof health.fix === "string" && health.fix !== ""
+      ? `. Fix: ${health.fix}`
+      : ""
   }`;
 }
 

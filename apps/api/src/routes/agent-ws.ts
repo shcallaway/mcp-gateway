@@ -181,12 +181,13 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
         operation: null,
       },
       origin,
-    ).catch((err: unknown) =>
-      console.error("[audit] insert failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[audit] insert failed", describeError(err));
+    });
     void noteCredentialNetwork(credential, origin, "agent connect").catch(
-      (err: unknown) =>
-        console.error("[audit] network check failed", describeError(err)),
+      (err: unknown) => {
+        console.error("[audit] network check failed", describeError(err));
+      },
     );
     return next();
   })
@@ -225,8 +226,12 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
           }
           if (helloTimer) clearTimeout(helloTimer);
           conn = new AgentConnection(userId, msg.agent.name, {
-            send: (data) => ws.send(data),
-            close: (code, reason) => ws.close(code, reason),
+            send: (data) => {
+              ws.send(data);
+            },
+            close: (code, reason) => {
+              ws.close(code, reason);
+            },
           });
           const ready = await handleHello(
             userId,
@@ -273,9 +278,9 @@ export const agentWsRoute = new Hono<{ Variables: Variables }>()
           }, HELLO_TIMEOUT_MS);
         },
         onMessage(evt, ws) {
-          handleMessage(evt, ws).catch((err: unknown) =>
-            console.error("[agent] message handler failed", describeError(err)),
-          );
+          handleMessage(evt, ws).catch((err: unknown) => {
+            console.error("[agent] message handler failed", describeError(err));
+          });
         },
         onClose() {
           if (helloTimer) clearTimeout(helloTimer);

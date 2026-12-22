@@ -54,7 +54,7 @@ export const passkeyRpId = (c: Pick<StoredPasskey, "rpId">): string =>
 
 /** Whether a page on `origin` may use passkeys bound to `rp` (same host or a parent domain). */
 function rpIdFits(rp: string, origin: string | null | undefined): boolean {
-  if (!origin) return true;
+  if (typeof origin !== "string" || origin === "") return true;
   let host: string;
   try {
     host = new URL(origin).hostname;
@@ -66,7 +66,11 @@ function rpIdFits(rp: string, origin: string | null | undefined): boolean {
 
 /** Whether `origin` is one the gateway accepts WebAuthn ceremonies from. */
 export function isCeremonyOrigin(origin: string | null | undefined): boolean {
-  return Boolean(origin && expectedOrigins.includes(origin));
+  return Boolean(
+    typeof origin === "string" &&
+    origin !== "" &&
+    expectedOrigins.includes(origin),
+  );
 }
 
 function remember(key: string, challenge: string, rp?: string) {
@@ -116,7 +120,7 @@ export async function registrationOptions(
   origin?: string | null,
 ) {
   const rp = registrationRpIdFor(origin);
-  if (!rp) return null;
+  if (typeof rp !== "string" || rp === "") return null;
   const existing = await listPasskeys(userId);
   const options = await generateRegistrationOptions({
     rpName: "mcp-gateway approvals",
@@ -225,7 +229,8 @@ export async function verifyAssertion(
   origin?: string,
 ): Promise<boolean> {
   const expectedChallenge = take(`auth:${userId}:${requestId}`);
-  if (!expectedChallenge) return false;
+  if (typeof expectedChallenge !== "string" || expectedChallenge === "")
+    return false;
   const rows = await db
     .select()
     .from(webauthnCredentials)
@@ -301,7 +306,11 @@ export async function verifyStepUp(
     // First passkey on a new host: no passkey of the user's fits this page, so
     // the page can't produce an assertion. A recent passkey-add step-up from a
     // host that has one stands in, once.
-    if (purpose === "passkey-add" && origin)
+    if (
+      purpose === "passkey-add" &&
+      typeof origin === "string" &&
+      origin !== ""
+    )
       return takeEnrollGrant(userId, origin);
     return false;
   }
@@ -317,7 +326,8 @@ export async function verifyStepUp(
 
 async function takeEnrollGrant(userId: string, origin: string) {
   const expires = passkeyAddGrants.get(userId);
-  if (!expires || expires < Date.now()) return false;
+  if (typeof expires !== "number" || expires === 0 || expires < Date.now())
+    return false;
   // Only for a host where nothing of his fits; elsewhere the normal step-up applies.
   if ((await usablePasskeys(userId, origin)).length > 0) return false;
   if (registrationRpIdFor(origin) === null) return false;

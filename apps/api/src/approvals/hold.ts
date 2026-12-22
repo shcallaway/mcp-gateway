@@ -95,7 +95,7 @@ function finalResult(row: RequestRow, wrap: Wrap): McpToolResult {
     text: wrap(`upstream:${row.upstreamSlug}:result`, c.text),
   }));
   return {
-    ...(stored?.isError ? { isError: true } : {}),
+    ...(stored?.isError === true ? { isError: true } : {}),
     content: [
       {
         type: "text",
@@ -143,7 +143,11 @@ export async function holdForDecision(
     });
   const deadline = Date.now() + holdMs;
   while (Date.now() < deadline) {
-    if (row.status === "approved" && !row.batchId) await runApproved(row.id);
+    if (
+      row.status === "approved" &&
+      (typeof row.batchId !== "string" || row.batchId === "")
+    )
+      await runApproved(row.id);
     if (FINAL.has(row.status)) return finalResult(row, wrap);
     await sleep(1_000);
     row = (await getRequest(userId, outcome.id)) ?? row;
@@ -165,7 +169,10 @@ export async function approvalResult(
       content: [{ type: "text", text: `No approval request "${id}".` }],
     };
   // Batch items run only through their batch's ordered runner.
-  if (row.status === "approved" && !row.batchId) {
+  if (
+    row.status === "approved" &&
+    (typeof row.batchId !== "string" || row.batchId === "")
+  ) {
     await runApproved(row.id);
     row = (await getRequest(userId, id)) ?? row;
   }

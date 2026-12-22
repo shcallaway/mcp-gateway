@@ -63,11 +63,13 @@ async function probeRow(row: UpstreamRow): Promise<void> {
     );
     await recordHealth(row.id, catalogOutcome(catalog));
   } catch (err) {
-    await recordHealth(row.id, classifyError(err)).catch((writeErr: unknown) =>
-      console.error(
-        `[health] failed to record probe of ${row.slug}:`,
-        describeError(writeErr),
-      ),
+    await recordHealth(row.id, classifyError(err)).catch(
+      (writeErr: unknown) => {
+        console.error(
+          `[health] failed to record probe of ${row.slug}:`,
+          describeError(writeErr),
+        );
+      },
     );
   }
 }
@@ -81,12 +83,12 @@ export function probeUpstreamSoon(upstreamId: string): void {
       .where(eq(upstreams.id, upstreamId))
       .limit(1);
     if (rows[0]) await probeRow(rows[0]);
-  })().catch((err: unknown) =>
+  })().catch((err: unknown) => {
     console.error(
       `[health] probe of ${upstreamId} failed:`,
       describeError(err),
-    ),
-  );
+    );
+  });
 }
 
 async function pool<T>(

@@ -142,11 +142,13 @@ async function savePolicy(c: Ctx, clientId: string) {
 export const oauthClientsRoute = new Hono<Env>()
   .get("/consent", async (c) => {
     const clientId = await consentClientId(c.req.query("oauth_query") ?? "");
-    if (!clientId) return c.json({ error: "consent request not found" }, 404);
+    if (typeof clientId !== "string" || clientId === "")
+      return c.json({ error: "consent request not found" }, 404);
     return clientView(c, clientId);
   })
   .put("/consent/policy", async (c) => {
     const clientId = await consentClientId(c.req.query("oauth_query") ?? "");
-    if (!clientId) return c.json({ error: "consent request not found" }, 404);
+    if (typeof clientId !== "string" || clientId === "")
+      return c.json({ error: "consent request not found" }, 404);
     return savePolicy(c, clientId);
   });

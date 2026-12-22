@@ -43,7 +43,7 @@ const SUBJECT_PROBLEM: Partial<Record<UpstreamHealthStatus, string>> = {
 
 /** "2026-10-04 17:05 UTC", or null for a missing/invalid timestamp. */
 function utcStamp(iso: string | null | undefined): string | null {
-  if (!iso) return null;
+  if (typeof iso !== "string" || iso === "") return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -60,12 +60,15 @@ function serverLines(s: AlertServer): string[] {
   const lines = [describeHealth(s.slug, s.name, { ...s.health, fix: null })];
   const since = utcStamp(s.health.since);
   const lastOk = utcStamp(s.health.lastOkAt);
-  if (since) {
-    lines.push(`Broken since ${since}${lastOk ? ` (last OK ${lastOk})` : ""}.`);
-  } else if (lastOk) {
+  if (typeof since === "string" && since !== "") {
+    lines.push(
+      `Broken since ${since}${typeof lastOk === "string" && lastOk !== "" ? ` (last OK ${lastOk})` : ""}.`,
+    );
+  } else if (typeof lastOk === "string" && lastOk !== "") {
     lines.push(`Last OK ${lastOk}.`);
   }
-  if (s.health.fix) lines.push(`Fix: ${s.health.fix}`);
+  if (typeof s.health.fix === "string" && s.health.fix !== "")
+    lines.push(`Fix: ${s.health.fix}`);
   return lines;
 }
 

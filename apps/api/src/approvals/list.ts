@@ -161,7 +161,9 @@ export async function listApprovals(userId: string, input: unknown) {
                   decision_via: r.decisionVia,
                 }
               : {}),
-            ...(r.batchId ? { batch_id: r.batchId } : {}),
+            ...(typeof r.batchId === "string" && r.batchId !== ""
+              ? { batch_id: r.batchId }
+              : {}),
           })),
         }),
   };

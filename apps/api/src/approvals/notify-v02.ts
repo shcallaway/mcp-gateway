@@ -219,7 +219,11 @@ async function sendDue(): Promise<void> {
       if (url) {
         try {
           const ip = await callbackAddress(url);
-          if (ip && Date.now() < new Date(created_at).getTime() + maxAgeMs) {
+          if (
+            typeof ip === "string" &&
+            ip !== "" &&
+            Date.now() < new Date(created_at).getTime() + maxAgeMs
+          ) {
             // Recheck revocation after DNS resolution and before starting the attempt.
             const [active] = await db
               .select({

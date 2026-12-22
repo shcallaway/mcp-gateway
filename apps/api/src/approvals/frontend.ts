@@ -52,7 +52,10 @@ function decisionVia(row: {
   decisionMethod: string | null;
 }): string | null {
   return (
-    row.decisionVia ?? (row.decisionMethod ? viaOf(row.decisionMethod) : null)
+    row.decisionVia ??
+    (typeof row.decisionMethod === "string" && row.decisionMethod !== ""
+      ? viaOf(row.decisionMethod)
+      : null)
   );
 }
 
@@ -60,7 +63,9 @@ export function requestV1(
   row: RequestRow,
   policies: Map<string, ApprovalPolicy>,
 ): ApprovalRequest {
-  const pending = row.status === "pending" && !row.batchId;
+  const pending =
+    row.status === "pending" &&
+    (typeof row.batchId !== "string" || row.batchId === "");
   return {
     kind: "request",
     id: row.id,
@@ -88,7 +93,10 @@ export function requestV1(
       policies.get(row.upstreamSlug) ?? null,
     ]),
     passkey_required: row.strength === "strong",
-    url: row.batchId ? batchUrl(row.batchId) : approvalUrl(row.id),
+    url:
+      typeof row.batchId === "string" && row.batchId !== ""
+        ? batchUrl(row.batchId)
+        : approvalUrl(row.id),
     judge_reason: row.judgeReason,
   };
 }

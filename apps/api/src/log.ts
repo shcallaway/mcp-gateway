@@ -28,7 +28,7 @@ function describeOne(err: unknown): string {
 export function describeError(err: unknown): string {
   const parts: string[] = [describeOne(err)];
   const frames =
-    err instanceof Error && err.stack
+    err instanceof Error && typeof err.stack === "string" && err.stack !== ""
       ? err.stack
           .split("\n")
           .filter((line) => line.trimStart().startsWith("at "))

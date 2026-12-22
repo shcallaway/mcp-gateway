@@ -131,7 +131,7 @@ export const auth = betterAuth({
     // stripped), so better-auth's rate limits key on the same trusted address.
     ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     useSecureCookies: config.deployed,
-    ...(config.COOKIE_DOMAIN
+    ...(typeof config.COOKIE_DOMAIN === "string" && config.COOKIE_DOMAIN !== ""
       ? {
           crossSubDomainCookies: {
             enabled: true,

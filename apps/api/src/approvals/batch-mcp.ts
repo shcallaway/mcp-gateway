@@ -126,7 +126,7 @@ function itemOutcome(
   wrapped: string,
 ): { error: string } | { result: string } {
   if (item.status === "skipped") return { error: plain };
-  if (item.result?.isError) return { error: wrapped };
+  if (item.result?.isError === true) return { error: wrapped };
   return { result: wrapped };
 }
 
@@ -172,9 +172,13 @@ function batchView(batch: BatchRow, items: BatchItemView[], wrap: Wrap) {
         index: item.index,
         operation_id: item.operation_id,
         gated: item.gated,
-        ...(item.id ? { id: item.id } : {}),
+        ...(typeof item.id === "string" && item.id !== ""
+          ? { id: item.id }
+          : {}),
         status: item.status,
-        ...(item.ran_at ? { ran_at: item.ran_at } : {}),
+        ...(typeof item.ran_at === "string" && item.ran_at !== ""
+          ? { ran_at: item.ran_at }
+          : {}),
         ...(resultText === null
           ? {}
           : itemOutcome(
@@ -201,7 +205,7 @@ async function finalBatchResult(
   const view = batchView(batch, await batchItems(batch), wrap);
   const note = batchNote(batch.status);
   return text(
-    note ? { ...view, note } : view,
+    typeof note === "string" && note !== "" ? { ...view, note } : view,
     batch.status === "denied" ||
       batch.status === "expired" ||
       batch.status === "failed",
@@ -235,7 +239,7 @@ export async function holdBatch(
       index: i.index,
       operation_id: i.operation_id,
       gated: i.gated,
-      ...(i.id ? { id: i.id } : {}),
+      ...(typeof i.id === "string" && i.id !== "" ? { id: i.id } : {}),
       status: i.status,
     })),
     message:

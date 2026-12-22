@@ -45,7 +45,7 @@ function parseChallengeParams(header: string | null): {
   scope: string | null;
 } {
   const get = (name: string): string | null => {
-    if (!header) return null;
+    if (typeof header !== "string" || header === "") return null;
     const m = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|([^\\s,]+))`, "i").exec(
       header,
     );
@@ -123,16 +123,25 @@ export function diagnoseAuthFailures(
       status: response.status,
       endpoint: endpointOf(input),
       request: describeRequest(init),
-      error: params.error ? scrub(params.error, 60) : null,
-      errorDescription: params.errorDescription
-        ? scrub(params.errorDescription)
-        : null,
-      scope: params.scope ? scrub(params.scope) : null,
+      error:
+        typeof params.error === "string" && params.error !== ""
+          ? scrub(params.error, 60)
+          : null,
+      errorDescription:
+        typeof params.errorDescription === "string" &&
+        params.errorDescription !== ""
+          ? scrub(params.errorDescription)
+          : null,
+      scope:
+        typeof params.scope === "string" && params.scope !== ""
+          ? scrub(params.scope)
+          : null,
       hasChallenge: header !== null,
     };
     // Only MCP requests (they carry a JSON-RPC body) describe the upstream's
     // verdict on the call; token/discovery rejections stay log-only.
-    if (challenge.request) last = challenge;
+    if (typeof challenge.request === "string" && challenge.request !== "")
+      last = challenge;
     let excerpt = "";
     try {
       excerpt = scrub(await response.clone().text(), MAX_BODY_CHARS);

@@ -146,19 +146,29 @@ function registerPasskeyAndRequestRoutes(app: App): void {
     const row = await getRequest(userId, id);
     if (!row) return c.json({ error: "not found" }, 404);
     if (row.status !== "pending") return alreadyDecided(c, row.status);
-    if (row.batchId)
+    if (typeof row.batchId === "string" && row.batchId !== "")
       return c.json(
         { error: "this request is part of a batch; decide on the batch page" },
         409,
       );
     const hook = c.get("webhook");
     const label = c.get("approverLabel");
-    let method = label ?? (hook ? webhookMethod(hook) : "web");
-    if (label && row.strength === "strong")
+    let method =
+      label ??
+      (typeof hook === "string" && hook !== "" ? webhookMethod(hook) : "web");
+    if (typeof label === "string" && label !== "" && row.strength === "strong")
       return c.json({ error: "passkey_required" }, 403);
-    if (label && !webhookAllowedBy(await getPolicy(userId, row.upstreamSlug)))
+    if (
+      typeof label === "string" &&
+      label !== "" &&
+      !webhookAllowedBy(await getPolicy(userId, row.upstreamSlug))
+    )
       return c.json({ error: "method_not_allowed" }, 403);
-    if (hook && parsed.data.decision === "approved") {
+    if (
+      typeof hook === "string" &&
+      hook !== "" &&
+      parsed.data.decision === "approved"
+    ) {
       // Webhook frontends never hold a passkey: strong requests are approved
       // on the web only, and a server's policy can switch webhooks off.
       if (row.strength === "strong")
@@ -195,9 +205,9 @@ function registerPasskeyAndRequestRoutes(app: App): void {
     }
     notifyDecided({ id, status: decided.status, via: viaOf(method) });
     if (decided.status === "approved")
-      void runApproved(id).catch((err: unknown) =>
-        console.error("[approvals] run failed", describeError(err)),
-      );
+      void runApproved(id).catch((err: unknown) => {
+        console.error("[approvals] run failed", describeError(err));
+      });
     return c.json({
       ok: true,
       status: decided.status,
@@ -241,8 +251,10 @@ function registerBatchRoutes(app: App): void {
     const ids = selectionOf(parsed.data) ?? [];
     const hook = c.get("webhook");
     const label = c.get("approverLabel");
-    const via = label ?? (hook ? webhookMethod(hook) : "web");
-    if (label) {
+    const via =
+      label ??
+      (typeof hook === "string" && hook !== "" ? webhookMethod(hook) : "web");
+    if (typeof label === "string" && label !== "") {
       const batch = await getBatch(userId, id);
       if (!batch) return c.json({ error: "not found" }, 404);
       if (batch.status !== "pending") return alreadyDecided(c, batch.status);
@@ -268,9 +280,9 @@ function registerBatchRoutes(app: App): void {
         return c.json({ ok: true, status: "denied" } satisfies DecisionResult);
       }
       const sel = await checkSelection(userId, id, ids);
-      if (label && sel.strong)
+      if (typeof label === "string" && label !== "" && sel.strong)
         return c.json({ error: "passkey_required" }, 403);
-      if (hook) {
+      if (typeof hook === "string" && hook !== "") {
         // Webhook frontends approve a whole non-strong batch or nothing: no
         // partial selections (the gateway skips everything after an unticked
         // item), no strong items, and every server's policy must allow it.
@@ -304,7 +316,11 @@ function registerBatchRoutes(app: App): void {
           );
       }
       let method = via;
-      if (!hook && !label && (sel.strong || parsed.data.assertion)) {
+      if (
+        (typeof hook !== "string" || hook === "") &&
+        (typeof label !== "string" || label === "") &&
+        (sel.strong || parsed.data.assertion)
+      ) {
         const ok = await verifyOrFalse(
           userId,
           `batch:${id}:${sel.digest}`,
@@ -354,7 +370,11 @@ function registerMultiRoutes(app: App): void {
     const userId = c.get("userId");
     const parsed = batchDecisionV1Schema.safeParse(await json(c));
     const selected = parsed.success ? selectionOf(parsed.data) : undefined;
-    if (!parsed.success || !selected?.length)
+    if (
+      !parsed.success ||
+      typeof selected?.length !== "number" ||
+      selected?.length === 0
+    )
       return c.json({ error: "invalid decision" }, 400);
     try {
       const sel = await checkMulti(userId, selected);

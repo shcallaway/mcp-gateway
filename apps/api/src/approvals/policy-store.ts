@@ -236,7 +236,10 @@ export function requestValues(
     credentialKind: call.credential.kind,
     credentialId: call.credential.id,
     credentialLabel: truncate(call.credential.label, 200),
-    clientLabel: call.clientLabel ? truncate(call.clientLabel, 300) : null,
+    clientLabel:
+      typeof call.clientLabel === "string" && call.clientLabel !== ""
+        ? truncate(call.clientLabel, 300)
+        : null,
     readOnlyHint: call.readOnly ?? null,
     expiresAt,
     batchId: batch?.id ?? null,

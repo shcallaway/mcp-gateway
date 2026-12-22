@@ -48,9 +48,9 @@ function tokenLifecycle(
       operation: `${row.name} (${row.tokenPrefix})`,
     },
     origin,
-  ).catch((err: unknown) =>
-    console.error("[audit] insert failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[audit] insert failed", describeError(err));
+  });
   void sendSecurityAlert(
     `🔑 **mcp-gateway**: ${summary} · from \`${origin.ip.replace(/[`\r\n]/g, " ").slice(0, 60)}\``,
   );
@@ -63,7 +63,9 @@ function scopeSummary(row: typeof gatewayTokens.$inferSelect): string {
       ? "all servers"
       : `${row.allowedUpstreamSlugs.split(",").filter(Boolean).length} servers`,
     row.readOnly ? "read-only" : null,
-    row.allowedCidrs ? `IP-locked to ${row.allowedCidrs}` : null,
+    typeof row.allowedCidrs === "string" && row.allowedCidrs !== ""
+      ? `IP-locked to ${row.allowedCidrs}`
+      : null,
     row.expiresAt
       ? `expires ${row.expiresAt.toISOString().slice(0, 10)}`
       : null,
@@ -250,7 +252,7 @@ export const tokensRoute = new Hono<Env>()
       row,
       `token **${row.name.replace(/[`*_~|<>@\r\n]/g, " ").slice(0, 80)}** (${row.tokenPrefix}) ${[
         parsed.data.allowedCidrs !== undefined
-          ? `IP lock ${row.allowedCidrs ? `set to ${row.allowedCidrs}` : "removed"}`
+          ? `IP lock ${typeof row.allowedCidrs === "string" && row.allowedCidrs !== "" ? `set to ${row.allowedCidrs}` : "removed"}`
           : null,
         parsed.data.manageGated !== undefined
           ? `approval-gated management ${parsed.data.manageGated ? "granted" : "removed"}`

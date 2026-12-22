@@ -88,7 +88,7 @@ function toolToOperation(tool: UpstreamTool): CatalogOperation {
     description: tool.description ?? "",
   };
   const title = tool.title ?? tool.annotations?.title;
-  if (title) op.title = title;
+  if (typeof title === "string" && title !== "") op.title = title;
   if (typeof tool.annotations?.readOnlyHint === "boolean")
     op.read_only = tool.annotations.readOnlyHint;
   if (typeof tool.annotations?.destructiveHint === "boolean")
@@ -154,7 +154,9 @@ export function buildToolsCatalog(
     operations: tools.map(toolToOperation),
     execArgStyle: "operation_id",
     queryFirst: false,
-    ...(instructions ? { instructions } : {}),
+    ...(typeof instructions === "string" && instructions !== ""
+      ? { instructions }
+      : {}),
   };
 }
 

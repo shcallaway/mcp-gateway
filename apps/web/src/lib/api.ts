@@ -35,7 +35,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     let message = res.statusText;
     try {
       const body = (await res.json()) as { error?: string };
-      if (body.error) message = body.error;
+      if (typeof body.error === "string" && body.error !== "")
+        message = body.error;
     } catch {
       // non-json error body
     }

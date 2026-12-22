@@ -139,7 +139,10 @@ function serverSummary(row: Awaited<ReturnType<typeof existing>>) {
   return {
     slug: view.slug,
     name: view.name,
-    url: view.url ? previewUrl(view.url) : null,
+    url:
+      typeof view.url === "string" && view.url !== ""
+        ? previewUrl(view.url)
+        : null,
     auth_type: view.authType,
     network: view.network,
     enabled: view.enabled,
@@ -203,7 +206,7 @@ async function holdAddServer(
     approval?: unknown;
   };
   if (
-    pendingAdds?.has(v.slug) ||
+    pendingAdds?.has(v.slug) === true ||
     (await getOwnedUpstreamBySlug(userId, v.slug))
   )
     throw new UpstreamServiceError(
@@ -218,15 +221,21 @@ async function holdAddServer(
     network: networkOfInput(v) ?? "public",
     description: v.description ?? null,
     notes: clip(v.notes),
-    ...(v.oauthRedirectMode
+    ...(typeof v.oauthRedirectMode === "string" && v.oauthRedirectMode !== ""
       ? { oauth_redirect_mode: v.oauthRedirectMode }
       : {}),
-    ...(v.oauthLoopbackPort
+    ...(typeof v.oauthLoopbackPort === "number" && v.oauthLoopbackPort !== 0
       ? { oauth_loopback_port: v.oauthLoopbackPort }
       : {}),
-    ...(v.authToken ? { bearer_token: MASKED_NEW } : {}),
-    ...(v.oauthClientId ? { oauth_client_id: plain(v.oauthClientId) } : {}),
-    ...(v.oauthClientSecret ? { oauth_client_secret: MASKED_NEW } : {}),
+    ...(typeof v.authToken === "string" && v.authToken !== ""
+      ? { bearer_token: MASKED_NEW }
+      : {}),
+    ...(typeof v.oauthClientId === "string" && v.oauthClientId !== ""
+      ? { oauth_client_id: plain(v.oauthClientId) }
+      : {}),
+    ...(typeof v.oauthClientSecret === "string" && v.oauthClientSecret !== ""
+      ? { oauth_client_secret: MASKED_NEW }
+      : {}),
     ...(v.approval ? { approval_policy: v.approval } : {}),
   });
 }
@@ -299,17 +308,29 @@ async function holdUpdateServer(
     };
   if (patch.authToken !== undefined)
     changes.bearer_token = {
-      was: row.authTokenCiphertext ? "[set]" : "[none]",
+      was:
+        typeof row.authTokenCiphertext === "string" &&
+        row.authTokenCiphertext !== ""
+          ? "[set]"
+          : "[none]",
       becomes: MASKED_NEW,
     };
   if (patch.oauthClientId !== undefined)
     changes.oauth_client_id = {
-      was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
+      was:
+        typeof row.oauthClientInfoCiphertext === "string" &&
+        row.oauthClientInfoCiphertext !== ""
+          ? "[stored client]"
+          : "[none]",
       becomes: plain(patch.oauthClientId),
     };
   if (patch.oauthClientSecret !== undefined)
     changes.oauth_client_secret = {
-      was: row.oauthClientInfoCiphertext ? "[stored client]" : "[none]",
+      was:
+        typeof row.oauthClientInfoCiphertext === "string" &&
+        row.oauthClientInfoCiphertext !== ""
+          ? "[stored client]"
+          : "[none]",
       becomes: MASKED_NEW,
     };
   if (Object.keys(changes).length === 0)
@@ -414,7 +435,8 @@ async function holdSetApprovalMode(
     server?: string;
   };
   const token = await resolveModeToken(userId, v.token);
-  if (v.server) await existing(userId, v.server);
+  if (typeof v.server === "string" && v.server !== "")
+    await existing(userId, v.server);
   if (!isLoosening(v.mode))
     return hold("any", {
       token: token.name,

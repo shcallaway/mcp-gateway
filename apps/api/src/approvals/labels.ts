@@ -34,7 +34,7 @@ function baseRuleLabel(rule: string): string {
     try {
       const when = JSON.parse(cond[1] ?? "") as unknown;
       const label = conditionText(when);
-      if (label) return label;
+      if (typeof label === "string" && label !== "") return label;
     } catch {
       // fall through
     }
@@ -52,11 +52,17 @@ function conditionText(when: unknown): string | null {
   if ("new_recipient" in w) return "new recipient";
   if (Array.isArray(w.all)) {
     const parts = w.all.map(conditionText);
-    return parts.every((p) => p) ? parts.join(" and ") : null;
+    return typeof parts.every((p) => p) === "string" &&
+      parts.every((p) => p) !== ""
+      ? parts.join(" and ")
+      : null;
   }
   if (Array.isArray(w.any)) {
     const parts = w.any.map(conditionText);
-    return parts.every((p) => p) ? parts.join(" or ") : null;
+    return typeof parts.every((p) => p) === "string" &&
+      parts.every((p) => p) !== ""
+      ? parts.join(" or ")
+      : null;
   }
   if (typeof w.arg === "string") {
     if (w.matches !== undefined) return `${w.arg} matches a guarded pattern`;

@@ -79,7 +79,7 @@ async function storedTokens(
     .from(upstreams)
     .where(eq(upstreams.id, upstreamId))
     .limit(1);
-  return row?.sealed
+  return typeof row?.sealed === "string" && row?.sealed !== ""
     ? (JSON.parse(open(row.sealed)) as OAuthTokens)
     : undefined;
 }
@@ -109,7 +109,11 @@ export function serializeOAuthRefresh(
     }
     return withRefreshLock(upstream.id, async () => {
       const current = await storedTokens(upstream.id);
-      if (current?.refresh_token && current.refresh_token !== presented) {
+      if (
+        typeof current?.refresh_token === "string" &&
+        current?.refresh_token !== "" &&
+        current.refresh_token !== presented
+      ) {
         // Someone else already rotated it; hand back what they stored.
         console.log(
           `[oauth-refresh] ${upstream.slug}: refresh already done by a concurrent caller, reusing stored tokens`,
@@ -133,7 +137,10 @@ export function serializeOAuthRefresh(
       } catch {
         // Not JSON: let the SDK raise its own parse error.
       }
-      if (fresh?.access_token) {
+      if (
+        typeof fresh?.access_token === "string" &&
+        fresh?.access_token !== ""
+      ) {
         const merged = {
           ...current,
           ...fresh,
@@ -144,7 +151,7 @@ export function serializeOAuthRefresh(
           .set({ oauthTokensCiphertext: seal(JSON.stringify(merged)) })
           .where(eq(upstreams.id, upstream.id));
         console.log(
-          `[oauth-refresh] ${upstream.slug}: refreshed (expires_in=${fresh.expires_in ?? "?"}, refresh token ${fresh.refresh_token ? "rotated" : "kept"})`,
+          `[oauth-refresh] ${upstream.slug}: refreshed (expires_in=${fresh.expires_in ?? "?"}, refresh token ${typeof fresh.refresh_token === "string" && fresh.refresh_token !== "" ? "rotated" : "kept"})`,
         );
       }
       return new Response(text, {

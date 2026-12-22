@@ -70,7 +70,11 @@ export function webhookNames(): Set<string> {
  * approvals app and any unregistered client decide as plain `web`).
  */
 export function webhookClient(clientId: string | null): string | null {
-  return clientId && webhookNames().has(clientId) ? clientId : null;
+  return typeof clientId === "string" &&
+    clientId !== "" &&
+    webhookNames().has(clientId)
+    ? clientId
+    : null;
 }
 
 /** `webhook:<name>` as recorded in decision_method / audit via. */

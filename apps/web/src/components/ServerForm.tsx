@@ -164,12 +164,12 @@ function AuthFields({
             <Checkbox
               id="up-loopback"
               checked={form.oauthRedirectMode === "loopback"}
-              onCheckedChange={(v) =>
+              onCheckedChange={(v) => {
                 setForm((f) => ({
                   ...f,
                   oauthRedirectMode: v === true ? "loopback" : "gateway",
-                }))
-              }
+                }));
+              }}
             />
             <Label htmlFor="up-loopback" className="font-normal">
               Finish sign-in by pasting the address (loopback)
@@ -244,8 +244,9 @@ export function ServerForm({
 
   const set =
     (key: keyof UpstreamForm) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setForm((f) => ({ ...f, [key]: e.target.value }));
+    };
 
   return (
     <Dialog

@@ -112,7 +112,7 @@ export async function loadConfig(path: string): Promise<AgentConfig> {
   }
   const raw = configSchema.parse(expandDeep(await file.json()));
   const token = raw.token ?? process.env.MCP_GATEWAY_TOKEN;
-  if (!token) {
+  if (typeof token !== "string" || token === "") {
     throw new Error(
       'no token: set "token" in the config or the MCP_GATEWAY_TOKEN env var',
     );

@@ -120,7 +120,10 @@ export const upstreamsRoute = new Hono<Env>()
       const result: UpstreamOperationsResult = {
         mode: catalog.mode,
         operations: catalog.operations,
-        ...(catalog.instructions ? { instructions: catalog.instructions } : {}),
+        ...(typeof catalog.instructions === "string" &&
+        catalog.instructions !== ""
+          ? { instructions: catalog.instructions }
+          : {}),
       };
       return c.json(result);
     } catch (err) {
@@ -171,9 +174,9 @@ export const upstreamsRoute = new Hono<Env>()
         ip: requestIp(c.req.raw.headers),
         userAgent: c.req.header("user-agent") ?? null,
       },
-    ).catch((err: unknown) =>
-      console.error("[audit] insert failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[audit] insert failed", describeError(err));
+    });
     return c.json({ connected: true });
   });
 
@@ -191,7 +194,8 @@ export const oauthCallbackRoute = new Hono()
     if (
       !row ||
       !oauthStateIsFresh(row.oauthStateCreatedAt) ||
-      !row.oauthAuthorizationUrlCiphertext
+      typeof row.oauthAuthorizationUrlCiphertext !== "string" ||
+      row.oauthAuthorizationUrlCiphertext === ""
     ) {
       return c.json({ error: "unknown or expired OAuth flow" }, 400);
     }
@@ -224,7 +228,9 @@ export const oauthCallbackRoute = new Hono()
     const fail = (reason: string) =>
       c.redirect(
         `${config.APP_URL}/?oauth=error&reason=${encodeURIComponent(reason)}` +
-          (failedSlug ? `&upstream=${encodeURIComponent(failedSlug)}` : ""),
+          (typeof failedSlug === "string" && failedSlug !== ""
+            ? `&upstream=${encodeURIComponent(failedSlug)}`
+            : ""),
       );
 
     if (!state) return fail("missing state");
@@ -243,7 +249,8 @@ export const oauthCallbackRoute = new Hono()
     failedSlug = row.slug;
     const browserNonce = getCookie(c, OAUTH_BROWSER_COOKIE) ?? "";
     if (
-      !row.oauthBrowserNonceHash ||
+      typeof row.oauthBrowserNonceHash !== "string" ||
+      row.oauthBrowserNonceHash === "" ||
       !oauthBrowserNonceMatches(browserNonce, row.oauthBrowserNonceHash)
     ) {
       return fail("browser_mismatch");
@@ -260,9 +267,11 @@ export const oauthCallbackRoute = new Hono()
       })
       .where(eq(upstreams.id, row.id));
 
-    if (providerError) return fail("provider_denied");
+    if (typeof providerError === "string" && providerError !== "")
+      return fail("provider_denied");
     if (!code) return fail("missing_code");
-    if (!row.url) return fail("missing_upstream_url");
+    if (typeof row.url !== "string" || row.url === "")
+      return fail("missing_upstream_url");
 
     try {
       const provider = new DbOAuthProvider({ ...row, oauthState: state }, true);

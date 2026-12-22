@@ -188,7 +188,7 @@ async function attemptOauthStart(
   const watch = watchRedirectRejection(steps.fetchFn);
   try {
     const scope = await connectScope(url, watch.fetchFn);
-    if (scope) {
+    if (typeof scope === "string" && scope !== "") {
       console.info(
         `[upstream-oauth] ${row.slug}: requesting scope ${JSON.stringify(scope)} (adds offline_access so the provider issues a refresh token)`,
       );
@@ -196,7 +196,7 @@ async function attemptOauthStart(
     const result = await oauthFlow(provider, {
       serverUrl: url,
       fetchFn: watch.fetchFn,
-      ...(scope ? { scope } : {}),
+      ...(typeof scope === "string" && scope !== "" ? { scope } : {}),
     });
     if (result === "AUTHORIZED") {
       await db
@@ -255,7 +255,11 @@ class OauthStepError extends Error {
 export async function startOauth(
   existing: UpstreamRow,
 ): Promise<OauthStartResult> {
-  if (existing.authType !== "oauth" || !existing.url) {
+  if (
+    existing.authType !== "oauth" ||
+    typeof existing.url !== "string" ||
+    existing.url === ""
+  ) {
     throw new UpstreamServiceError("not an oauth upstream", 400);
   }
   // Fresh state per attempt.
@@ -310,7 +314,9 @@ export async function startOauth(
     const reference = randomUUID();
     const step = err instanceof OauthStepError ? err.step : "setup";
     const status =
-      err instanceof OauthStepError && err.status
+      err instanceof OauthStepError &&
+      typeof err.status === "number" &&
+      err.status !== 0
         ? ` (HTTP ${err.status})`
         : "";
     console.error(
@@ -357,7 +363,11 @@ export async function completeLoopbackOauth(
   existing: UpstreamRow,
   callbackUrl: string,
 ): Promise<void> {
-  if (existing.authType !== "oauth" || !existing.url) {
+  if (
+    existing.authType !== "oauth" ||
+    typeof existing.url !== "string" ||
+    existing.url === ""
+  ) {
     throw new UpstreamServiceError("not an oauth upstream", 400);
   }
   if (redirectModeOf(existing) !== "loopback") {
@@ -384,8 +394,10 @@ export async function completeLoopbackOauth(
   }
   const state = parsed.searchParams.get("state") ?? "";
   if (
-    !existing.oauthState ||
-    !existing.oauthAuthorizationUrlCiphertext ||
+    typeof existing.oauthState !== "string" ||
+    existing.oauthState === "" ||
+    typeof existing.oauthAuthorizationUrlCiphertext !== "string" ||
+    existing.oauthAuthorizationUrlCiphertext === "" ||
     !oauthStateIsFresh(existing.oauthStateCreatedAt)
   ) {
     throw new UpstreamServiceError(
@@ -419,7 +431,7 @@ export async function completeLoopbackOauth(
     );
   }
   const providerError = parsed.searchParams.get("error");
-  if (providerError) {
+  if (typeof providerError === "string" && providerError !== "") {
     const code = /^[A-Za-z0-9_.-]{1,60}$/.test(providerError)
       ? providerError
       : "error";
@@ -433,7 +445,7 @@ export async function completeLoopbackOauth(
     );
   }
   const code = parsed.searchParams.get("code");
-  if (!code) {
+  if (typeof code !== "string" || code === "") {
     throw new UpstreamServiceError(
       "the address has no sign-in code — copy the whole address, then click Start over and try again",
       400,

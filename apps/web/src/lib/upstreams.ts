@@ -59,7 +59,7 @@ export const HEALTH_TONE = {
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(iso: string | null, now = Date.now()): string | null {
-  if (!iso) return null;
+  if (typeof iso !== "string" || iso === "") return null;
   const seconds = Math.max(
     0,
     Math.round((now - new Date(iso).getTime()) / 1000),

@@ -56,7 +56,7 @@ function nextAuthFailure(
   authReason: string | undefined,
   at: string,
 ): ToolHealth["authFailure"] {
-  if (isError && authReason) {
+  if (isError && typeof authReason === "string" && authReason !== "") {
     return {
       at: previous?.at ?? at,
       operations: [
@@ -130,7 +130,8 @@ export function functionalOutcome(tool?: ToolHealth | null): {
     };
   }
   if (
-    tool?.lastOkAt &&
+    typeof tool?.lastOkAt === "string" &&
+    tool?.lastOkAt !== "" &&
     tool.consecutiveErrors === 0 &&
     Date.now() - Date.parse(tool.lastOkAt) < 30 * 60_000
   ) {

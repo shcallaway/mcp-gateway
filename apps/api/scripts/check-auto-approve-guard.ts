@@ -107,14 +107,15 @@ for (const { rel, text } of files) {
 
 const routes = files.find((f) => f.rel === "routes/approvals.ts");
 const hook = routes?.text.match(/function webhookMayCall[\s\S]*?\n}\n/)?.[0];
-if (!hook) problems.push("routes/approvals.ts: webhookMayCall not found");
+if (typeof hook !== "string" || hook === "")
+  problems.push("routes/approvals.ts: webhookMayCall not found");
 else if (NAMES.test(hook))
   problems.push("routes/approvals.ts: webhookMayCall allows auto-approve");
 
-if (hook?.includes("decisions"))
+if (hook?.includes("decisions") === true)
   problems.push("routes/approvals.ts: webhookMayCall allows bulk /decisions");
 
-if (hook?.includes("pins"))
+if (hook?.includes("pins") === true)
   problems.push("routes/approvals.ts: webhookMayCall allows /pins");
 
 if (problems.length > 0) {

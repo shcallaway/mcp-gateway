@@ -69,7 +69,7 @@ app.use(
 // session cookie is present. The approvals router verifies the actual key.
 app.use("*", async (c, next) => {
   const token = bearerToken(c.req.header("authorization"));
-  if (token?.startsWith(APPROVER_PREFIX)) {
+  if (token?.startsWith(APPROVER_PREFIX) === true) {
     const base = "/approvals/api/v1";
     if (
       !c.req.path.startsWith(`${base}/`) ||
@@ -225,7 +225,13 @@ app.post("/auth/:prefix{mcp|oauth2}/token", async (c) => {
   // clients are registered as client_secret_basic, so move a POSTed secret.
   const clientId = form.get("client_id");
   const secret = form.get("client_secret");
-  if (clientId && secret && !headers.has("authorization")) {
+  if (
+    typeof clientId === "string" &&
+    clientId !== "" &&
+    typeof secret === "string" &&
+    secret !== "" &&
+    !headers.has("authorization")
+  ) {
     const [client] = await db
       .select({
         method: oauthClient.tokenEndpointAuthMethod,

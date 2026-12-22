@@ -79,15 +79,14 @@ export async function checkShaOnMain(
 
   try {
     const upstream = await getOwnedUpstreamBySlug(userId, EXEC_SLUG);
-    if (!upstream?.enabled)
+    if (upstream?.enabled !== true)
       return unverified("the exec server is not available");
     const result = await Promise.race([
       executeOnUpstream(connFromRow(upstream), "validateCommitSha", { sha }),
       new Promise<never>((_, reject) => {
-        setTimeout(
-          () => reject(new Error(`timed out after ${CHECK_TIMEOUT_MS} ms`)),
-          CHECK_TIMEOUT_MS,
-        ).unref();
+        setTimeout(() => {
+          reject(new Error(`timed out after ${CHECK_TIMEOUT_MS} ms`));
+        }, CHECK_TIMEOUT_MS).unref();
       }),
     ]);
     const text = (result.content ?? [])

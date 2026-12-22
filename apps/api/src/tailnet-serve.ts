@@ -54,8 +54,9 @@ let lastError: string | null = null;
 let selfDnsName: string | null = null;
 let selfIps: string[] = [];
 
-const log = (msg: string) =>
+const log = (msg: string) => {
   console.log(`[tailnet-serve] ${redactSecrets(msg)}`);
+};
 
 /** https://<host>.<tailnet>.ts.net once serving, else null. */
 export function tailnetServeOrigin(): string | null {
@@ -80,7 +81,7 @@ export function personalProxyUrl(): string | null {
  */
 export function currentPersonalSuffixes(): string[] {
   const own = ownSuffix(selfDnsName);
-  return own
+  return typeof own === "string" && own !== ""
     ? [
         ...new Set([
           ...config.personalHostSuffixes,
@@ -92,7 +93,7 @@ export function currentPersonalSuffixes(): string[] {
 
 /** `.example.ts.net` from `node.example.ts.net`; null for anything else. */
 function ownSuffix(dnsName: string | null): string | null {
-  if (!dnsName) return null;
+  if (typeof dnsName !== "string" || dnsName === "") return null;
   const name = dnsName.replace(/\.$/, "").toLowerCase();
   const dot = name.indexOf(".");
   const suffix = dot > 0 ? name.slice(dot) : "";
@@ -113,11 +114,16 @@ export function personalTailnetState(
       configured: true,
       status: "connected",
       hostSuffixes,
-      ...(selfDnsName ? { dnsName: selfDnsName } : {}),
+      ...(typeof selfDnsName === "string" && selfDnsName !== ""
+        ? { dnsName: selfDnsName }
+        : {}),
       ...(selfIps.length ? { ips: selfIps } : {}),
     };
   }
-  if (phase === "starting" && !lastError)
+  if (
+    phase === "starting" &&
+    (typeof lastError !== "string" || lastError === "")
+  )
     return { configured: true, status: "starting", hostSuffixes };
   return {
     configured: true,
@@ -160,7 +166,13 @@ async function peerAddress(host: string): Promise<string | null> {
         for (const peer of Object.values(parsed.Peer ?? {})) {
           const name = peer.DNSName?.replace(/\.$/, "").toLowerCase();
           const ip = peer.TailscaleIPs?.find(isTailscaleIPv4);
-          if (name && ip) byName.set(name, ip);
+          if (
+            typeof name === "string" &&
+            name !== "" &&
+            typeof ip === "string" &&
+            ip !== ""
+          )
+            byName.set(name, ip);
         }
       } catch {
         // Fall back to a DNS query below.
@@ -185,7 +197,7 @@ async function resolvePersonal(host: string): Promise<string | null> {
   );
   if (!allowed) return null;
   const ip = (await peerAddress(name)) ?? (await dnsResolver(name));
-  return ip && isTailscaleIPv4(ip) ? ip : null;
+  return typeof ip === "string" && ip !== "" && isTailscaleIPv4(ip) ? ip : null;
 }
 
 async function pipeToLog(stream: ReadableStream<Uint8Array> | undefined) {
@@ -238,7 +250,7 @@ async function refreshSelf(cfg: TailnetServeConfig): Promise<void> {
     const self = (JSON.parse(status.stdout) as { Self?: { DNSName?: string } })
       .Self;
     const name = self?.DNSName?.replace(/\.$/, "");
-    if (name && name !== selfDnsName) {
+    if (typeof name === "string" && name !== "" && name !== selfDnsName) {
       log(`node name is now ${name}`);
       selfDnsName = name;
       peerCache = null;

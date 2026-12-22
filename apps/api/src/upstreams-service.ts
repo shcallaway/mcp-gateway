@@ -238,9 +238,13 @@ export async function createUpstream(
     network,
     useTailnet: legacyUseTailnet(network),
     authTokenCiphertext:
-      authType === "bearer" && authToken ? seal(authToken) : null,
+      authType === "bearer" && typeof authToken === "string" && authToken !== ""
+        ? seal(authToken)
+        : null,
     oauthClientInfoCiphertext:
-      authType === "oauth" && oauthClientId
+      authType === "oauth" &&
+      typeof oauthClientId === "string" &&
+      oauthClientId !== ""
         ? sealManualClientInfo(oauthClientId, oauthClientSecret)
         : null,
     oauthRedirectMode: oauthRedirectMode ?? "gateway",
@@ -325,7 +329,7 @@ async function assertUpdateAllowed(
   newNetwork: UpstreamNetwork | undefined,
   options: { passkeyApproved?: boolean },
 ): Promise<void> {
-  if (input.keepCredentials === true && !options.passkeyApproved)
+  if (input.keepCredentials === true && options.passkeyApproved !== true)
     throw new UpstreamServiceError(
       "keepCredentials needs the owner's passkey approval",
       403,
@@ -345,7 +349,7 @@ async function assertUpdateAllowed(
       400,
     );
   }
-  if (input.approval !== undefined && !options.passkeyApproved) {
+  if (input.approval !== undefined && options.passkeyApproved !== true) {
     await assertPolicyChangeAllowed(existing.userId, existing.slug);
     if (input.slug !== undefined && input.slug !== existing.slug)
       await assertPolicyChangeAllowed(existing.userId, input.slug);

@@ -189,7 +189,7 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
       days,
       limit: Math.min(limit, 300),
       details,
-      ...(shard ? { shard } : {}),
+      ...(typeof shard === "string" && shard !== "" ? { shard } : {}),
       ...(synthetic !== undefined ? { synthetic } : {}),
       ...(history !== undefined ? { history } : {}),
     });
@@ -208,7 +208,10 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
         }),
       ),
     };
-  if (!config.APPROVAL_JUDGE_API_KEY)
+  if (
+    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
+    config.APPROVAL_JUDGE_API_KEY === ""
+  )
     return {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",

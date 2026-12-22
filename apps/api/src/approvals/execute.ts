@@ -56,7 +56,7 @@ export async function runCall(call: {
       };
     }
     const upstream = await getOwnedUpstreamBySlug(call.userId, call.slug);
-    if (!upstream?.enabled)
+    if (upstream?.enabled !== true)
       return {
         isError: true,
         content: [
@@ -96,7 +96,9 @@ export async function runCall(call: {
         {
           type: "text",
           text:
-            err instanceof UpstreamAuthError && err.reason
+            err instanceof UpstreamAuthError &&
+            typeof err.reason === "string" &&
+            err.reason !== ""
               ? `Approved call failed: ${err.reason} (reference ${reference}).`
               : `Approved call failed (reference ${reference}).`,
         },
@@ -138,7 +140,11 @@ export async function runApproved(id: string): Promise<void> {
   const result = await run(row);
   await storeResult(row, result);
   // An approved new_recipient send that succeeded: its recipients are known now.
-  if (!result.isError && row.recipientKeys?.length)
+  if (
+    !result.isError &&
+    typeof row.recipientKeys?.length === "number" &&
+    row.recipientKeys?.length !== 0
+  )
     await recordRecipients(
       row.userId,
       row.upstreamSlug,
@@ -164,7 +170,7 @@ export async function runApproved(id: string): Promise<void> {
         approvalRequestId: row.id,
       },
       null,
-    ).catch((err: unknown) =>
-      console.error("[approvals] manage audit failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[approvals] manage audit failed", describeError(err));
+    });
 }

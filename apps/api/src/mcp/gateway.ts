@@ -33,7 +33,7 @@ import {
 /** The gateway:* configuration operations this credential may see. */
 function manageOperations(ctx: GatewayContext) {
   if (ctx.canManage) return gatewayOpsCatalog;
-  return ctx.canManageGated ? gatedGatewayOpsCatalog : [];
+  return ctx.canManageGated === true ? gatedGatewayOpsCatalog : [];
 }
 
 export function createGatewayServer(
@@ -55,7 +55,7 @@ export function createGatewayServer(
       }),
     },
   );
-  if (ctx.softErrors) {
+  if (ctx.softErrors === true) {
     // Wrap every tool handler so failures come back without isError.
     const register = server.registerTool.bind(server);
     server.registerTool = ((

@@ -366,7 +366,9 @@ async function prepareBatchItem(
     readOnly: prepared.readOnly,
     input: item.input,
     context: prepared.context,
-    ...(item.note ? { note: item.note } : {}),
+    ...(typeof item.note === "string" && item.note !== ""
+      ? { note: item.note }
+      : {}),
     ...(split.slug !== "gateway"
       ? { lookup: recipientLookupFor(s, split.slug, prepared.context) }
       : {}),
@@ -391,7 +393,7 @@ export async function executeBatch(
     if ("content" in prepared) return prepared;
     items.push(prepared);
   }
-  if (items.some((item) => item.forced?.gated)) {
+  if (items.some((item) => item.forced?.gated) === true) {
     const refusal = await manageUnavailable(s);
     if (refusal) return refusal;
   }

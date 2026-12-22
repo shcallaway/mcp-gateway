@@ -59,7 +59,7 @@ export function serveConfigFromEnv(
   env: Record<string, string | undefined>,
 ): TailnetServeConfig | null {
   const raw = env.TS_SERVE_AUTHKEY?.trim();
-  if (!raw) return null;
+  if (typeof raw !== "string" || raw === "") return null;
   const hostname = (
     nonEmpty(env.TS_SERVE_HOSTNAME?.trim()) ?? "mcp-gateway"
   ).toLowerCase();
@@ -140,7 +140,7 @@ export function servedOriginFromStatus(stdout: string): string | null {
   try {
     const parsed = JSON.parse(stdout) as { Self?: { DNSName?: string } };
     const name = parsed.Self?.DNSName?.replace(/\.$/, "");
-    return name ? `https://${name}` : null;
+    return typeof name === "string" && name !== "" ? `https://${name}` : null;
   } catch {
     return null;
   }

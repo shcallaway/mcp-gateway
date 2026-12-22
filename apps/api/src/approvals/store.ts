@@ -214,9 +214,9 @@ export async function gate(
       approvalRequestId: id,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] audit failed", describeError(err));
+  });
   recordApproval(enforce ? "requested" : "shadow");
   return enforce
     ? { kind: "enforce", id, decision, expiresAt }
@@ -254,7 +254,9 @@ export async function expireStale(now = new Date()): Promise<void> {
       });
     return {
       batches: batches.map((b) => b.id),
-      requests: requests.filter((r) => !r.batchId).map((r) => r.id),
+      requests: requests
+        .filter((r) => typeof r.batchId !== "string" || r.batchId === "")
+        .map((r) => r.id),
     };
   });
   recordApproval("expired", expired.batches.length + expired.requests.length);
@@ -347,9 +349,9 @@ export async function decide(
         via: viaOf(by.method),
       },
       null,
-    ).catch((err: unknown) =>
-      console.error("[approvals] audit failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[approvals] audit failed", describeError(err));
+    });
   }
   return row;
 }
@@ -404,13 +406,14 @@ export async function storeResult(
       approvalRequestId: row.id,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] audit failed", describeError(err));
+  });
 }
 
 export function readResult(row: RequestRow): StoredResult | null {
-  if (!row.resultCiphertext) return null;
+  if (typeof row.resultCiphertext !== "string" || row.resultCiphertext === "")
+    return null;
   try {
     return JSON.parse(open(row.resultCiphertext)) as StoredResult;
   } catch {
@@ -421,7 +424,8 @@ export function readResult(row: RequestRow): StoredResult | null {
 export function readArgs(
   row: RequestRow,
 ): { input: unknown; context: unknown } | null {
-  if (!row.argsCiphertext) return null;
+  if (typeof row.argsCiphertext !== "string" || row.argsCiphertext === "")
+    return null;
   try {
     const parsed = JSON.parse(open(row.argsCiphertext)) as {
       input: unknown;
@@ -456,14 +460,19 @@ export function requestView(row: RequestRow) {
           decision_method: row.decisionMethod,
           decision_via:
             row.decisionVia ??
-            (row.decisionMethod ? viaOf(row.decisionMethod) : null),
+            (typeof row.decisionMethod === "string" && row.decisionMethod !== ""
+              ? viaOf(row.decisionMethod)
+              : null),
         }
       : {}),
     ...(row.executedAt ? { executed_at: row.executedAt.toISOString() } : {}),
-    ...(row.batchId
+    ...(typeof row.batchId === "string" && row.batchId !== ""
       ? { batch_id: row.batchId, batch_index: row.batchIndex }
       : {}),
-    approval_url: row.batchId ? batchUrl(row.batchId) : approvalUrl(row.id),
+    approval_url:
+      typeof row.batchId === "string" && row.batchId !== ""
+        ? batchUrl(row.batchId)
+        : approvalUrl(row.id),
   };
 }
 

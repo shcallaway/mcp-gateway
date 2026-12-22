@@ -64,7 +64,7 @@ export async function verifyApprovalsBearer(
       console.error("[approvals] bearer verification error", err);
     return null;
   }
-  if (!sub) return null;
+  if (typeof sub !== "string" || sub === "") return null;
   const rows = await db
     .select({ userId: user.id, email: user.email })
     .from(account)

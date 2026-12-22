@@ -26,7 +26,9 @@ function respond(
     status: init.status ?? 200,
     headers: {
       ...security,
-      ...(init.type ? { "content-type": init.type } : {}),
+      ...(typeof init.type === "string" && init.type !== ""
+        ? { "content-type": init.type }
+        : {}),
       "cache-control": init.cache,
     },
   });
@@ -52,7 +54,9 @@ async function fileFor(pathname: string): Promise<Bun.BunFile | null> {
 
 Bun.serve({
   port,
-  ...(listenHost ? { hostname: listenHost } : {}),
+  ...(typeof listenHost === "string" && listenHost !== ""
+    ? { hostname: listenHost }
+    : {}),
   async fetch(req) {
     if (req.method !== "GET" && req.method !== "HEAD")
       return respond("method not allowed", {

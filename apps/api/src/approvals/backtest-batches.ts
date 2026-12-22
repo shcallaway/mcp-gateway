@@ -424,7 +424,9 @@ async function replayBatch(
   const gated = previews.filter((p) => p.gated);
   const floor = gated.flatMap((p) => {
     const why = floorReason(p, pins);
-    return why ? [`${p.operation_id} (${why})`] : [];
+    return typeof why === "string" && why !== ""
+      ? [`${p.operation_id} (${why})`]
+      : [];
   });
   if (floor.length > 0) {
     return {
@@ -477,7 +479,10 @@ async function replayBatch(
 export async function batchBacktest(userId: string, rawInput: unknown) {
   const { days, limit, shard, synthetic, history, details } =
     batchBacktestInputSchema.parse(rawInput ?? {});
-  if (!config.APPROVAL_JUDGE_API_KEY)
+  if (
+    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
+    config.APPROVAL_JUDGE_API_KEY === ""
+  )
     return {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",

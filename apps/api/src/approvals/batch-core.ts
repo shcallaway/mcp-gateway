@@ -157,9 +157,9 @@ export function audit(
       via: credential.via ?? null,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] audit failed", describeError(err));
+  });
 }
 
 export const approver = (
@@ -243,7 +243,7 @@ export interface BatchItemView {
 }
 
 function readSealedResult(value: string | undefined): CallResult | null {
-  if (!value) return null;
+  if (typeof value !== "string" || value === "") return null;
   try {
     return JSON.parse(open(value)) as CallResult;
   } catch {
@@ -261,7 +261,10 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
     let status: ItemStatus;
     let ranAt: string | null = null;
     let result: CallResult | null = null;
-    const row = p.request_id ? rows.get(p.request_id) : undefined;
+    const row =
+      typeof p.request_id === "string" && p.request_id !== ""
+        ? rows.get(p.request_id)
+        : undefined;
     if (row) {
       status = row.status as ItemStatus;
       const stored: StoredResult | null = readResult(row);
@@ -275,7 +278,7 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
       ranAt = s.ranAt ?? null;
       result =
         readSealedResult(s.result) ??
-        (s.reason
+        (typeof s.reason === "string" && s.reason !== ""
           ? { isError: true, content: [{ type: "text", text: s.reason }] }
           : null);
       if (status === "pending" && batch.status === "expired")
@@ -326,7 +329,8 @@ export const skipResult = (reason: string) =>
   );
 
 export function sealedItems(batch: BatchRow): Map<number, SealedItem> {
-  if (!batch.itemsCiphertext) return new Map();
+  if (typeof batch.itemsCiphertext !== "string" || batch.itemsCiphertext === "")
+    return new Map();
   try {
     const items = JSON.parse(open(batch.itemsCiphertext)) as SealedItem[];
     return new Map(items.map((i) => [i.index, i] as const));

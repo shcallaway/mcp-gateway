@@ -131,15 +131,19 @@ export async function autoJudge(
   decision: GateDecision,
   scope: JudgeScope = credentialScope(call),
 ): Promise<AutoOutcome> {
-  if (!config.APPROVAL_JUDGE_API_KEY)
+  if (
+    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
+    config.APPROVAL_JUDGE_API_KEY === ""
+  )
     return escalate("no judge key configured");
 
   const tripped = await checkBreakers(scope, 1);
-  if (tripped) return escalate(tripped);
+  if (typeof tripped === "string" && tripped !== "") return escalate(tripped);
 
   // A promote's commit must be on main; the judge can't see the sha. Fail closed.
   const notOnMain = await promoteHoldReason(call);
-  if (notOnMain) return escalate(notOnMain);
+  if (typeof notOnMain === "string" && notOnMain !== "")
+    return escalate(notOnMain);
 
   const input = await buildJudgeInput({
     userId: call.userId,
@@ -242,7 +246,10 @@ export async function autoJudgeBatch(
     all: Array<{ operation: string; note: string | null }>;
   },
 ): Promise<BatchJudgeOutcome> {
-  if (!config.APPROVAL_JUDGE_API_KEY)
+  if (
+    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
+    config.APPROVAL_JUDGE_API_KEY === ""
+  )
     return { approved: false, verdicts: [], hold: "no judge key configured" };
 
   const scopes = new Map<string, { scope: JudgeScope; n: number }>();
@@ -253,7 +260,8 @@ export async function autoJudgeBatch(
   }
   for (const { scope, n } of scopes.values()) {
     const tripped = await checkBreakers(scope, n);
-    if (tripped) return { approved: false, verdicts: [], hold: tripped };
+    if (typeof tripped === "string" && tripped !== "")
+      return { approved: false, verdicts: [], hold: tripped };
   }
 
   const verdicts = await judgeBatchItems(items, batch);
@@ -288,7 +296,10 @@ export async function judgeBatchItems(
   const around = (from: number, to: number) =>
     batch.all.slice(Math.max(0, from), Math.max(0, to)).map((o) => ({
       operation: o.operation,
-      note: o.note ? truncate(o.note, 120) : null,
+      note:
+        typeof o.note === "string" && o.note !== ""
+          ? truncate(o.note, 120)
+          : null,
     }));
 
   const deadline = Date.now() + config.APPROVAL_JUDGE_BATCH_TIMEOUT_MS;
@@ -313,7 +324,7 @@ export async function judgeBatchItems(
             // A promote's commit must be on main; the judge can't see the sha.
             if (opts.mainCheck !== false) {
               const notOnMain = await promoteHoldReason(call);
-              if (notOnMain)
+              if (typeof notOnMain === "string" && notOnMain !== "")
                 return { approve: false, reason: notOnMain, model: null };
             }
             const input = await buildJudgeInput({
@@ -330,9 +341,11 @@ export async function judgeBatchItems(
                 title: truncate(batch.title, 120),
                 size: batch.all.length,
                 position: index,
-                note: batch.all[index - 1]?.note
-                  ? truncate(batch.all[index - 1]?.note ?? "", 200)
-                  : null,
+                note:
+                  typeof batch.all[index - 1]?.note === "string" &&
+                  batch.all[index - 1]?.note !== ""
+                    ? truncate(batch.all[index - 1]?.note ?? "", 200)
+                    : null,
                 operations,
                 before: around(index - 1 - BATCH_NEIGHBOURS, index - 1),
                 after: around(index, index + BATCH_NEIGHBOURS),

@@ -224,14 +224,18 @@ function upstreamContent(
       type: "text" as const,
       text: untrustedText(`upstream:${slug}:result`, c.text, 1_000_000),
     }));
-  if (prepared.warning)
+  if (typeof prepared.warning === "string" && prepared.warning !== "")
     content.push({
       type: "text",
       text: `Gateway validation notice: ${prepared.warning}`,
     });
   // A failed call is exactly when curated quirks pay off — append the
   // server's notes so the caller can self-correct without re-searching.
-  if (result.isError && up.notes) {
+  if (
+    result.isError === true &&
+    typeof up.notes === "string" &&
+    up.notes !== ""
+  ) {
     content.push({
       type: "text" as const,
       text: untrustedText(`upstream:${slug}:notes`, up.notes),
@@ -263,7 +267,7 @@ async function forwardToUpstream(
     const result = await s.executeFor(up, operationId, input, prepared.context);
     // A send that passed (or, in shadow mode, would have needed) a
     // new_recipient check: its recipients are known from now on.
-    if (!result.isError && approval.recipientKeys)
+    if (result.isError !== true && approval.recipientKeys)
       await recordRecipients(
         s.ctx.userId,
         slug,
@@ -271,7 +275,7 @@ async function forwardToUpstream(
         config.APPROVALS_MODE === "enforce" ? "sent" : "shadow",
       );
     return {
-      ...(result.isError ? { isError: true } : {}),
+      ...(result.isError === true ? { isError: true } : {}),
       content: upstreamContent(result, prepared, up),
     };
   } catch (err) {

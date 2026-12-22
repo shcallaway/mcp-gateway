@@ -68,9 +68,9 @@ async function lookupAuthn(headers: Headers): Promise<Authn | null> {
   // "manage" implies "execute": gateway:* ops ride this connection, and older
   // rows may carry manage without execute.
   if (
-    identity?.scopes.includes("execute") ||
-    identity?.scopes.includes("manage") ||
-    identity?.scopes.includes("manage_gated")
+    identity?.scopes.includes("execute") === true ||
+    identity?.scopes.includes("manage") === true ||
+    identity?.scopes.includes("manage_gated") === true
   ) {
     const canManage = identity.scopes.includes("manage");
     return {
@@ -124,7 +124,7 @@ async function lookupAuthn(headers: Headers): Promise<Authn | null> {
 
 async function authenticate(c: Context): Promise<Authn | null> {
   const header = c.req.header("authorization");
-  if (!header) return null;
+  if (typeof header !== "string" || header === "") return null;
   return lookupAuthn(c.req.raw.headers);
 }
 
@@ -154,7 +154,9 @@ const authenticatedLimiter = new FixedWindowRateLimiter();
 /** Configured API origins plus the live tailscale serve origin, if any. */
 function inboundApiOrigins(): string[] {
   const served = tailnetServeOrigin();
-  return served ? [...config.apiOrigins, served] : config.apiOrigins;
+  return typeof served === "string" && served !== ""
+    ? [...config.apiOrigins, served]
+    : config.apiOrigins;
 }
 
 export async function handleMcpRequest(c: Context): Promise<Response> {
@@ -206,7 +208,7 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
   }
   if (
     c.req.method === "POST" &&
-    !c.req.header("content-type")?.startsWith("application/json")
+    c.req.header("content-type")?.startsWith("application/json") !== true
   ) {
     return c.json({ error: "content-type must be application/json" }, 415);
   }
@@ -226,7 +228,7 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
                 credential: authn.credential,
                 clientLabel: origin.userAgent,
               }),
-      onExecute: (operation, kind) =>
+      onExecute: (operation, kind) => {
         auditCredentialUse(
           {
             userId: authn.userId,
@@ -235,7 +237,8 @@ export async function handleMcpRequest(c: Context): Promise<Response> {
             operation,
           },
           origin,
-        ),
+        );
+      },
     },
   );
   const transport = new StreamableHTTPTransport();

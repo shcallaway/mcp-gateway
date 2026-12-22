@@ -247,7 +247,9 @@ const OPS: GatewayOp[] = [
       return {
         slug: row.slug,
         notes: row.notes,
-        ...(instructions ? { instructions } : {}),
+        ...(typeof instructions === "string" && instructions !== ""
+          ? { instructions }
+          : {}),
       };
     },
   },
@@ -351,7 +353,9 @@ const OPS: GatewayOp[] = [
         const ended = await endModes({
           userId,
           credentialId: token.id,
-          ...(v.server ? { serverSlug } : {}),
+          ...(typeof v.server === "string" && v.server !== ""
+            ? { serverSlug }
+            : {}),
           reason: "reverted",
         });
         return { token: token.name, mode: "policy", ended };
@@ -366,7 +370,11 @@ const OPS: GatewayOp[] = [
           `${v.mode} mode is not enabled yet`,
           400,
         );
-      if (v.server && !(await getOwnedUpstreamBySlug(userId, v.server)))
+      if (
+        typeof v.server === "string" &&
+        v.server !== "" &&
+        !(await getOwnedUpstreamBySlug(userId, v.server))
+      )
         throw new UpstreamServiceError(
           `no server with slug "${v.server}"`,
           404,
@@ -406,7 +414,7 @@ const OPS: GatewayOp[] = [
     handler: async (userId, input) => {
       const row = await requireBySlug(userId, input);
       const result = await startOauth(row);
-      if (result.connected) return { connected: true };
+      if (result.connected === true) return { connected: true };
       return result.redirectMode === "loopback"
         ? {
             authorize_url: result.url,

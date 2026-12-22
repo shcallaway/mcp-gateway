@@ -5,8 +5,14 @@ import { dashboardConfig } from "./runtime-config";
 
 export function serve(indexPath?: string) {
   const { headers, script } = dashboardConfig(process.env);
-  const body = indexPath ? readFileSync(indexPath) : script;
-  const type = indexPath ? "text/html" : "text/javascript";
+  const body =
+    typeof indexPath === "string" && indexPath !== ""
+      ? readFileSync(indexPath)
+      : script;
+  const type =
+    typeof indexPath === "string" && indexPath !== ""
+      ? "text/html"
+      : "text/javascript";
   return (req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res

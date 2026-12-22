@@ -89,9 +89,10 @@ function messageFor(item: PendingApproval): PushMessage {
     return {
       title: "Approval needed",
       // A call the AI reviewer held says why, so the phone shows what to look at.
-      body: req.judgeReason
-        ? `${clip(`${req.credentialLabel} · ${req.operationId}`)}\n${clip(req.judgeReason, 140)}`
-        : clip(`${req.credentialLabel} · ${req.operationId}`),
+      body:
+        typeof req.judgeReason === "string" && req.judgeReason !== ""
+          ? `${clip(`${req.credentialLabel} · ${req.operationId}`)}\n${clip(req.judgeReason, 140)}`
+          : clip(`${req.credentialLabel} · ${req.operationId}`),
       url: `/r/${encodeURIComponent(req.id)}`,
       tag: req.id,
     };
@@ -272,7 +273,7 @@ export async function sendPush(
     .select()
     .from(pushSubscriptions)
     .where(
-      endpoint
+      typeof endpoint === "string" && endpoint !== ""
         ? and(
             eq(pushSubscriptions.userId, userId),
             eq(pushSubscriptions.endpoint, endpoint),
@@ -308,14 +309,14 @@ export const webpushNotifier: ApprovalNotifier = {
       item.kind === "request" ? item.request.userId : item.batch.userId;
     // Fire and forget: the held call's reply never waits on a push service.
     void sendPush(userId, messageFor(item))
-      .then((o) =>
+      .then((o) => {
         console.log(
           `[approvals:push] ${id} sent=${o.sent} failed=${o.failed} removed=${o.removed}`,
-        ),
-      )
-      .catch((err: unknown) =>
-        console.error("[approvals:push] pending failed", describeError(err)),
-      );
+        );
+      })
+      .catch((err: unknown) => {
+        console.error("[approvals:push] pending failed", describeError(err));
+      });
     // Not an actionable card: the web alert fallback still runs.
     return Promise.resolve(false);
   },

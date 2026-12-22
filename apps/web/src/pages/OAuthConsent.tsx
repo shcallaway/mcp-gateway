@@ -68,7 +68,11 @@ export function OAuthConsent() {
           <>
             You need to{" "}
             <TextLink asChild>
-              <Link to={`/login${oauthQuery ? search : ""}`}>sign in</Link>
+              <Link
+                to={`/login${typeof oauthQuery === "string" && oauthQuery !== "" ? search : ""}`}
+              >
+                sign in
+              </Link>
             </TextLink>{" "}
             before you can authorize this connection.
           </>
@@ -77,7 +81,7 @@ export function OAuthConsent() {
     );
   }
 
-  if (!oauthQuery) {
+  if (typeof oauthQuery !== "string" || oauthQuery === "") {
     return (
       <AuthScreen
         title="MCP Gateway"
@@ -209,7 +213,9 @@ function ConsentForm({
           <Checkbox
             id="oauth-read-only"
             checked={readOnly}
-            onCheckedChange={(value) => setReadOnly(value === true)}
+            onCheckedChange={(value) => {
+              setReadOnly(value === true);
+            }}
           />
           <Label htmlFor="oauth-read-only" className="font-normal">
             Read-only: block operations unless the upstream explicitly marks
@@ -220,11 +226,11 @@ function ConsentForm({
           <Checkbox
             id="oauth-limit-servers"
             checked={selectedSlugs !== null}
-            onCheckedChange={(value) =>
+            onCheckedChange={(value) => {
               setSelectedSlugs(
                 value === true ? client.upstreams.map((up) => up.slug) : null,
-              )
-            }
+              );
+            }}
           />
           <Label htmlFor="oauth-limit-servers" className="font-normal">
             Limit this client to selected servers
@@ -236,14 +242,14 @@ function ConsentForm({
               <Checkbox
                 id={`oauth-server-${upstream.slug}`}
                 checked={selectedSlugs.includes(upstream.slug)}
-                onCheckedChange={(value) =>
+                onCheckedChange={(value) => {
                   setSelectedSlugs((current) => {
                     const list = current ?? [];
                     return value === true
                       ? [...new Set([...list, upstream.slug])]
                       : list.filter((slug) => slug !== upstream.slug);
-                  })
-                }
+                  });
+                }}
               />
               <Label
                 htmlFor={`oauth-server-${upstream.slug}`}

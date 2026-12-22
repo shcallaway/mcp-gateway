@@ -41,7 +41,7 @@ async function itemStatus(
   batchId: string,
   p: ItemPreview,
 ): Promise<ItemStatus> {
-  if (p.request_id) {
+  if (typeof p.request_id === "string" && p.request_id !== "") {
     const rows = await db
       .select({ status: approvalRequests.status })
       .from(approvalRequests)
@@ -117,7 +117,11 @@ async function runStateItem(
     ranAt: new Date().toISOString(),
     result: seal(JSON.stringify(result)),
   });
-  if (!result.isError && p.recipient_keys?.length)
+  if (
+    !result.isError &&
+    typeof p.recipient_keys?.length === "number" &&
+    p.recipient_keys?.length !== 0
+  )
     await recordRecipients(
       batch.userId,
       p.slug,
@@ -152,7 +156,7 @@ async function settleExecuting(
     const status = await itemStatus(batchId, p);
     if (status !== "executing") return status;
   }
-  if (p.request_id) {
+  if (typeof p.request_id === "string" && p.request_id !== "") {
     await db
       .update(approvalRequests)
       .set({
@@ -194,7 +198,11 @@ async function skipAfter(batch: BatchRow, index: number, reason: string) {
       ),
     );
   for (const p of previewsOf(batch)) {
-    if (p.index <= index || p.request_id) continue;
+    if (
+      p.index <= index ||
+      (typeof p.request_id === "string" && p.request_id !== "")
+    )
+      continue;
     for (const from of ["approved", "pending"] as const)
       await swapState(batch.id, p.index, from, { status: "skipped", reason });
   }
@@ -240,7 +248,8 @@ async function runLoop(batchId: string): Promise<void> {
     let status = await itemStatus(batchId, p);
     if (status === "executing") status = await settleExecuting(batchId, p);
     if (status === "approved") {
-      if (p.request_id) await runApproved(p.request_id);
+      if (typeof p.request_id === "string" && p.request_id !== "")
+        await runApproved(p.request_id);
       else await runStateItem(batch, p, sealed);
       status = await itemStatus(batchId, p);
       if (status === "executing") status = await settleExecuting(batchId, p);

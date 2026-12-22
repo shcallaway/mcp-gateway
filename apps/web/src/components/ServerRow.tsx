@@ -177,7 +177,11 @@ export function ServerRow({
         <TableCell className="hidden whitespace-nowrap sm:table-cell">
           <Badge
             tone={statusTone}
-            title={checked ? `Last checked ${checked}` : "Not checked yet"}
+            title={
+              typeof checked === "string" && checked !== ""
+                ? `Last checked ${checked}`
+                : "Not checked yet"
+            }
           >
             {statusLabel}
           </Badge>
@@ -186,7 +190,7 @@ export function ServerRow({
           {AUTH_TYPE_LABEL[u.authType] ?? "None"}
         </TableCell>
         <TableCell numeric className="hidden md:table-cell">
-          {u.queryFirst ? "Query-first" : (u.operationCount ?? "-")}
+          {u.queryFirst === true ? "Query-first" : (u.operationCount ?? "-")}
         </TableCell>
         <TableCell className="hidden text-muted-foreground lg:table-cell">
           {checked ?? "-"}
@@ -282,14 +286,16 @@ function FinishSignIn({
         inputMode="url"
         placeholder="http://127.0.0.1:…/callback?code=…"
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+        }}
       />
       <ActionMessage tone="error">{error}</ActionMessage>
       <Inline>
         <Button type="submit" size="sm" loading={busy} disabled={!value.trim()}>
           Finish sign-in
         </Button>
-        {signInLink && (
+        {typeof signInLink === "string" && signInLink !== "" && (
           <Button size="sm" variant="outline" asChild>
             <a href={signInLink} target="_blank" rel="noopener noreferrer">
               Open sign-in page

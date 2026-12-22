@@ -126,7 +126,7 @@ const server = Bun.serve({
       out.set(name, value);
     }
     const location = upstream.headers.get("location");
-    if (location) {
+    if (typeof location === "string" && location !== "") {
       out.delete("location");
       try {
         const next = new URL(location, `https://${target.host}${target.rest}`);

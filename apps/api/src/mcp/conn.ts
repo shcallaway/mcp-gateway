@@ -50,7 +50,11 @@ export function connFromRow(row: UpstreamRow): UpstreamConn {
       authProvider: new DbOAuthProvider(row),
     };
   }
-  if (row.authType === "none" || !row.authTokenCiphertext) {
+  if (
+    row.authType === "none" ||
+    typeof row.authTokenCiphertext !== "string" ||
+    row.authTokenCiphertext === ""
+  ) {
     return http;
   }
   return { ...http, authToken: open(row.authTokenCiphertext) };

@@ -132,7 +132,7 @@ export function softenResult(
   result: ToolResult,
   enabled: boolean | undefined,
 ): ToolResult {
-  if (!enabled || !result.isError) return result;
+  if (enabled !== true || result.isError !== true) return result;
   const { isError: _isError, ...rest } = result;
   return {
     ...rest,
@@ -188,7 +188,7 @@ export function safeOperationMetadata(
       operation.description,
       2_000,
     ),
-    ...(operation.title
+    ...(typeof operation.title === "string" && operation.title !== ""
       ? {
           title: untrustedText(
             `upstream:${slug}:operation-title`,

@@ -43,12 +43,12 @@ function useOauthRedirectBanner(
   // Surface the result of an OAuth redirect (?oauth=connected|error).
   useEffect(() => {
     const oauth = searchParams.get("oauth");
-    if (!oauth) return;
+    if (typeof oauth !== "string" || oauth === "") return;
     const slug = searchParams.get("upstream");
     if (oauth === "connected") {
       setBanner({
         kind: "ok",
-        text: `OAuth connection${slug ? ` to ${slug}` : ""} completed. Checking it now…`,
+        text: `OAuth connection${typeof slug === "string" && slug !== "" ? ` to ${slug}` : ""} completed. Checking it now…`,
       });
       // The API re-checks the server right after connecting; pick that up.
       setTimeout(
@@ -59,7 +59,7 @@ function useOauthRedirectBanner(
       const reason = searchParams.get("reason") ?? "";
       setBanner({
         kind: "error",
-        text: `OAuth connection${slug ? ` to ${slug}` : ""} failed: ${
+        text: `OAuth connection${typeof slug === "string" && slug !== "" ? ` to ${slug}` : ""} failed: ${
           OAUTH_FAILURE[reason] ?? "unexpected error"
         }. Click Connect to try again.`,
       });
@@ -111,7 +111,7 @@ function useServerSearch(rows: UpstreamView[]) {
     // Problems first; otherwise keep the server's (creation) order.
     .toSorted((a, b) => Number(b.attention) - Number(a.attention));
 
-  const setAttentionOnly = (on: boolean) =>
+  const setAttentionOnly = (on: boolean) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -121,6 +121,7 @@ function useServerSearch(rows: UpstreamView[]) {
       },
       { replace: true },
     );
+  };
 
   const updateSearch = (value: string) => {
     setSearchText(value);
@@ -134,7 +135,9 @@ function useServerSearch(rows: UpstreamView[]) {
       { replace: true },
     );
   };
-  const clearSearch = () => updateSearch("");
+  const clearSearch = () => {
+    updateSearch("");
+  };
 
   // Press "/" anywhere on the page to jump to the search box.
   useEffect(() => {
@@ -153,7 +156,9 @@ function useServerSearch(rows: UpstreamView[]) {
       searchRef.current?.focus();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
   return {
     searchText,
@@ -298,16 +303,20 @@ function useOauthSignIn(
         `/api/upstreams/${u.id}/oauth/start`,
         { method: "POST" },
       );
-      if (result.url && result.redirectMode === "loopback") {
+      if (
+        typeof result.url === "string" &&
+        result.url !== "" &&
+        result.redirectMode === "loopback"
+      ) {
         const url = result.url;
         setSignInLinks((links) => ({ ...links, [u.id]: url }));
         if (tab) tab.location.href = url;
         else window.open(url, "_blank", "noopener");
         void invalidate();
-      } else if (result.url) {
+      } else if (typeof result.url === "string" && result.url !== "") {
         tab?.close();
         window.location.href = result.url;
-      } else if (result.connected) {
+      } else if (result.connected === true) {
         tab?.close();
         setBanner({ kind: "ok", text: "Already authorized." });
         void invalidate();
@@ -416,7 +425,15 @@ export function Upstreams() {
     <ListPage
       title="Connected servers"
       description="Remote MCP servers — plus local ones relayed by an agent — exposed through your gateway connection."
-      actions={<Button onClick={() => setEditing("new")}>Add server</Button>}
+      actions={
+        <Button
+          onClick={() => {
+            setEditing("new");
+          }}
+        >
+          Add server
+        </Button>
+      }
       status={status}
       error={
         loadError
@@ -431,7 +448,9 @@ export function Upstreams() {
             "aria-label": "Search servers",
             placeholder: "Search servers",
             value: searchText,
-            onChange: (e) => updateSearch(e.target.value),
+            onChange: (e) => {
+              updateSearch(e.target.value);
+            },
             onKeyDown: (e) => {
               if (e.key === "Escape") {
                 updateSearch("");
@@ -469,7 +488,9 @@ export function Upstreams() {
           attentionOnly={attentionOnly}
           attentionCount={attentionCount}
           query={query}
-          onShowAll={() => setAttentionOnly(false)}
+          onShowAll={() => {
+            setAttentionOnly(false);
+          }}
           onClearSearch={clearSearch}
         />
       }
@@ -495,11 +516,19 @@ export function Upstreams() {
               signInLink={signInLinks[u.id] ?? null}
               onConnect={() => void connect(u)}
               onFinishSignIn={(url) => finishSignIn(u, url)}
-              onBrowse={() => setBrowsing(u.id)}
+              onBrowse={() => {
+                setBrowsing(u.id);
+              }}
               onTest={() => void test(u.id)}
-              onToggle={() => toggle.mutate(u)}
-              onEdit={() => setEditing(u)}
-              onRemove={() => setRemoving(u)}
+              onToggle={() => {
+                toggle.mutate(u);
+              }}
+              onEdit={() => {
+                setEditing(u);
+              }}
+              onRemove={() => {
+                setRemoving(u);
+              }}
             />
           ))}
         </TableBody>
@@ -509,7 +538,9 @@ export function Upstreams() {
         <ServerDetail
           upstream={browsingServer}
           test={testResults[browsingServer.id]}
-          onClose={() => setBrowsing(null)}
+          onClose={() => {
+            setBrowsing(null);
+          }}
         />
       )}
 

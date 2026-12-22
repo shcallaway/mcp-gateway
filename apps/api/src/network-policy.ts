@@ -85,9 +85,8 @@ export async function validateOutboundUrl(
   } catch {
     throw new OutboundPolicyError("invalid upstream URL");
   }
-  const allowedSchemes = options.allowPrivate
-    ? ["https:", "http:"]
-    : ["https:"];
+  const allowedSchemes =
+    options.allowPrivate === true ? ["https:", "http:"] : ["https:"];
   if (!allowedSchemes.includes(url.protocol)) {
     throw new OutboundPolicyError("upstream URL must use HTTPS");
   }
@@ -104,7 +103,7 @@ export async function validateOutboundUrl(
   ) {
     throw new OutboundPolicyError();
   }
-  if (options.allowPrivate) return url;
+  if (options.allowPrivate === true) return url;
 
   const literalFamily = isIP(hostname);
   const addresses = literalFamily
@@ -143,11 +142,13 @@ export function createSafeFetch(
     const requestOptions: BunFetchRequestInit = {
       ...init,
       redirect: "manual",
-      ...(options.proxy ? { proxy: options.proxy } : {}),
+      ...(typeof options.proxy === "string" && options.proxy !== ""
+        ? { proxy: options.proxy }
+        : {}),
     };
     // Pin the validated DNS answer into the actual connection. Merely checking
     // DNS and then letting fetch resolve the name again leaves a rebinding race.
-    if (!options.allowPrivate && isIP(normalizedHostname(url)) === 0) {
+    if (options.allowPrivate !== true && isIP(normalizedHostname(url)) === 0) {
       const addresses = await (options.resolver ?? resolveHost)(
         normalizedHostname(url),
       ).catch(() => {
@@ -162,7 +163,8 @@ export function createSafeFetch(
         throw new OutboundPolicyError();
       }
       const address = addresses[0]?.address;
-      if (!address) throw new OutboundPolicyError();
+      if (typeof address !== "string" || address === "")
+        throw new OutboundPolicyError();
       destination = new URL(url);
       destination.hostname = address.includes(":") ? `[${address}]` : address;
       headers.set("host", url.host);

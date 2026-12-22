@@ -37,7 +37,7 @@ export function searchPage(
     )
     .digest("hex");
   let after = "";
-  if (args.cursor) {
+  if (typeof args.cursor === "string" && args.cursor !== "") {
     try {
       const cursor = JSON.parse(
         Buffer.from(args.cursor, "base64url").toString(),

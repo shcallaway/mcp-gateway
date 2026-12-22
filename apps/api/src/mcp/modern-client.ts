@@ -121,7 +121,7 @@ export interface ModernSession {
 function transportAuth(authProvider: unknown, authToken: string | undefined) {
   if (authProvider)
     return { authProvider: authProvider as OAuthClientProvider };
-  if (authToken)
+  if (typeof authToken === "string" && authToken !== "")
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
     };

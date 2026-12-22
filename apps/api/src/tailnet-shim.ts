@@ -62,10 +62,15 @@ export function dnsQueryResolver(
     const ip = res.ok
       ? (/\bTypeA\s+(\d{1,3}(?:\.\d{1,3}){3})/.exec(res.stdout)?.[1] ?? null)
       : null;
-    if (ip) cache.set(host, { ip, at: Date.now() });
+    if (typeof ip === "string" && ip !== "")
+      cache.set(host, { ip, at: Date.now() });
     return ip;
   };
-  return Object.assign(resolve, { clear: () => cache.clear() });
+  return Object.assign(resolve, {
+    clear: () => {
+      cache.clear();
+    },
+  });
 }
 
 interface ShimConn {
@@ -81,7 +86,7 @@ async function shimTunnel(
   resolve: TailnetResolver,
 ): Promise<void> {
   const ip = await resolve(host).catch(() => null);
-  if (!ip) {
+  if (typeof ip !== "string" || ip === "") {
     client.end(
       `HTTP/1.1 502 Bad Gateway\r\n\r\ncould not resolve ${host} via the tailnet\n`,
     );

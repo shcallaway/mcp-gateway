@@ -74,7 +74,9 @@ function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
       servers: pool.configs.map((s) => ({
         slug: s.slug,
         name: s.name ?? s.slug,
-        ...(s.description ? { description: s.description } : {}),
+        ...(typeof s.description === "string" && s.description !== ""
+          ? { description: s.description }
+          : {}),
       })),
     };
     send(ws, hello);
@@ -131,7 +133,9 @@ function connect(config: AgentConfig, pool: ServerPool, attempt = 0): void {
     log(
       `disconnected (${evt.code}${evt.reason ? ` ${evt.reason}` : ""}) — retrying in ${Math.round(delay / 1000)}s`,
     );
-    setTimeout(() => connect(config, pool, sawReady ? 0 : attempt + 1), delay);
+    setTimeout(() => {
+      connect(config, pool, sawReady ? 0 : attempt + 1);
+    }, delay);
   });
 
   ws.addEventListener("error", () => {

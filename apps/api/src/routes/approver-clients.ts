@@ -31,7 +31,7 @@ export const approverClientsRoute = new Hono<{
 approverClientsRoute.use("*", async (c, next) => {
   c.header("cache-control", "no-store");
   const accountId = await linkedApprovalsAccount(c.get("userId"));
-  if (!accountId)
+  if (typeof accountId !== "string" || accountId === "")
     return c.json({ error: "Linked owner account required." }, 403);
   c.set("accountId", accountId);
   return next();
@@ -81,7 +81,11 @@ const challenge = (origin: string) => `dashboard:approver-clients:${origin}`;
 
 approverClientsRoute.post("/options", async (c) => {
   const origin = c.req.header("origin");
-  if (!origin || !config.appOrigins.includes(origin))
+  if (
+    typeof origin !== "string" ||
+    origin === "" ||
+    !config.appOrigins.includes(origin)
+  )
     return c.json({ error: "Forbidden origin." }, 403);
   const options = await assertionOptions(
     c.get("userId"),
@@ -131,7 +135,11 @@ const change = z
 
 approverClientsRoute.post("/change", async (c) => {
   const origin = c.req.header("origin");
-  if (!origin || !config.appOrigins.includes(origin))
+  if (
+    typeof origin !== "string" ||
+    origin === "" ||
+    !config.appOrigins.includes(origin)
+  )
     return c.json({ error: "Forbidden origin." }, 403);
   const parsed = change.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success)
@@ -158,7 +166,13 @@ approverClientsRoute.post("/change", async (c) => {
   switch (operation.action) {
     case "connect": {
       const url = callbackUrl(operation.url);
-      if (!url || !(await callbackAddress(url).catch(() => null)))
+      if (
+        !url ||
+        !(
+          typeof (await callbackAddress(url).catch(() => null)) === "string" &&
+          (await callbackAddress(url).catch(() => null)) !== ""
+        )
+      )
         return c.json(
           { error: "This notification URL is not available." },
           400,

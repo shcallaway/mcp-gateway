@@ -18,7 +18,9 @@ export function Login() {
       ? `${window.location.origin}/approver-clients`
       : null);
   const [error, setError] = useState<string | null>(
-    params.get("error") ? "Sign-in failed. Try again." : null,
+    typeof params.get("error") === "string" && params.get("error") !== ""
+      ? "Sign-in failed. Try again."
+      : null,
   );
   const [redirecting, setRedirecting] = useState(false);
 
@@ -44,13 +46,24 @@ export function Login() {
   }, []);
 
   useEffect(() => {
-    if (!isPending && session && resumeURL) window.location.assign(resumeURL);
+    if (
+      !isPending &&
+      session &&
+      typeof resumeURL === "string" &&
+      resumeURL !== ""
+    )
+      window.location.assign(resumeURL);
   }, [isPending, session, resumeURL]);
 
-  if (!isPending && session && !resumeURL) return <Navigate to="/" replace />;
+  if (
+    !isPending &&
+    session &&
+    (typeof resumeURL !== "string" || resumeURL === "")
+  )
+    return <Navigate to="/" replace />;
 
   async function oidcSignIn() {
-    if (!providerId) return;
+    if (typeof providerId !== "string" || providerId === "") return;
     setError(null);
     setRedirecting(true);
     const result = await signInWithOIDC(providerId, resumeURL ?? undefined);
@@ -65,7 +78,7 @@ export function Login() {
       title="MCP Gateway"
       description="One connection to all your MCP servers."
     >
-      {oidcLabel && (
+      {typeof oidcLabel === "string" && oidcLabel !== "" && (
         <Button
           loading={redirecting}
           disabled={redirecting}

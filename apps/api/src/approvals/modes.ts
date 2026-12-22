@@ -107,7 +107,8 @@ const resolveCache = new Map<string, { at: number; rows: ActiveMode[] }>();
 
 /** Drop cached resolutions so a set/revert applies to the next call. */
 function forgetModes(userId: string, credentialId?: string): void {
-  if (credentialId) resolveCache.delete(`${userId}:${credentialId}`);
+  if (typeof credentialId === "string" && credentialId !== "")
+    resolveCache.delete(`${userId}:${credentialId}`);
   else
     for (const key of Array.from(resolveCache.keys()))
       if (key.startsWith(`${userId}:`)) resolveCache.delete(key);
@@ -204,9 +205,9 @@ export async function recordModePass(
       via,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] mode audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] mode audit failed", describeError(err));
+  });
 }
 
 // ---- set / end --------------------------------------------------------------------------
@@ -317,9 +318,9 @@ export async function enableMode(p: {
       via: p.via,
     },
     null,
-  ).catch((err: unknown) =>
-    console.error("[approvals] mode audit failed", describeError(err)),
-  );
+  ).catch((err: unknown) => {
+    console.error("[approvals] mode audit failed", describeError(err));
+  });
   void sendSecurityAlert(
     `🔓 **mcp-gateway mode on**: \`${row.mode}\` for ${clean(row.credentialLabel)}${
       row.serverSlug ? ` (server ${row.serverSlug})` : ""
@@ -408,9 +409,9 @@ export async function endModes(p: {
       },
       null,
     ).catch(ignoreError);
-    void announceEnd(row, p.reason).catch((err: unknown) =>
-      console.error("[approvals] mode end alert failed", describeError(err)),
-    );
+    void announceEnd(row, p.reason).catch((err: unknown) => {
+      console.error("[approvals] mode end alert failed", describeError(err));
+    });
   }
   return rows.length;
 }
@@ -472,16 +473,16 @@ async function sweepExpiredModes(): Promise<void> {
     .returning();
   for (const row of rows) {
     forgetModes(row.userId, row.credentialId);
-    void announceEnd(row, "expired").catch((err: unknown) =>
-      console.error("[approvals] mode expiry alert failed", describeError(err)),
-    );
+    void announceEnd(row, "expired").catch((err: unknown) => {
+      console.error("[approvals] mode expiry alert failed", describeError(err));
+    });
   }
 }
 
 const sweepModesTick = (): void => {
-  sweepExpiredModes().catch((err: unknown) =>
-    console.error("[approvals] mode sweep failed", describeError(err)),
-  );
+  sweepExpiredModes().catch((err: unknown) => {
+    console.error("[approvals] mode sweep failed", describeError(err));
+  });
 };
 
 export function startModeSweeper(): void {

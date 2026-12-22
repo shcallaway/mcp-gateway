@@ -80,9 +80,15 @@ const INVENTORY = ["approver-clients"] as const;
 const discordReceiver = runtime.discordReceiver;
 const setupUrl = runtime.discordSetupUrl;
 const railwayVariables =
-  discordReceiver && setupUrl?.startsWith("https://") ? setupUrl : undefined;
+  typeof discordReceiver === "string" &&
+  discordReceiver !== "" &&
+  setupUrl?.startsWith("https://") === true
+    ? setupUrl
+    : undefined;
 const approvalsApp =
-  APPROVALS_URL && URL.canParse(APPROVALS_URL)
+  typeof APPROVALS_URL === "string" &&
+  APPROVALS_URL !== "" &&
+  URL.canParse(APPROVALS_URL)
     ? new URL(APPROVALS_URL)
     : undefined;
 
@@ -111,7 +117,7 @@ async function change(operation: Operation): Promise<Credentials> {
 }
 
 function displayDate(value: string | null, missing: string) {
-  return value
+  return typeof value === "string" && value !== ""
     ? new Date(value).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
@@ -197,14 +203,18 @@ function CredentialList({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onSelect={() => update({ action: "rotate", kind, item })}
+                    onSelect={() => {
+                      update({ action: "rotate", kind, item });
+                    }}
                   >
                     Rotate
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    onSelect={() => update({ action: "revoke", kind, item })}
+                    onSelect={() => {
+                      update({ action: "revoke", kind, item });
+                    }}
                   >
                     Revoke
                   </DropdownMenuItem>
@@ -254,14 +264,18 @@ function ConnectClientForm({
                 pattern={String.raw`[a-z][a-z0-9_\-]{0,39}`}
                 placeholder="discord"
                 value={label}
-                onChange={(e) => setLabel(e.target.value)}
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                }}
               />
             </Field>
             <Field label="Notify URL">
               <Select
                 required
                 value={selected}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                }}
               >
                 <option value="" disabled>
                   Select a URL
@@ -331,9 +345,13 @@ export function ApproverClients() {
     railway: boolean;
   } | null>(null);
   useEffect(() => {
-    const clear = () => setReveal(null);
+    const clear = () => {
+      setReveal(null);
+    };
     window.addEventListener("pagehide", clear);
-    return () => window.removeEventListener("pagehide", clear);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+    };
   }, []);
   const urls = inventory.data?.urls ?? [];
   const selected = selectedUrl(urls, url);
@@ -345,10 +363,14 @@ export function ApproverClients() {
     try {
       const result = await change(operation);
       const lines = [
-        result.key && `APPROVALS_APPROVER_KEY=${result.key}`,
-        result.subscription_id &&
+        typeof result.key === "string" &&
+          result.key !== "" &&
+          `APPROVALS_APPROVER_KEY=${result.key}`,
+        typeof result.subscription_id === "string" &&
+          result.subscription_id !== "" &&
           `APPROVALS_SUBSCRIPTION_ID=${result.subscription_id}`,
-        result.signing_secret &&
+        typeof result.signing_secret === "string" &&
+          result.signing_secret !== "" &&
           `APPROVALS_WEBHOOK_SECRET=${result.signing_secret}`,
       ].filter(Boolean);
       if (lines.length) setReveal({ block: lines.join("\n"), railway });
@@ -443,7 +465,12 @@ export function ApproverClients() {
                       </p>
                     )}
                     <div>
-                      <Button variant="outline" onClick={() => setReveal(null)}>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setReveal(null);
+                        }}
+                      >
                         Done
                       </Button>
                     </div>

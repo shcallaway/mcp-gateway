@@ -66,7 +66,7 @@ function clientMetadataDocumentUrl(): string | undefined {
 /** The public metadata document behind clientMetadataDocumentUrl(). */
 export function clientMetadataDocument(): Record<string, unknown> | undefined {
   const clientId = clientMetadataDocumentUrl();
-  if (!clientId) return undefined;
+  if (typeof clientId !== "string" || clientId === "") return undefined;
   return {
     client_id: clientId,
     client_name: "mcp-gateway",
@@ -90,7 +90,7 @@ function isMetadataDocumentClient(
 }
 
 function openJson<T>(sealed: string | null): T | undefined {
-  if (!sealed) return undefined;
+  if (typeof sealed !== "string" || sealed === "") return undefined;
   return JSON.parse(open(sealed)) as T;
 }
 
@@ -188,7 +188,8 @@ export class DbOAuthProvider implements OAuthClientProvider {
   private syncClientMetadataUrl(): void {
     if (
       redirectModeOf(this.row) !== "gateway" ||
-      this.discoveredMetadata?.registration_endpoint
+      (typeof this.discoveredMetadata?.registration_endpoint === "string" &&
+        this.discoveredMetadata?.registration_endpoint !== "")
     ) {
       delete this.clientMetadataUrl;
       return;
@@ -212,7 +213,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
       throw new UnauthorizedError(
         "upstream requires interactive authorization",
       );
-    if (!this.row.oauthState)
+    if (typeof this.row.oauthState !== "string" || this.row.oauthState === "")
       throw new Error("no pending authorization flow for this upstream");
     return this.row.oauthState;
   }
@@ -263,7 +264,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
       // A grant without a refresh token dies with its access token: say so
       // at connect time, not hours later as an unexplained failure.
       console.info(
-        `[oauth] ${this.row.slug}: tokens issued (expires_in=${tokens.expires_in ?? "?"}, refresh token ${merged.refresh_token ? "yes" : "NO — this connection will need a reconnect when the access token expires"}, scope=${JSON.stringify(scrub(tokens.scope ?? ""))})`,
+        `[oauth] ${this.row.slug}: tokens issued (expires_in=${tokens.expires_in ?? "?"}, refresh token ${typeof merged.refresh_token === "string" && merged.refresh_token !== "" ? "yes" : "NO — this connection will need a reconnect when the access token expires"}, scope=${JSON.stringify(scrub(tokens.scope ?? ""))})`,
       );
     }
     // A runtime provider is built from a row snapshot. If the stored grant
@@ -301,7 +302,10 @@ export class DbOAuthProvider implements OAuthClientProvider {
   }
 
   codeVerifier(): string {
-    if (!this.row.oauthCodeVerifierCiphertext) {
+    if (
+      typeof this.row.oauthCodeVerifierCiphertext !== "string" ||
+      this.row.oauthCodeVerifierCiphertext === ""
+    ) {
       throw new Error(
         "no PKCE verifier stored — restart the authorization flow",
       );
@@ -375,8 +379,9 @@ export function sealManualClientInfo(
   clientId: string,
   clientSecret?: string,
 ): string {
-  const info: OAuthClientInformationMixed = clientSecret
-    ? { client_id: clientId, client_secret: clientSecret }
-    : { client_id: clientId };
+  const info: OAuthClientInformationMixed =
+    typeof clientSecret === "string" && clientSecret !== ""
+      ? { client_id: clientId, client_secret: clientSecret }
+      : { client_id: clientId };
   return seal(JSON.stringify(info));
 }

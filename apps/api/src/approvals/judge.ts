@@ -140,7 +140,8 @@ export type JudgeResult =
 /** One judge call: strict JSON out, any failure (timeout, HTTP, parse) is `ok:false`. */
 export async function askJudge(input: JudgeInput): Promise<JudgeResult> {
   const key = config.APPROVAL_JUDGE_API_KEY;
-  if (!key) return { ok: false, error: "no judge key configured" };
+  if (typeof key !== "string" || key === "")
+    return { ok: false, error: "no judge key configured" };
   const model = config.APPROVAL_JUDGE_MODEL;
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -363,7 +364,9 @@ async function recentOperations(
     )
     .orderBy(desc(auditEvents.createdAt))
     .limit(RECENT_OPS);
-  return rows.flatMap((r) => (r.operation ? [r.operation] : []));
+  return rows.flatMap((r) =>
+    typeof r.operation === "string" && r.operation !== "" ? [r.operation] : [],
+  );
 }
 
 export async function buildJudgeInput(p: {

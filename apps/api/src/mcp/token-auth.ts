@@ -48,7 +48,7 @@ export async function resolveToken(
   authorizationHeader: string | undefined,
 ): Promise<TokenIdentity | null> {
   const token = parseBearerToken(authorizationHeader);
-  if (!token) return null;
+  if (typeof token !== "string" || token === "") return null;
   const rows = await db
     .select({
       id: gatewayTokens.id,
@@ -81,9 +81,9 @@ export async function resolveToken(
     .update(gatewayTokens)
     .set({ lastUsedAt: new Date() })
     .where(eq(gatewayTokens.id, row.id))
-    .catch((err: unknown) =>
-      console.error("[mcp] last_used_at update failed:", describeError(err)),
-    );
+    .catch((err: unknown) => {
+      console.error("[mcp] last_used_at update failed:", describeError(err));
+    });
   return {
     tokenId: row.id,
     clientName: row.name,

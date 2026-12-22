@@ -120,7 +120,7 @@ export function recipientLookupFor(
       (c): c is { type: "text"; text: string } =>
         c.type === "text" && typeof (c as { text?: unknown }).text === "string",
     )?.text;
-    if (result.isError || !text)
+    if (result.isError === true || typeof text !== "string" || text === "")
       throw new Error(`${operation} returned an error`);
     const start = text.search(/[[{]/);
     if (start < 0) throw new Error(`${operation} returned no JSON`);
@@ -171,7 +171,7 @@ export async function prepareCall(
 ): Promise<{ error: ToolResult } | PreparedCall> {
   const { ctx, upstreams, catalogFor, searchFor, slugs } = s;
   if (slug === "gateway") {
-    if (!ctx.canManage && !ctx.canManageGated) {
+    if (!ctx.canManage && ctx.canManageGated !== true) {
       return {
         error: errorResult(
           'This access token lacks the "manage" (or approval-gated "manage_gated") scope required for ' +
@@ -275,7 +275,7 @@ export async function prepareCall(
       }
     }
     const validation = validateOperationInput(operation?.input_schema, input);
-    if (validation.error)
+    if (typeof validation.error === "string" && validation.error !== "")
       return {
         error: errorResult(
           `Invalid input for "${slug}:${operationId}": ${validation.error}`,
@@ -288,7 +288,9 @@ export async function prepareCall(
       readOnly: operation?.read_only,
       context,
       up,
-      ...(validation.warning ? { warning: validation.warning } : {}),
+      ...(typeof validation.warning === "string" && validation.warning !== ""
+        ? { warning: validation.warning }
+        : {}),
     };
   } catch (err) {
     return { error: upstreamFailure(up, slug, err) };
@@ -312,7 +314,9 @@ const attentionEntry = (
   server: up.slug,
   status: outcome.status,
   label: HEALTH_LABEL[outcome.status],
-  ...(outcome.reason ? { reason: outcome.reason } : {}),
+  ...(typeof outcome.reason === "string" && outcome.reason !== ""
+    ? { reason: outcome.reason }
+    : {}),
   fix: fixFor(
     outcome.status,
     {
@@ -323,7 +327,7 @@ const attentionEntry = (
     },
     DASHBOARD_ATTENTION_URL,
   ),
-  ...(reference ? { reference } : {}),
+  ...(typeof reference === "string" && reference !== "" ? { reference } : {}),
 });
 
 /** Human-readable failure for an upstream that can't be called. */

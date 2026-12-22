@@ -69,7 +69,9 @@ export function Settings() {
       setHostname(null);
       setError(null);
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => {
+      setError(err.message);
+    },
   });
 
   return (
@@ -102,14 +104,17 @@ export function Settings() {
                     </Badge>
                   ),
                 },
-                ...(tailnet.status === "connected" && tailnet.dnsName
+                ...(tailnet.status === "connected" &&
+                typeof tailnet.dnsName === "string" &&
+                tailnet.dnsName !== ""
                   ? [
                       {
                         label: "Device",
                         value: (
                           <span className="break-all">
                             <Code>{tailnet.dnsName}</Code>
-                            {tailnet.ips?.length
+                            {typeof tailnet.ips?.length === "number" &&
+                            tailnet.ips?.length !== 0
                               ? ` (${tailnet.ips.join(", ")})`
                               : ""}
                           </span>
@@ -167,7 +172,9 @@ export function Settings() {
                         : "tskey-auth-…"
                     }
                     value={authKey}
-                    onChange={(e) => setAuthKey(e.target.value)}
+                    onChange={(e) => {
+                      setAuthKey(e.target.value);
+                    }}
                   />
                 </Field>
                 <Field
@@ -176,7 +183,9 @@ export function Settings() {
                 >
                   <Input
                     value={hostname ?? tailnet.hostname}
-                    onChange={(e) => setHostname(e.target.value)}
+                    onChange={(e) => {
+                      setHostname(e.target.value);
+                    }}
                   />
                 </Field>
                 <ActionMessage tone="error">{error}</ActionMessage>
@@ -216,7 +225,7 @@ export function Settings() {
         description="Manage server policies, gated calls and passkeys."
       >
         <div className="flex flex-wrap gap-2">
-          {APPROVALS_URL ? (
+          {typeof APPROVALS_URL === "string" && APPROVALS_URL !== "" ? (
             <Button asChild variant="outline">
               <a href={APPROVALS_URL}>Open approvals</a>
             </Button>

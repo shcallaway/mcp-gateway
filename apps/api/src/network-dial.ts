@@ -34,7 +34,10 @@ function proxyForNetwork(
   userId: string,
   slug?: string,
 ): string {
-  const who = slug ? `upstream "${slug}"` : "this server";
+  const who =
+    typeof slug === "string" && slug !== ""
+      ? `upstream "${slug}"`
+      : "this server";
   if (network === "org") {
     if (tailnetOwnedByOther(userId))
       throw new TailnetUnavailableError(
@@ -42,7 +45,7 @@ function proxyForNetwork(
         network,
       );
     const proxy = tailnetProxyUrl(userId);
-    if (!proxy)
+    if (typeof proxy !== "string" || proxy === "")
       throw new TailnetUnavailableError(
         `${who} dials via the org tailnet, but the gateway's connection to it is not up — check Settings`,
         network,
@@ -55,7 +58,7 @@ function proxyForNetwork(
       network,
     );
   const proxy = personalProxyUrl();
-  if (!proxy)
+  if (typeof proxy !== "string" || proxy === "")
     throw new TailnetUnavailableError(
       `${who} dials via the personal tailnet, but the gateway's personal tailnet node is not up (TS_SERVE_AUTHKEY unset or the node is restarting) — it never falls back to a public dial`,
       network,

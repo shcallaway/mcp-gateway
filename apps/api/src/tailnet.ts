@@ -335,7 +335,10 @@ async function reconcile(): Promise<void> {
   ownerUserId = row.userId;
   await stop();
   if (!row.enabled) return;
-  if (!row.authKeyCiphertext) {
+  if (
+    typeof row.authKeyCiphertext !== "string" ||
+    row.authKeyCiphertext === ""
+  ) {
     state = { phase: "error", message: "enabled, but no auth key is stored" };
     return;
   }
@@ -415,7 +418,10 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
         const parsed = JSON.parse(status.stdout) as {
           Self?: { DNSName?: string; TailscaleIPs?: string[] };
         };
-        if (parsed.Self?.DNSName) {
+        if (
+          typeof parsed.Self?.DNSName === "string" &&
+          parsed.Self?.DNSName !== ""
+        ) {
           org.dnsName = parsed.Self.DNSName.replace(/\.$/, "");
         }
         if (parsed.Self?.TailscaleIPs) org.ips = parsed.Self.TailscaleIPs;
@@ -436,8 +442,9 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
     hostname: row.hostname,
     status: org.status,
   };
-  if (org.error) view.error = org.error;
-  if (org.dnsName) view.dnsName = org.dnsName;
+  if (typeof org.error === "string" && org.error !== "") view.error = org.error;
+  if (typeof org.dnsName === "string" && org.dnsName !== "")
+    view.dnsName = org.dnsName;
   if (org.ips) view.ips = org.ips;
   return view;
 }

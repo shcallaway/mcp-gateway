@@ -182,7 +182,7 @@ function transportAuth(
   authToken: string | undefined,
 ) {
   if (authProvider) return { authProvider };
-  if (authToken)
+  if (typeof authToken === "string" && authToken !== "")
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
     };
@@ -251,7 +251,8 @@ async function withHttpClient<T>(
   up: UpstreamConn,
   fn: (client: UpstreamClient) => Promise<T>,
 ): Promise<T> {
-  if (!up.url) throw new Error(`upstream "${up.slug}" has no URL`);
+  if (typeof up.url !== "string" || up.url === "")
+    throw new Error(`upstream "${up.slug}" has no URL`);
   const url = up.url;
   const baseFetch = fetchForNetwork(up.network ?? "public", up.userId, up.slug);
   const diagnostics = diagnoseAuthFailures(
@@ -287,7 +288,9 @@ async function withHttpClient<T>(
 
 /** An error code that is safe to show (e.g. "invalid_token"). */
 function safeCode(code: string | null | undefined): string {
-  return code && /^[a-z_]{1,40}$/.test(code) ? ` ${code}` : "";
+  return typeof code === "string" && code !== "" && /^[a-z_]{1,40}$/.test(code)
+    ? ` ${code}`
+    : "";
 }
 
 /**
@@ -321,7 +324,10 @@ async function authFailureOf(
   }
   const status = challenge?.status ?? httpStatus;
   if (challenge?.error === "insufficient_scope") {
-    const scope = challenge.scope ? ` "${challenge.scope}"` : "";
+    const scope =
+      typeof challenge.scope === "string" && challenge.scope !== ""
+        ? ` "${challenge.scope}"`
+        : "";
     return new UpstreamAuthError(
       `upstream "${up.slug}" requires a scope its authorization lacks${scope}`,
       {
@@ -382,7 +388,7 @@ async function crawlSearchCatalog(
       name: "search",
       arguments: args,
     })) as ToolResult;
-    if (res.isError)
+    if (res.isError === true)
       throw new UpstreamSearchError(
         `upstream search failed: ${firstText(res)}`,
         true,
@@ -436,7 +442,9 @@ async function fetchCatalog(up: UpstreamConn): Promise<UpstreamCatalog> {
       operations,
       execArgStyle,
       queryFirst: operations.length === 0,
-      ...(instructions ? { instructions } : {}),
+      ...(typeof instructions === "string" && instructions !== ""
+        ? { instructions }
+        : {}),
     };
   });
 }
@@ -463,7 +471,7 @@ export async function searchUpstream(
         name: "search",
         arguments: args,
       })) as ToolResult;
-      if (res.isError)
+      if (res.isError === true)
         throw new UpstreamSearchError(
           `upstream search failed: ${firstText(res)}`,
         );
@@ -488,7 +496,7 @@ async function trackUpstreamCall<T>(
   operation?: string,
 ): Promise<T> {
   try {
-    const result = await (operation
+    const result = await (typeof operation === "string" && operation !== ""
       ? observeCall(
           up.slug,
           operation,
@@ -498,7 +506,7 @@ async function trackUpstreamCall<T>(
             envelopeFault(r),
         )
       : call());
-    if (operation) {
+    if (typeof operation === "string" && operation !== "") {
       const isError =
         Boolean((result as ToolResult | null | undefined)?.isError) ||
         envelopeFault(result);
@@ -511,10 +519,15 @@ async function trackUpstreamCall<T>(
     return result;
   } catch (err) {
     if (isCallRejection(err)) {
-      if (operation) void noteToolResult(up.id, operation, true);
+      if (typeof operation === "string" && operation !== "")
+        void noteToolResult(up.id, operation, true);
     } else {
       const outcome = classifyError(err);
-      if (operation && outcome.status === "needs_auth") {
+      if (
+        typeof operation === "string" &&
+        operation !== "" &&
+        outcome.status === "needs_auth"
+      ) {
         // Credentials rejected on a real call: sticky, so it outlives catalog
         // fetches and other operations that still succeed.
         void noteToolResult(
@@ -522,7 +535,9 @@ async function trackUpstreamCall<T>(
           operation,
           true,
           outcome.reason ?? undefined,
-        ).then(() => noteFailure(up, err));
+        ).then(() => {
+          noteFailure(up, err);
+        });
       } else {
         noteFailure(up, err);
       }

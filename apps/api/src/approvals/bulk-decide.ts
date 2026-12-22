@@ -203,11 +203,16 @@ function planRequest(row: RequestRow, c: PlanContext): Plan {
     done: failed("request", row.id, row.status, message),
   });
   const done = settled("request", row.id, row.status, row.expiresAt);
-  if (c.approverLabel && row.strength === "strong")
+  if (
+    typeof c.approverLabel === "string" &&
+    c.approverLabel !== "" &&
+    row.strength === "strong"
+  )
     return fail("passkey_required");
   if (done) return { done };
   if (!c.allows(row.upstreamSlug)) return fail("method_not_allowed");
-  if (row.batchId) return fail("part of a batch; decide the batch");
+  if (typeof row.batchId === "string" && row.batchId !== "")
+    return fail("part of a batch; decide the batch");
   if (row.mode !== "enforce") return fail("not an enforced request");
   return { kind: "request", row, passkey: row.strength === "strong" };
 }
@@ -216,12 +221,17 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
   const fail = (message: string): Plan => ({
     done: failed("batch", batch.id, batch.status, message),
   });
-  if (c.approverLabel && batch.strength === "strong")
+  if (
+    typeof c.approverLabel === "string" &&
+    c.approverLabel !== "" &&
+    batch.strength === "strong"
+  )
     return fail("passkey_required");
   const done = settled("batch", batch.id, batch.status, batch.expiresAt);
   if (done) return { done };
   if (
-    c.approverLabel &&
+    typeof c.approverLabel === "string" &&
+    c.approverLabel !== "" &&
     !previewsOf(batch)
       .filter((p) => p.gated)
       .every((p) => c.allows(p.slug))
@@ -234,7 +244,12 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
       .filter((p) => p.request_id)
       .map((p) => p.request_id as string);
     const sel = await checkSelection(c.userId, batch.id, ids);
-    if (c.approverLabel && sel.strong) return fail("passkey_required");
+    if (
+      typeof c.approverLabel === "string" &&
+      c.approverLabel !== "" &&
+      sel.strong
+    )
+      return fail("passkey_required");
     return {
       kind: "batch",
       batch,
@@ -360,7 +375,10 @@ export async function decideBulk(
   approverLabel?: string,
 ): Promise<{ results: BulkResult[]; method: string }> {
   const loaded = await load(userId, decision, rawItems);
-  const policies = approverLabel ? await loadPolicies(userId) : null;
+  const policies =
+    typeof approverLabel === "string" && approverLabel !== ""
+      ? await loadPolicies(userId)
+      : null;
   const context: PlanContext = {
     userId,
     decision,
@@ -384,7 +402,7 @@ export async function decideBulk(
   // One step-up for the whole selection. Deny never needs one.
   let method = approverLabel ?? "web";
   if (
-    !approverLabel &&
+    (typeof approverLabel !== "string" || approverLabel === "") &&
     decision === "approved" &&
     (needsPasskey || assertion)
   ) {
@@ -420,8 +438,8 @@ export async function decideBulk(
         via: viaOf(method),
       },
       null,
-    ).catch((err: unknown) =>
-      console.error("[approvals] audit failed", describeError(err)),
-    );
+    ).catch((err: unknown) => {
+      console.error("[approvals] audit failed", describeError(err));
+    });
   return { results, method };
 }

@@ -101,7 +101,15 @@ export function Tokens() {
     <Page
       title="Access tokens"
       description="A token is the single credential an MCP client needs to reach every connected server."
-      actions={<Button onClick={() => setCreating(true)}>Create token</Button>}
+      actions={
+        <Button
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          Create token
+        </Button>
+      }
       status={pageStatus(isLoading, isError)}
       error={
         loadError
@@ -131,7 +139,13 @@ export function Tokens() {
               Create a token to connect an MCP client.
             </EmptyStateDescription>
             <EmptyStateActions>
-              <Button onClick={() => setCreating(true)}>Create token</Button>
+              <Button
+                onClick={() => {
+                  setCreating(true);
+                }}
+              >
+                Create token
+              </Button>
             </EmptyStateActions>
           </EmptyState>
         ) : (
@@ -165,7 +179,9 @@ export function Tokens() {
 
       <EditTokenFlow
         token={editing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+        }}
         onSaved={() => void invalidate()}
       />
 
@@ -232,10 +248,14 @@ function TokenRows({
               {fmtDate(t.createdAt)}
             </TableCell>
             <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {t.lastUsedAt ? fmtDate(t.lastUsedAt) : "Never"}
+              {typeof t.lastUsedAt === "string" && t.lastUsedAt !== ""
+                ? fmtDate(t.lastUsedAt)
+                : "Never"}
             </TableCell>
             <TableCell className="hidden text-muted-foreground sm:table-cell">
-              {t.expiresAt ? fmtDate(t.expiresAt) : "No expiry"}
+              {typeof t.expiresAt === "string" && t.expiresAt !== ""
+                ? fmtDate(t.expiresAt)
+                : "No expiry"}
             </TableCell>
             <TableCell className="w-px">
               <DropdownMenu>
@@ -249,13 +269,19 @@ function TokenRows({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => onEdit(t)}>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      onEdit(t);
+                    }}
+                  >
                     Edit
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    onSelect={() => onRevoke(t)}
+                    onSelect={() => {
+                      onRevoke(t);
+                    }}
                   >
                     Revoke
                   </DropdownMenuItem>
@@ -317,7 +343,9 @@ function CreateTokenFlow({
       setSelectedSlugs(null);
       setError(null);
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => {
+      setError(err.message);
+    },
   });
 
   return (
@@ -349,7 +377,9 @@ function CreateTokenFlow({
               required
               placeholder="Claude Code on my laptop"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
             />
           </Field>
           <Field label="Access" hint={ACCESS_HINT[access]}>
@@ -381,9 +411,9 @@ function CreateTokenFlow({
             <CheckRow
               id="token-limit-servers"
               checked={selectedSlugs !== null}
-              onChange={(v) =>
-                setSelectedSlugs(v ? upstreams.map((up) => up.slug) : null)
-              }
+              onChange={(v) => {
+                setSelectedSlugs(v ? upstreams.map((up) => up.slug) : null);
+              }}
               label="Only selected servers"
             />
             {selectedSlugs !== null &&
@@ -392,14 +422,14 @@ function CreateTokenFlow({
                   <CheckRow
                     id={`token-server-${upstream.slug}`}
                     checked={selectedSlugs.includes(upstream.slug)}
-                    onChange={(v) =>
+                    onChange={(v) => {
                       setSelectedSlugs((current) => {
                         const list = current ?? [];
                         return v
                           ? [...new Set([...list, upstream.slug])]
                           : list.filter((slug) => slug !== upstream.slug);
-                      })
-                    }
+                      });
+                    }}
                     label={`${upstream.name} (${upstream.slug})`}
                   />
                 </div>
@@ -419,7 +449,9 @@ function CreateTokenFlow({
             <Input
               placeholder="203.0.113.7, 198.51.100.0/24"
               value={ipLock}
-              onChange={(e) => setIpLock(e.target.value)}
+              onChange={(e) => {
+                setIpLock(e.target.value);
+              }}
             />
           </Field>
           <ActionMessage tone="error">{error}</ActionMessage>
@@ -474,7 +506,9 @@ function EditTokenFlow({
       setEditError(null);
       onSaved();
     },
-    onError: (err) => setEditError(err.message),
+    onError: (err) => {
+      setEditError(err.message);
+    },
   });
 
   return (
@@ -518,7 +552,9 @@ function EditTokenFlow({
             <Input
               placeholder="203.0.113.7, 198.51.100.0/24"
               value={editIps}
-              onChange={(e) => setEditIps(e.target.value)}
+              onChange={(e) => {
+                setEditIps(e.target.value);
+              }}
             />
           </Field>
           <ActionMessage tone="error">{editError}</ActionMessage>
@@ -547,7 +583,9 @@ function CheckRow({
         id={id}
         checked={checked}
         disabled={disabled}
-        onCheckedChange={(v) => onChange(v === true)}
+        onCheckedChange={(v) => {
+          onChange(v === true);
+        }}
         className="mt-0.5"
       />
       <Label htmlFor={id} className="font-normal">
