@@ -14,6 +14,7 @@ import { ignoreError } from "../async-utils.js";
 import { describeError } from "../log.js";
 import { requestIp } from "../rate-limit.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 
 export type Variables = {
   userId: string;
@@ -131,12 +132,7 @@ export async function batchErrorResponse(
   batchId?: string,
 ): Promise<Response> {
   if (!(err instanceof BatchError)) throw err;
-  if (
-    err.status === 409 &&
-    typeof batchId === "string" &&
-    batchId !== "" &&
-    c.get("v1")
-  ) {
+  if (err.status === 409 && isNonEmpty(batchId) && c.get("v1")) {
     const batch = await getBatch(c.get("userId"), batchId);
     if (batch && batch.status !== "pending")
       return alreadyDecided(c, batch.status);

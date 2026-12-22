@@ -1,5 +1,7 @@
 import type { ToolHealth, UpstreamHealthStatus } from "shared";
 
+import { isNonEmpty } from "../strings.js";
+
 /**
  * Error codes in the custom-server result envelope ({ok:false, error:{code}})
  * that point at the server or its credentials rather than at the caller's
@@ -56,7 +58,7 @@ function nextAuthFailure(
   authReason: string | undefined,
   at: string,
 ): ToolHealth["authFailure"] {
-  if (isError && typeof authReason === "string" && authReason !== "") {
+  if (isError && isNonEmpty(authReason)) {
     return {
       at: previous?.at ?? at,
       operations: [

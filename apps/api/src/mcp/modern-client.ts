@@ -1,3 +1,13 @@
+import {
+  Client,
+  ProtocolError,
+  SdkError,
+  SdkErrorCode,
+  SdkHttpError,
+  StreamableHTTPClientTransport,
+  UnauthorizedError as ModernUnauthorizedError,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/client";
 /**
  * MCP client for upstreams that speak the 2026-07-28 protocol era.
  *
@@ -17,23 +27,13 @@
  * classes health classification already understands, so nothing downstream
  * needs to know which client dialed.
  */
-
-import {
-  Client,
-  ProtocolError,
-  SdkError,
-  SdkErrorCode,
-  SdkHttpError,
-  StreamableHTTPClientTransport,
-  UnauthorizedError as ModernUnauthorizedError,
-  type OAuthClientProvider,
-} from "@modelcontextprotocol/client";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 
 import { ignoreError } from "../async-utils.js";
+import { isNonEmpty } from "../strings.js";
 import { VERSION } from "../version.js";
 
 /** First revision of the modern era; revision ids are ISO dates, so they sort as strings. */
@@ -121,7 +121,7 @@ export interface ModernSession {
 function transportAuth(authProvider: unknown, authToken: string | undefined) {
   if (authProvider !== null && authProvider !== undefined)
     return { authProvider: authProvider as OAuthClientProvider };
-  if (typeof authToken === "string" && authToken !== "")
+  if (isNonEmpty(authToken))
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
     };

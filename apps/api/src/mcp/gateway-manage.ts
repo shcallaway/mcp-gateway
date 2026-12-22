@@ -31,6 +31,7 @@ import {
   describeRecipients,
 } from "../approvals/recipients.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import { UpstreamServiceError } from "../upstreams-service.js";
 import { splitNamespacedId } from "./catalog.js";
 import { prepareCall, recipientLookupFor, auditKind } from "./gateway-call.js";
@@ -366,9 +367,7 @@ async function prepareBatchItem(
     readOnly: prepared.readOnly,
     input: item.input,
     context: prepared.context,
-    ...(typeof item.note === "string" && item.note !== ""
-      ? { note: item.note }
-      : {}),
+    ...(isNonEmpty(item.note) ? { note: item.note } : {}),
     ...(split.slug !== "gateway"
       ? { lookup: recipientLookupFor(s, split.slug, prepared.context) }
       : {}),

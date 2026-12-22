@@ -12,6 +12,7 @@ import {
   approvalNotifyDeliveries,
   approvalNotifySubscriptions,
 } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { expireStale } from "./store.js";
 
 const resolver = new Resolver({ timeout: 2_000, tries: 1 });
@@ -220,8 +221,7 @@ async function sendDue(): Promise<void> {
         try {
           const ip = await callbackAddress(url);
           if (
-            typeof ip === "string" &&
-            ip !== "" &&
+            isNonEmpty(ip) &&
             Date.now() < new Date(created_at).getTime() + maxAgeMs
           ) {
             // Recheck revocation after DNS resolution and before starting the attempt.

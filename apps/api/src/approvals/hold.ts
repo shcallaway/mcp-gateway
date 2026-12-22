@@ -1,13 +1,13 @@
+import type { CatalogOperation } from "shared";
 /**
  * MCP-facing side of approvals: hold a gated call for a decision, then fall
  * back to {status: "pending_approval"}; and gateway:approval_result.
  */
-
-import type { CatalogOperation } from "shared";
 import { z } from "zod";
 
 import { sleep } from "../async-utils.js";
 import { config } from "../config.js";
+import { isNonEmpty } from "../strings.js";
 import { runApproved } from "./execute.js";
 import { notifyRequest } from "./methods.js";
 import { type GateOutcome, getPolicy } from "./policy-store.js";
@@ -143,10 +143,7 @@ export async function holdForDecision(
     });
   const deadline = Date.now() + holdMs;
   while (Date.now() < deadline) {
-    if (
-      row.status === "approved" &&
-      (typeof row.batchId !== "string" || row.batchId === "")
-    )
+    if (row.status === "approved" && !isNonEmpty(row.batchId))
       await runApproved(row.id);
     if (FINAL.has(row.status)) return finalResult(row, wrap);
     await sleep(1_000);
@@ -169,10 +166,7 @@ export async function approvalResult(
       content: [{ type: "text", text: `No approval request "${id}".` }],
     };
   // Batch items run only through their batch's ordered runner.
-  if (
-    row.status === "approved" &&
-    (typeof row.batchId !== "string" || row.batchId === "")
-  ) {
+  if (row.status === "approved" && !isNonEmpty(row.batchId)) {
     await runApproved(row.id);
     row = (await getRequest(userId, id)) ?? row;
   }

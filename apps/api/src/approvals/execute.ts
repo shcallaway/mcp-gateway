@@ -1,15 +1,15 @@
+import { describeError } from "../log.js";
 /**
  * Runs an approved request with its exact stored (hash-checked) args, once:
  * whoever wins the atomic approved -> executing claim runs it, so the held
  * MCP call, the approvals app and approval_result can all trigger it safely.
  */
-
-import { describeError } from "../log.js";
 import { connFromRow } from "../mcp/conn.js";
 import { UpstreamAuthError } from "../mcp/errors.js";
 import { executeGatewayOp } from "../mcp/gateway-ops.js";
 import { executeOnUpstream } from "../mcp/upstream.js";
 import { type Credential, recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { getOwnedUpstreamBySlug } from "../upstreams-service.js";
 import { isManageChange } from "./manage.js";
 import { recordRecipients } from "./recipients.js";
@@ -96,9 +96,7 @@ export async function runCall(call: {
         {
           type: "text",
           text:
-            err instanceof UpstreamAuthError &&
-            typeof err.reason === "string" &&
-            err.reason !== ""
+            err instanceof UpstreamAuthError && isNonEmpty(err.reason)
               ? `Approved call failed: ${err.reason} (reference ${reference}).`
               : `Approved call failed (reference ${reference}).`,
         },

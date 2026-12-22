@@ -1,3 +1,7 @@
+import {
+  UnauthorizedError,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 /**
  * MCP client to an upstream, plus a per-upstream catalog cache.
  *
@@ -13,11 +17,6 @@
  *  - "tools": any plain MCP server — every tool becomes a catalog operation
  *    and execute routes straight to callTool (e.g. X's official server)
  */
-
-import {
-  UnauthorizedError,
-  type OAuthClientProvider,
-} from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   StreamableHTTPClientTransport,
@@ -28,6 +27,7 @@ import type { CatalogOperation, UpstreamHealth, UpstreamNetwork } from "shared";
 
 import { ignoreError, sleep } from "../async-utils.js";
 import { fetchForNetwork } from "../network-dial.js";
+import { isNonEmpty } from "../strings.js";
 import { observeCall } from "../telemetry.js";
 import { VERSION } from "../version.js";
 import { agentRpc } from "./agents.js";
@@ -182,7 +182,7 @@ function transportAuth(
   authToken: string | undefined,
 ) {
   if (authProvider) return { authProvider };
-  if (typeof authToken === "string" && authToken !== "")
+  if (isNonEmpty(authToken))
     return {
       requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
     };
@@ -251,8 +251,7 @@ async function withHttpClient<T>(
   up: UpstreamConn,
   fn: (client: UpstreamClient) => Promise<T>,
 ): Promise<T> {
-  if (typeof up.url !== "string" || up.url === "")
-    throw new Error(`upstream "${up.slug}" has no URL`);
+  if (!isNonEmpty(up.url)) throw new Error(`upstream "${up.slug}" has no URL`);
   const url = up.url;
   const baseFetch = fetchForNetwork(up.network ?? "public", up.userId, up.slug);
   const diagnostics = diagnoseAuthFailures(
@@ -288,9 +287,7 @@ async function withHttpClient<T>(
 
 /** An error code that is safe to show (e.g. "invalid_token"). */
 function safeCode(code: string | null | undefined): string {
-  return typeof code === "string" && code !== "" && /^[a-z_]{1,40}$/.test(code)
-    ? ` ${code}`
-    : "";
+  return isNonEmpty(code) && /^[a-z_]{1,40}$/.test(code) ? ` ${code}` : "";
 }
 
 /**
@@ -324,10 +321,7 @@ async function authFailureOf(
   }
   const status = challenge?.status ?? httpStatus;
   if (challenge?.error === "insufficient_scope") {
-    const scope =
-      typeof challenge.scope === "string" && challenge.scope !== ""
-        ? ` "${challenge.scope}"`
-        : "";
+    const scope = isNonEmpty(challenge.scope) ? ` "${challenge.scope}"` : "";
     return new UpstreamAuthError(
       `upstream "${up.slug}" requires a scope its authorization lacks${scope}`,
       {
@@ -442,9 +436,7 @@ async function fetchCatalog(up: UpstreamConn): Promise<UpstreamCatalog> {
       operations,
       execArgStyle,
       queryFirst: operations.length === 0,
-      ...(typeof instructions === "string" && instructions !== ""
-        ? { instructions }
-        : {}),
+      ...(isNonEmpty(instructions) ? { instructions } : {}),
     };
   });
 }
@@ -496,7 +488,7 @@ async function trackUpstreamCall<T>(
   operation?: string,
 ): Promise<T> {
   try {
-    const result = await (typeof operation === "string" && operation !== ""
+    const result = await (isNonEmpty(operation)
       ? observeCall(
           up.slug,
           operation,
@@ -506,7 +498,7 @@ async function trackUpstreamCall<T>(
             envelopeFault(r),
         )
       : call());
-    if (typeof operation === "string" && operation !== "") {
+    if (isNonEmpty(operation)) {
       const isError =
         Boolean((result as ToolResult | null | undefined)?.isError) ||
         envelopeFault(result);
@@ -519,15 +511,10 @@ async function trackUpstreamCall<T>(
     return result;
   } catch (err) {
     if (isCallRejection(err)) {
-      if (typeof operation === "string" && operation !== "")
-        void noteToolResult(up.id, operation, true);
+      if (isNonEmpty(operation)) void noteToolResult(up.id, operation, true);
     } else {
       const outcome = classifyError(err);
-      if (
-        typeof operation === "string" &&
-        operation !== "" &&
-        outcome.status === "needs_auth"
-      ) {
+      if (isNonEmpty(operation) && outcome.status === "needs_auth") {
         // Credentials rejected on a real call: sticky, so it outlives catalog
         // fetches and other operations that still succeed.
         void noteToolResult(

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import type { CatalogOperation } from "shared";
 
+import { isNonEmpty } from "../strings.js";
+
 const MAX_SEARCH_BYTES = 128 * 1024;
 type Operation = CatalogOperation & { server: string };
 interface PageInput {
@@ -37,7 +39,7 @@ export function searchPage(
     )
     .digest("hex");
   let after = "";
-  if (typeof args.cursor === "string" && args.cursor !== "") {
+  if (isNonEmpty(args.cursor)) {
     try {
       const cursor = JSON.parse(
         Buffer.from(args.cursor, "base64url").toString(),

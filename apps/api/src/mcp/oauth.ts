@@ -1,3 +1,8 @@
+import {
+  UnauthorizedError,
+  type OAuthClientProvider,
+  type OAuthDiscoveryState,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 /**
  * Postgres-backed OAuthClientProvider for upstream MCP servers that use the
  * MCP-spec authorization flow (OAuth 2.1 + PKCE). Client registration order:
@@ -6,12 +11,6 @@
  * spec 2025-11-25). All persisted state is sealed
  * with ENCRYPTION_KEY. One provider instance wraps one upstreams row.
  */
-
-import {
-  UnauthorizedError,
-  type OAuthClientProvider,
-  type OAuthDiscoveryState,
-} from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
   AuthorizationServerMetadata,
   OAuthClientInformationFull,
@@ -25,6 +24,7 @@ import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { scrub } from "./auth-diagnostics.js";
 import { noteHealth } from "./health.js";
 import { currentRefreshToken } from "./oauth-refresh.js";
@@ -66,7 +66,7 @@ function clientMetadataDocumentUrl(): string | undefined {
 /** The public metadata document behind clientMetadataDocumentUrl(). */
 export function clientMetadataDocument(): Record<string, unknown> | undefined {
   const clientId = clientMetadataDocumentUrl();
-  if (typeof clientId !== "string" || clientId === "") return undefined;
+  if (!isNonEmpty(clientId)) return undefined;
   return {
     client_id: clientId,
     client_name: "mcp-gateway",
@@ -90,7 +90,7 @@ function isMetadataDocumentClient(
 }
 
 function openJson<T>(sealed: string | null): T | undefined {
-  if (typeof sealed !== "string" || sealed === "") return undefined;
+  if (!isNonEmpty(sealed)) return undefined;
   return JSON.parse(open(sealed)) as T;
 }
 
@@ -213,7 +213,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
       throw new UnauthorizedError(
         "upstream requires interactive authorization",
       );
-    if (typeof this.row.oauthState !== "string" || this.row.oauthState === "")
+    if (!isNonEmpty(this.row.oauthState))
       throw new Error("no pending authorization flow for this upstream");
     return this.row.oauthState;
   }
@@ -264,7 +264,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
       // A grant without a refresh token dies with its access token: say so
       // at connect time, not hours later as an unexplained failure.
       console.info(
-        `[oauth] ${this.row.slug}: tokens issued (expires_in=${tokens.expires_in ?? "?"}, refresh token ${typeof merged.refresh_token === "string" && merged.refresh_token !== "" ? "yes" : "NO — this connection will need a reconnect when the access token expires"}, scope=${JSON.stringify(scrub(tokens.scope ?? ""))})`,
+        `[oauth] ${this.row.slug}: tokens issued (expires_in=${tokens.expires_in ?? "?"}, refresh token ${isNonEmpty(merged.refresh_token) ? "yes" : "NO — this connection will need a reconnect when the access token expires"}, scope=${JSON.stringify(scrub(tokens.scope ?? ""))})`,
       );
     }
     // A runtime provider is built from a row snapshot. If the stored grant
@@ -302,10 +302,7 @@ export class DbOAuthProvider implements OAuthClientProvider {
   }
 
   codeVerifier(): string {
-    if (
-      typeof this.row.oauthCodeVerifierCiphertext !== "string" ||
-      this.row.oauthCodeVerifierCiphertext === ""
-    ) {
+    if (!isNonEmpty(this.row.oauthCodeVerifierCiphertext)) {
       throw new Error(
         "no PKCE verifier stored — restart the authorization flow",
       );
@@ -379,9 +376,8 @@ export function sealManualClientInfo(
   clientId: string,
   clientSecret?: string,
 ): string {
-  const info: OAuthClientInformationMixed =
-    typeof clientSecret === "string" && clientSecret !== ""
-      ? { client_id: clientId, client_secret: clientSecret }
-      : { client_id: clientId };
+  const info: OAuthClientInformationMixed = isNonEmpty(clientSecret)
+    ? { client_id: clientId, client_secret: clientSecret }
+    : { client_id: clientId };
   return seal(JSON.stringify(info));
 }

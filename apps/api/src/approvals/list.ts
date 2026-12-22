@@ -1,16 +1,16 @@
+import { and, desc, eq, gte } from "drizzle-orm";
 /**
  * gateway:list_approvals: recent approval history (requests and the batches
  * they belong to) as metadata only, plus per-rule counts, so an agent can see
  * which rules fire most and how they were decided. No arguments, previews or
  * results are returned.
  */
-
-import { and, desc, eq, gte } from "drizzle-orm";
 import type { CatalogOperation } from "shared";
 import { z } from "zod";
 
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { expireStale } from "./store.js";
 
 const listApprovalsInputSchema = z.strictObject({
@@ -161,9 +161,7 @@ export async function listApprovals(userId: string, input: unknown) {
                   decision_via: r.decisionVia,
                 }
               : {}),
-            ...(typeof r.batchId === "string" && r.batchId !== ""
-              ? { batch_id: r.batchId }
-              : {}),
+            ...(isNonEmpty(r.batchId) ? { batch_id: r.batchId } : {}),
           })),
         }),
   };

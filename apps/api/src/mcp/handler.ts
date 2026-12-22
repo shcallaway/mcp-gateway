@@ -1,9 +1,8 @@
+import { StreamableHTTPTransport } from "@hono/mcp";
 /**
  * The /mcp endpoint: personal-access-token auth, then a fresh gateway server
  * per request (stateless Streamable HTTP) scoped to the token owner's upstreams.
  */
-
-import { StreamableHTTPTransport } from "@hono/mcp";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
@@ -22,6 +21,7 @@ import {
   type Credential,
   passesIpLock,
 } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { tailnetServeOrigin } from "../tailnet-serve.js";
 import { withCaller } from "../telemetry.js";
 import { connFromRow } from "./conn.js";
@@ -124,7 +124,7 @@ async function lookupAuthn(headers: Headers): Promise<Authn | null> {
 
 async function authenticate(c: Context): Promise<Authn | null> {
   const header = c.req.header("authorization");
-  if (typeof header !== "string" || header === "") return null;
+  if (!isNonEmpty(header)) return null;
   return lookupAuthn(c.req.raw.headers);
 }
 
@@ -154,7 +154,7 @@ const authenticatedLimiter = new FixedWindowRateLimiter();
 /** Configured API origins plus the live tailscale serve origin, if any. */
 function inboundApiOrigins(): string[] {
   const served = tailnetServeOrigin();
-  return typeof served === "string" && served !== ""
+  return isNonEmpty(served)
     ? [...config.apiOrigins, served]
     : config.apiOrigins;
 }

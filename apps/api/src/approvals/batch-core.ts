@@ -8,6 +8,7 @@ import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { type CallResult } from "./execute.js";
 import type { GateDecision } from "./policy.js";
 import { type RecipientLookup } from "./recipients.js";
@@ -243,7 +244,7 @@ export interface BatchItemView {
 }
 
 function readSealedResult(value: string | undefined): CallResult | null {
-  if (typeof value !== "string" || value === "") return null;
+  if (!isNonEmpty(value)) return null;
   try {
     return JSON.parse(open(value)) as CallResult;
   } catch {
@@ -261,10 +262,7 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
     let status: ItemStatus;
     let ranAt: string | null = null;
     let result: CallResult | null = null;
-    const row =
-      typeof p.request_id === "string" && p.request_id !== ""
-        ? rows.get(p.request_id)
-        : undefined;
+    const row = isNonEmpty(p.request_id) ? rows.get(p.request_id) : undefined;
     if (row) {
       status = row.status as ItemStatus;
       const stored: StoredResult | null = readResult(row);
@@ -278,7 +276,7 @@ export async function batchItems(batch: BatchRow): Promise<BatchItemView[]> {
       ranAt = s.ranAt ?? null;
       result =
         readSealedResult(s.result) ??
-        (typeof s.reason === "string" && s.reason !== ""
+        (isNonEmpty(s.reason)
           ? { isError: true, content: [{ type: "text", text: s.reason }] }
           : null);
       if (status === "pending" && batch.status === "expired")
@@ -329,8 +327,7 @@ export const skipResult = (reason: string) =>
   );
 
 export function sealedItems(batch: BatchRow): Map<number, SealedItem> {
-  if (typeof batch.itemsCiphertext !== "string" || batch.itemsCiphertext === "")
-    return new Map();
+  if (!isNonEmpty(batch.itemsCiphertext)) return new Map();
   try {
     const items = JSON.parse(open(batch.itemsCiphertext)) as SealedItem[];
     return new Map(items.map((i) => [i.index, i] as const));

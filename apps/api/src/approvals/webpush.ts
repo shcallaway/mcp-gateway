@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Web Push notifier (PRDs/Approvals app, "Notifier bus"): wakes the approvals
  * browser or PWA when a request or batch is held. One adapter on the same
@@ -16,8 +17,6 @@
  *   to the browsers' push services, since the gateway POSTs to them.
  */
 
-import { createHash } from "node:crypto";
-
 import { and, desc, eq } from "drizzle-orm";
 import type { PushDevicesV1 } from "shared";
 import webpush from "web-push";
@@ -27,6 +26,7 @@ import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { pushSubscriptions } from "../db/schema.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import type { ItemPreview } from "./batch-core.js";
 import type {
   ApprovalNotifier,
@@ -89,10 +89,9 @@ function messageFor(item: PendingApproval): PushMessage {
     return {
       title: "Approval needed",
       // A call the AI reviewer held says why, so the phone shows what to look at.
-      body:
-        typeof req.judgeReason === "string" && req.judgeReason !== ""
-          ? `${clip(`${req.credentialLabel} · ${req.operationId}`)}\n${clip(req.judgeReason, 140)}`
-          : clip(`${req.credentialLabel} · ${req.operationId}`),
+      body: isNonEmpty(req.judgeReason)
+        ? `${clip(`${req.credentialLabel} · ${req.operationId}`)}\n${clip(req.judgeReason, 140)}`
+        : clip(`${req.credentialLabel} · ${req.operationId}`),
       url: `/r/${encodeURIComponent(req.id)}`,
       tag: req.id,
     };
@@ -273,7 +272,7 @@ export async function sendPush(
     .select()
     .from(pushSubscriptions)
     .where(
-      typeof endpoint === "string" && endpoint !== ""
+      isNonEmpty(endpoint)
         ? and(
             eq(pushSubscriptions.userId, userId),
             eq(pushSubscriptions.endpoint, endpoint),

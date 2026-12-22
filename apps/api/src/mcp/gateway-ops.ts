@@ -1,3 +1,4 @@
+import { and, eq, isNull } from "drizzle-orm";
 /**
  * The built-in "gateway" pseudo-server: configuration operations exposed
  * through the MCP connection itself, for tokens holding the "manage" scope
@@ -6,8 +7,6 @@
  * Implemented locally (never proxied); reuses the same service functions as
  * the dashboard REST API.
  */
-
-import { and, eq, isNull } from "drizzle-orm";
 import type { CatalogOperation } from "shared";
 import {
   approvalModeSchema,
@@ -30,6 +29,7 @@ import {
 import { loadPolicies } from "../approvals/policy-store.js";
 import { db } from "../db/client.js";
 import { gatewayTokens } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import {
   TailnetAccessError,
   tailnetView,
@@ -247,9 +247,7 @@ const OPS: GatewayOp[] = [
       return {
         slug: row.slug,
         notes: row.notes,
-        ...(typeof instructions === "string" && instructions !== ""
-          ? { instructions }
-          : {}),
+        ...(isNonEmpty(instructions) ? { instructions } : {}),
       };
     },
   },
@@ -353,9 +351,7 @@ const OPS: GatewayOp[] = [
         const ended = await endModes({
           userId,
           credentialId: token.id,
-          ...(typeof v.server === "string" && v.server !== ""
-            ? { serverSlug }
-            : {}),
+          ...(isNonEmpty(v.server) ? { serverSlug } : {}),
           reason: "reverted",
         });
         return { token: token.name, mode: "policy", ended };
@@ -371,8 +367,7 @@ const OPS: GatewayOp[] = [
           400,
         );
       if (
-        typeof v.server === "string" &&
-        v.server !== "" &&
+        isNonEmpty(v.server) &&
         !(await getOwnedUpstreamBySlug(userId, v.server))
       )
         throw new UpstreamServiceError(

@@ -1,9 +1,8 @@
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 /**
  * Upstream configuration logic shared by the dashboard REST routes and the
  * gateway:* MCP management operations. All functions are per-user scoped.
  */
-
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
 import type {
@@ -45,6 +44,7 @@ import {
   networkOfRow,
 } from "./network-hosts.js";
 import { OutboundPolicyError, validateOutboundUrl } from "./network-policy.js";
+import { isNonEmpty } from "./strings.js";
 import { currentPersonalSuffixes } from "./tailnet-serve.js";
 import { assertMayUsePersonalTailnet, TailnetAccessError } from "./tailnet.js";
 
@@ -238,13 +238,9 @@ export async function createUpstream(
     network,
     useTailnet: legacyUseTailnet(network),
     authTokenCiphertext:
-      authType === "bearer" && typeof authToken === "string" && authToken !== ""
-        ? seal(authToken)
-        : null,
+      authType === "bearer" && isNonEmpty(authToken) ? seal(authToken) : null,
     oauthClientInfoCiphertext:
-      authType === "oauth" &&
-      typeof oauthClientId === "string" &&
-      oauthClientId !== ""
+      authType === "oauth" && isNonEmpty(oauthClientId)
         ? sealManualClientInfo(oauthClientId, oauthClientSecret)
         : null,
     oauthRedirectMode: oauthRedirectMode ?? "gateway",

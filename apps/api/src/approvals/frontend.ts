@@ -1,19 +1,19 @@
-/**
- * JSON views for the approvals Frontend API v1 (routes/approvals.ts,
- * /approvals/api/v1/*) and the webhook notifier. Wire types come from the Approvals Protocol. Only redacted previews leave the
- * gateway: stored args and call results never do.
- */
-
 import type {
   ApprovalBatch,
   ApprovalBatchItem,
   ApprovalRequest,
 } from "@shcallaway/approvals-protocol";
+/**
+ * JSON views for the approvals Frontend API v1 (routes/approvals.ts,
+ * /approvals/api/v1/*) and the webhook notifier. Wire types come from the Approvals Protocol. Only redacted previews leave the
+ * gateway: stored args and call results never do.
+ */
 import { and, desc, eq } from "drizzle-orm";
 import type { ApprovalPolicy } from "shared";
 
 import { db } from "../db/client.js";
 import { approvalBatches } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { type BatchRow, batchItems, previewsOf } from "./batch-core.js";
 import { ruleLabel } from "./labels.js";
 import {
@@ -53,9 +53,7 @@ function decisionVia(row: {
 }): string | null {
   return (
     row.decisionVia ??
-    (typeof row.decisionMethod === "string" && row.decisionMethod !== ""
-      ? viaOf(row.decisionMethod)
-      : null)
+    (isNonEmpty(row.decisionMethod) ? viaOf(row.decisionMethod) : null)
   );
 }
 
@@ -63,9 +61,7 @@ export function requestV1(
   row: RequestRow,
   policies: Map<string, ApprovalPolicy>,
 ): ApprovalRequest {
-  const pending =
-    row.status === "pending" &&
-    (typeof row.batchId !== "string" || row.batchId === "");
+  const pending = row.status === "pending" && !isNonEmpty(row.batchId);
   return {
     kind: "request",
     id: row.id,
@@ -93,10 +89,7 @@ export function requestV1(
       policies.get(row.upstreamSlug) ?? null,
     ]),
     passkey_required: row.strength === "strong",
-    url:
-      typeof row.batchId === "string" && row.batchId !== ""
-        ? batchUrl(row.batchId)
-        : approvalUrl(row.id),
+    url: isNonEmpty(row.batchId) ? batchUrl(row.batchId) : approvalUrl(row.id),
     judge_reason: row.judgeReason,
   };
 }

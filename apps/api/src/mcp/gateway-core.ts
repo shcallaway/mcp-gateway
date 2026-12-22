@@ -5,6 +5,7 @@ import { z } from "zod";
 import { type GateInput, type GateOutcome } from "../approvals/policy-store.js";
 import { truncate } from "../json-safe.js";
 import type { Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { gatewayOpsCatalog } from "./gateway-ops.js";
 import {
   type executeOnUpstream,
@@ -188,7 +189,7 @@ export function safeOperationMetadata(
       operation.description,
       2_000,
     ),
-    ...(typeof operation.title === "string" && operation.title !== ""
+    ...(isNonEmpty(operation.title)
       ? {
           title: untrustedText(
             `upstream:${slug}:operation-title`,

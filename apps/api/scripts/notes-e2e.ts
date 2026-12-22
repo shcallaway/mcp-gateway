@@ -1,3 +1,4 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 /**
  * Local end-to-end exercise of the upstream-notes feature against a running
  * dev api (bun run start) with the seeded test token. Not a CI test — a
@@ -6,15 +7,14 @@
  *
  * Usage: ECM_KEY=<key> bun scripts/notes-e2e.ts
  */
-
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+import { isNonEmpty } from "../src/strings.js";
 
 const TOKEN =
   "mcpgw_localtest0000000000000000000000000000000000000000000000000000";
 const ECM_KEY = process.env.ECM_KEY;
-if (typeof ECM_KEY !== "string" || ECM_KEY === "")
-  throw new Error("set ECM_KEY");
+if (!isNonEmpty(ECM_KEY)) throw new Error("set ECM_KEY");
 
 const client = new Client({ name: "notes-e2e", version: "1.0.0" });
 await client.connect(
@@ -35,7 +35,7 @@ function text(res: unknown): string {
 const failures: string[] = [];
 function check(name: string, ok: boolean, detail?: string) {
   console.log(
-    `${ok ? "PASS" : "FAIL"} ${name}${typeof detail === "string" && detail !== "" ? ` — ${detail}` : ""}`,
+    `${ok ? "PASS" : "FAIL"} ${name}${isNonEmpty(detail) ? ` — ${detail}` : ""}`,
   );
   if (!ok) failures.push(name);
 }

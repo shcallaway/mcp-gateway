@@ -4,6 +4,7 @@ import { type CatalogOperation, needsAttention } from "shared";
 import { z } from "zod";
 
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import { namespaceOperationId } from "./catalog.js";
 import { withTimeout } from "./errors.js";
 import { attentionEntry } from "./gateway-call.js";
@@ -122,17 +123,13 @@ function noteServer(
   notes: string | undefined,
   instructions: string | undefined,
 ): void {
-  if (
-    c.serverNotes[slug] ||
-    ((typeof notes !== "string" || notes === "") &&
-      (typeof instructions !== "string" || instructions === ""))
-  )
+  if (c.serverNotes[slug] || (!isNonEmpty(notes) && !isNonEmpty(instructions)))
     return;
   c.serverNotes[slug] = {
-    ...(typeof notes === "string" && notes !== ""
+    ...(isNonEmpty(notes)
       ? { notes: untrustedText(`upstream:${slug}:notes`, notes) }
       : {}),
-    ...(typeof instructions === "string" && instructions !== ""
+    ...(isNonEmpty(instructions)
       ? {
           instructions: untrustedText(
             `upstream:${slug}:instructions`,
@@ -145,12 +142,7 @@ function noteServer(
 
 /** The gateway's own operations that match the query. */
 function collectGatewayOperations(s: GatewayState, c: SearchCollector): void {
-  if (
-    typeof c.args.server === "string" &&
-    c.args.server !== "" &&
-    c.args.server !== "gateway"
-  )
-    return;
+  if (isNonEmpty(c.args.server) && c.args.server !== "gateway") return;
   for (const op of s.gatewayOps) {
     const namespacedId = namespaceOperationId("gateway", op.operation_id);
     if (
@@ -189,7 +181,7 @@ async function collectQueryFirst(
   // the upstream's ranked text search; retry with its bare name.
   if (hits.length === 0) {
     const [, bare] = exactSearchQueries(upstreamQuery);
-    if (typeof bare === "string" && bare !== "")
+    if (isNonEmpty(bare))
       hits = (await s.searchFor(up, bare, 100, upContext)).filter(
         (op) => op.operation_id === upstreamQuery,
       );
@@ -308,8 +300,7 @@ async function searchOperations(
 ): Promise<ToolResult> {
   const { ctx, upstreams, manageGated } = s;
   if (
-    typeof args.server === "string" &&
-    args.server !== "" &&
+    isNonEmpty(args.server) &&
     args.server !== "gateway" &&
     !upstreams.some((up) => up.slug === args.server)
   )
@@ -323,12 +314,7 @@ async function searchOperations(
     serverNotes: {},
   };
   for (const up of upstreams) {
-    if (
-      typeof args.server === "string" &&
-      args.server !== "" &&
-      args.server !== up.slug
-    )
-      continue;
+    if (isNonEmpty(args.server) && args.server !== up.slug) continue;
     const health = healthOf(up);
     if (needsAttention(health.status)) {
       c.attention.set(up.slug, attentionEntry(up, health));
@@ -337,12 +323,7 @@ async function searchOperations(
   collectGatewayOperations(s, c);
   await Promise.all(
     upstreams
-      .filter(
-        (up) =>
-          typeof args.server !== "string" ||
-          args.server === "" ||
-          args.server === up.slug,
-      )
+      .filter((up) => !isNonEmpty(args.server) || args.server === up.slug)
       .map((up) => searchUpstreamSafely(s, c, up)),
   );
   c.operations.sort((a, b) => a.operation_id.localeCompare(b.operation_id));

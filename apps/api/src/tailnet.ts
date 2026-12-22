@@ -1,3 +1,4 @@
+import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 /**
  * Gateway-wide Tailscale connection, managed at runtime from stored settings
  * (tailnet_settings) rather than boot-time env vars.
@@ -20,8 +21,6 @@
  * unreachable control plane) still park in an error state — retrying those
  * forever would hammer Tailscale with a credential only the owner can fix.
  */
-
-import { mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,6 +38,7 @@ import { open, seal } from "./crypto.js";
 import { db } from "./db/client.js";
 import { tailnetSettings, user } from "./db/schema.js";
 import { hostSuffixesFor } from "./network-hosts.js";
+import { isNonEmpty } from "./strings.js";
 import {
   currentPersonalSuffixes,
   personalTailnetState,
@@ -335,10 +335,7 @@ async function reconcile(): Promise<void> {
   ownerUserId = row.userId;
   await stop();
   if (!row.enabled) return;
-  if (
-    typeof row.authKeyCiphertext !== "string" ||
-    row.authKeyCiphertext === ""
-  ) {
+  if (!isNonEmpty(row.authKeyCiphertext)) {
     state = { phase: "error", message: "enabled, but no auth key is stored" };
     return;
   }
@@ -442,9 +439,8 @@ export async function tailnetView(userId: string): Promise<TailnetView> {
     hostname: row.hostname,
     status: org.status,
   };
-  if (typeof org.error === "string" && org.error !== "") view.error = org.error;
-  if (typeof org.dnsName === "string" && org.dnsName !== "")
-    view.dnsName = org.dnsName;
+  if (isNonEmpty(org.error)) view.error = org.error;
+  if (isNonEmpty(org.dnsName)) view.dnsName = org.dnsName;
   if (org.ips) view.ips = org.ips;
   return view;
 }

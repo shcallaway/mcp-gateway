@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Auto-approve windows (PRDs/Approvals app, "Auto-approve"): a revocable
  * grant that lets gated calls on chosen servers run without a hold. The rule lives here, in the gateway, where calls are held;
@@ -27,8 +28,6 @@
  * the window. Everything above (the floor, fail-closed, not on MCP) holds for
  * both kinds; batches are only ever waved through by `all` windows.
  */
-
-import { randomBytes } from "node:crypto";
 
 import {
   and,
@@ -64,6 +63,7 @@ import {
 } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { nonEmpty } from "../text.js";
 import type { ItemPreview } from "./batch-core.js";
 import { type GateInput, loadPolicies, requestValues } from "./policy-store.js";
@@ -208,7 +208,7 @@ export async function recordWindowPass(
     decidedBy: null,
     decisionMethod: via,
     decisionVia: via,
-    rule: `${values.rule} (auto-approve window${typeof note === "string" && note !== "" ? `; ${note}` : ""})`.slice(
+    rule: `${values.rule} (auto-approve window${isNonEmpty(note) ? `; ${note}` : ""})`.slice(
       0,
       500,
     ),

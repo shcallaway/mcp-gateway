@@ -10,6 +10,7 @@ import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { type Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import {
   coveringWindow,
   recordWindowPass,
@@ -411,7 +412,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       if (!strength || STRONGER[decision.strength] > STRONGER[strength])
         strength = decision.strength;
     }
-    if (typeof requestId !== "string" || requestId === "") {
+    if (!isNonEmpty(requestId)) {
       sealed.push({
         index,
         input: item.input ?? {},
@@ -423,10 +424,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
       index,
       operation_id: namespaced,
       slug: item.slug,
-      note:
-        typeof item.note === "string" && item.note !== ""
-          ? truncate(item.note, 300)
-          : null,
+      note: isNonEmpty(item.note) ? truncate(item.note, 300) : null,
       gated: decision.gated,
       request_id: requestId,
       shadow_id: shadowId,
@@ -458,10 +456,9 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     credentialKind: p.credential.kind,
     credentialId: p.credential.id,
     credentialLabel: truncate(p.credential.label, 200),
-    clientLabel:
-      typeof p.clientLabel === "string" && p.clientLabel !== ""
-        ? truncate(p.clientLabel, 300)
-        : null,
+    clientLabel: isNonEmpty(p.clientLabel)
+      ? truncate(p.clientLabel, 300)
+      : null,
     mode: p.mode,
     status: needsApproval ? "pending" : "running",
     itemsDigest: itemsDigest(id, previews),
@@ -477,10 +474,7 @@ export async function createBatch(p: CreateBatchInput): Promise<BatchRow> {
     startedAt: needsApproval ? null : now,
     // Ran on its own: an auto-approve window, a token mode or the AI reviewer
     // approved every gated item, so no human decided it.
-    ...(enforce &&
-    !needsApproval &&
-    typeof run.via === "string" &&
-    run.via !== ""
+    ...(enforce && !needsApproval && isNonEmpty(run.via)
       ? {
           decidedAt: now,
           decisionMethod: run.via,

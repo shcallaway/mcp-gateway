@@ -1,3 +1,4 @@
+import { mkdir, mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 /**
  * Supervisor for the PERSONAL-tailnet Tailscale instance (see
  * tailnet-serve-config.ts): inbound `tailscale serve` plus the outbound proxy
@@ -10,8 +11,6 @@
  * (1s … 60s), so it can never stay down silently. The daemon's output goes
  * straight to stdout with a [tailnet-serve] prefix (secrets redacted).
  */
-
-import { mkdir, mkdtemp, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -21,6 +20,7 @@ import type { TailnetNetworkState } from "shared";
 import { ignoreError } from "./async-utils.js";
 import { config } from "./config.js";
 import { hostSuffixesFor, normalizeSuffixes } from "./network-hosts.js";
+import { isNonEmpty } from "./strings.js";
 import {
   redactSecrets,
   servedOriginFromStatus,
@@ -81,7 +81,7 @@ export function personalProxyUrl(): string | null {
  */
 export function currentPersonalSuffixes(): string[] {
   const own = ownSuffix(selfDnsName);
-  return typeof own === "string" && own !== ""
+  return isNonEmpty(own)
     ? [
         ...new Set([
           ...config.personalHostSuffixes,
@@ -93,7 +93,7 @@ export function currentPersonalSuffixes(): string[] {
 
 /** `.example.ts.net` from `node.example.ts.net`; null for anything else. */
 function ownSuffix(dnsName: string | null): string | null {
-  if (typeof dnsName !== "string" || dnsName === "") return null;
+  if (!isNonEmpty(dnsName)) return null;
   const name = dnsName.replace(/\.$/, "").toLowerCase();
   const dot = name.indexOf(".");
   const suffix = dot > 0 ? name.slice(dot) : "";
@@ -114,16 +114,11 @@ export function personalTailnetState(
       configured: true,
       status: "connected",
       hostSuffixes,
-      ...(typeof selfDnsName === "string" && selfDnsName !== ""
-        ? { dnsName: selfDnsName }
-        : {}),
+      ...(isNonEmpty(selfDnsName) ? { dnsName: selfDnsName } : {}),
       ...(selfIps.length ? { ips: selfIps } : {}),
     };
   }
-  if (
-    phase === "starting" &&
-    (typeof lastError !== "string" || lastError === "")
-  )
+  if (phase === "starting" && !isNonEmpty(lastError))
     return { configured: true, status: "starting", hostSuffixes };
   return {
     configured: true,
@@ -166,13 +161,7 @@ async function peerAddress(host: string): Promise<string | null> {
         for (const peer of Object.values(parsed.Peer ?? {})) {
           const name = peer.DNSName?.replace(/\.$/, "").toLowerCase();
           const ip = peer.TailscaleIPs?.find(isTailscaleIPv4);
-          if (
-            typeof name === "string" &&
-            name !== "" &&
-            typeof ip === "string" &&
-            ip !== ""
-          )
-            byName.set(name, ip);
+          if (isNonEmpty(name) && isNonEmpty(ip)) byName.set(name, ip);
         }
       } catch {
         // Fall back to a DNS query below.
@@ -197,7 +186,7 @@ async function resolvePersonal(host: string): Promise<string | null> {
   );
   if (!allowed) return null;
   const ip = (await peerAddress(name)) ?? (await dnsResolver(name));
-  return typeof ip === "string" && ip !== "" && isTailscaleIPv4(ip) ? ip : null;
+  return isNonEmpty(ip) && isTailscaleIPv4(ip) ? ip : null;
 }
 
 async function pipeToLog(stream: ReadableStream<Uint8Array> | undefined) {
@@ -250,7 +239,7 @@ async function refreshSelf(cfg: TailnetServeConfig): Promise<void> {
     const self = (JSON.parse(status.stdout) as { Self?: { DNSName?: string } })
       .Self;
     const name = self?.DNSName?.replace(/\.$/, "");
-    if (typeof name === "string" && name !== "" && name !== selfDnsName) {
+    if (isNonEmpty(name) && name !== selfDnsName) {
       log(`node name is now ${name}`);
       selfDnsName = name;
       peerCache = null;

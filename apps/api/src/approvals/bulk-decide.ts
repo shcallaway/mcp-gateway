@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Select-all bulk decisions from the approvals app: several pending single
  * requests and whole batches decided in one call, with ONE passkey assertion
@@ -19,8 +20,6 @@
  * code or a webhook allowlist touches this module.
  */
 
-import { createHash } from "node:crypto";
-
 import { and, eq, inArray } from "drizzle-orm";
 import { MAX_BULK_DECISION_ITEMS } from "shared";
 
@@ -28,6 +27,7 @@ import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { type BatchRow, BatchError, previewsOf } from "./batch-core.js";
 import { runSequentially } from "./batch-multi.js";
 import { runBatch } from "./batch-run.js";
@@ -204,16 +204,11 @@ function planRequest(row: RequestRow, c: PlanContext): Plan {
     done: failed("request", row.id, row.status, message),
   });
   const done = settled("request", row.id, row.status, row.expiresAt);
-  if (
-    typeof c.approverLabel === "string" &&
-    c.approverLabel !== "" &&
-    row.strength === "strong"
-  )
+  if (isNonEmpty(c.approverLabel) && row.strength === "strong")
     return fail("passkey_required");
   if (done) return { done };
   if (!c.allows(row.upstreamSlug)) return fail("method_not_allowed");
-  if (typeof row.batchId === "string" && row.batchId !== "")
-    return fail("part of a batch; decide the batch");
+  if (isNonEmpty(row.batchId)) return fail("part of a batch; decide the batch");
   if (row.mode !== "enforce") return fail("not an enforced request");
   return { kind: "request", row, passkey: row.strength === "strong" };
 }
@@ -222,17 +217,12 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
   const fail = (message: string): Plan => ({
     done: failed("batch", batch.id, batch.status, message),
   });
-  if (
-    typeof c.approverLabel === "string" &&
-    c.approverLabel !== "" &&
-    batch.strength === "strong"
-  )
+  if (isNonEmpty(c.approverLabel) && batch.strength === "strong")
     return fail("passkey_required");
   const done = settled("batch", batch.id, batch.status, batch.expiresAt);
   if (done) return { done };
   if (
-    typeof c.approverLabel === "string" &&
-    c.approverLabel !== "" &&
+    isNonEmpty(c.approverLabel) &&
     !previewsOf(batch)
       .filter((p) => p.gated)
       .every((p) => c.allows(p.slug))
@@ -245,11 +235,7 @@ async function planBatch(batch: BatchRow, c: PlanContext): Promise<Plan> {
       .filter((p) => p.request_id)
       .map((p) => p.request_id as string);
     const sel = await checkSelection(c.userId, batch.id, ids);
-    if (
-      typeof c.approverLabel === "string" &&
-      c.approverLabel !== "" &&
-      sel.strong
-    )
+    if (isNonEmpty(c.approverLabel) && sel.strong)
       return fail("passkey_required");
     return {
       kind: "batch",
@@ -376,10 +362,9 @@ export async function decideBulk(
   approverLabel?: string,
 ): Promise<{ results: BulkResult[]; method: string }> {
   const loaded = await load(userId, decision, rawItems);
-  const policies =
-    typeof approverLabel === "string" && approverLabel !== ""
-      ? await loadPolicies(userId)
-      : null;
+  const policies = isNonEmpty(approverLabel)
+    ? await loadPolicies(userId)
+    : null;
   const context: PlanContext = {
     userId,
     decision,
@@ -403,7 +388,7 @@ export async function decideBulk(
   // One step-up for the whole selection. Deny never needs one.
   let method = approverLabel ?? "web";
   if (
-    (typeof approverLabel !== "string" || approverLabel === "") &&
+    !isNonEmpty(approverLabel) &&
     decision === "approved" &&
     (needsPasskey || isPresent(assertion))
   ) {

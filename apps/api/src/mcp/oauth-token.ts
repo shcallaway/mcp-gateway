@@ -14,6 +14,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { API_ORIGIN, auth, MCP_RESOURCE } from "../auth.js";
 import { db } from "../db/client.js";
 import { legacyOauthAccessToken, oauthClient } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 
 export type OAuthAccess = {
   userId: string;
@@ -98,7 +99,6 @@ export async function resolveOAuthAccess(
 ): Promise<OAuthAccess | null> {
   const match = authorization?.match(/^Bearer\s+(\S+)\s*$/i);
   const token = match?.[1];
-  if (typeof token !== "string" || token === "" || token.length > 8192)
-    return null;
+  if (!isNonEmpty(token) || token.length > 8192) return null;
   return token.split(".").length === 3 ? fromJwt(token) : fromLegacy(token);
 }

@@ -16,6 +16,7 @@ import {
 } from "shared";
 
 import { OutboundPolicyError } from "../network-policy.js";
+import { isNonEmpty } from "../strings.js";
 /**
  * Pure connection-health logic: classify upstream failures into a small set of
  * statuses with log-safe reasons, and derive the effective health shown to
@@ -216,7 +217,7 @@ export function classifyError(err: unknown): HealthOutcome {
   }
   for (const e of errors) {
     const code = networkCode(e);
-    if (typeof code === "string" && code !== "") {
+    if (isNonEmpty(code)) {
       return { status: "unreachable", reason: `network error (${code})` };
     }
     if (e instanceof Error && e.name === "TimeoutError") {
@@ -390,11 +391,7 @@ export function effectiveHealth(
     reason = null;
   } else if (row.authType === "oauth" && row.oauthTokensCiphertext === null) {
     status = "needs_auth";
-    if (
-      stored !== "needs_auth" ||
-      typeof reason !== "string" ||
-      reason === ""
-    ) {
+    if (stored !== "needs_auth" || !isNonEmpty(reason)) {
       reason = row.healthOkAt
         ? "authorization expired or was revoked"
         : "OAuth authorization hasn't been completed yet";
@@ -417,10 +414,7 @@ export function effectiveHealth(
     if (functional) {
       status = functional.status;
       reason = functional.reason;
-      since =
-        typeof functional.since === "string" && functional.since !== ""
-          ? new Date(functional.since)
-          : null;
+      since = isNonEmpty(functional.since) ? new Date(functional.since) : null;
     }
   }
   return {
@@ -447,10 +441,8 @@ export function describeHealth(
 ): string {
   const label = HEALTH_LABEL[health.status];
   const title = name && name !== slug ? `${slug} (${name})` : slug;
-  return `${title}: ${label}${typeof health.reason === "string" && health.reason !== "" ? ` — ${health.reason}` : ""}${
-    typeof health.fix === "string" && health.fix !== ""
-      ? `. Fix: ${health.fix}`
-      : ""
+  return `${title}: ${label}${isNonEmpty(health.reason) ? ` — ${health.reason}` : ""}${
+    isNonEmpty(health.fix) ? `. Fix: ${health.fix}` : ""
   }`;
 }
 

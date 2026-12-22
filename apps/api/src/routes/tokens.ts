@@ -22,6 +22,7 @@ import {
   recordAudit,
   sendSecurityAlert,
 } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 
 type Env = { Variables: { userId: string; userEmail: string } };
 
@@ -63,9 +64,7 @@ function scopeSummary(row: typeof gatewayTokens.$inferSelect): string {
       ? "all servers"
       : `${row.allowedUpstreamSlugs.split(",").filter(Boolean).length} servers`,
     row.readOnly ? "read-only" : null,
-    typeof row.allowedCidrs === "string" && row.allowedCidrs !== ""
-      ? `IP-locked to ${row.allowedCidrs}`
-      : null,
+    isNonEmpty(row.allowedCidrs) ? `IP-locked to ${row.allowedCidrs}` : null,
     row.expiresAt
       ? `expires ${row.expiresAt.toISOString().slice(0, 10)}`
       : null,
@@ -252,7 +251,7 @@ export const tokensRoute = new Hono<Env>()
       row,
       `token **${row.name.replace(/[`*_~|<>@\r\n]/g, " ").slice(0, 80)}** (${row.tokenPrefix}) ${[
         parsed.data.allowedCidrs !== undefined
-          ? `IP lock ${typeof row.allowedCidrs === "string" && row.allowedCidrs !== "" ? `set to ${row.allowedCidrs}` : "removed"}`
+          ? `IP lock ${isNonEmpty(row.allowedCidrs) ? `set to ${row.allowedCidrs}` : "removed"}`
           : null,
         parsed.data.manageGated !== undefined
           ? `approval-gated management ${parsed.data.manageGated ? "granted" : "removed"}`

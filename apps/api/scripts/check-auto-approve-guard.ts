@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
 /**
  * Forbidden-tool guard for auto-approve windows (approvals/auto-approve.ts).
  *
@@ -23,9 +24,9 @@
  *
  * Run: bun run guard (apps/api). No unit tests; this is a static scan.
  */
-
-import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+
+import { isNonEmpty } from "../src/strings.js";
 
 const SRC = join(import.meta.dir, "..", "src");
 
@@ -107,7 +108,7 @@ for (const { rel, text } of files) {
 
 const routes = files.find((f) => f.rel === "routes/approvals.ts");
 const hook = routes?.text.match(/function webhookMayCall[\s\S]*?\n}\n/)?.[0];
-if (typeof hook !== "string" || hook === "")
+if (!isNonEmpty(hook))
   problems.push("routes/approvals.ts: webhookMayCall not found");
 else if (NAMES.test(hook))
   problems.push("routes/approvals.ts: webhookMayCall allows auto-approve");

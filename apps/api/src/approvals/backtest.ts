@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 /**
  * Auto mode backtest (PRDs/MCP gateway approval modes, rollout step 1):
  * replay the operator's decided approval history through the judge, each call
@@ -8,13 +9,12 @@
  * pinned tool, not a new-recipient or outside-owner rule, and decided by a
  * human (mode and auto rows are skipped).
  */
-
-import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalPolicies, approvalRequests } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { batchBacktest } from "./backtest-batches.js";
 import {
   type JudgeInput,
@@ -189,7 +189,7 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
       days,
       limit: Math.min(limit, 300),
       details,
-      ...(typeof shard === "string" && shard !== "" ? { shard } : {}),
+      ...(isNonEmpty(shard) ? { shard } : {}),
       ...(synthetic !== undefined ? { synthetic } : {}),
       ...(history !== undefined ? { history } : {}),
     });
@@ -208,10 +208,7 @@ export async function judgeBacktest(userId: string, rawInput: unknown) {
         }),
       ),
     };
-  if (
-    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
-    config.APPROVAL_JUDGE_API_KEY === ""
-  )
+  if (!isNonEmpty(config.APPROVAL_JUDGE_API_KEY))
     return {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",

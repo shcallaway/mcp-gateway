@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 /**
  * Approval state: policies, requests and passkey presence, plus the mode
  * switch. Shadow mode (the default) records what WOULD be gated and never
@@ -5,14 +6,13 @@
  * has registered a passkey.
  */
 
-import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
-
 import { config } from "../config.js";
 import { open, seal } from "../crypto.js";
 import { db } from "../db/client.js";
 import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { type Credential, recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { recordApproval } from "../telemetry.js";
 import { nonEmpty } from "../text.js";
 import {
@@ -254,9 +254,7 @@ export async function expireStale(now = new Date()): Promise<void> {
       });
     return {
       batches: batches.map((b) => b.id),
-      requests: requests
-        .filter((r) => typeof r.batchId !== "string" || r.batchId === "")
-        .map((r) => r.id),
+      requests: requests.filter((r) => !isNonEmpty(r.batchId)).map((r) => r.id),
     };
   });
   recordApproval("expired", expired.batches.length + expired.requests.length);
@@ -412,8 +410,7 @@ export async function storeResult(
 }
 
 export function readResult(row: RequestRow): StoredResult | null {
-  if (typeof row.resultCiphertext !== "string" || row.resultCiphertext === "")
-    return null;
+  if (!isNonEmpty(row.resultCiphertext)) return null;
   try {
     return JSON.parse(open(row.resultCiphertext)) as StoredResult;
   } catch {
@@ -424,8 +421,7 @@ export function readResult(row: RequestRow): StoredResult | null {
 export function readArgs(
   row: RequestRow,
 ): { input: unknown; context: unknown } | null {
-  if (typeof row.argsCiphertext !== "string" || row.argsCiphertext === "")
-    return null;
+  if (!isNonEmpty(row.argsCiphertext)) return null;
   try {
     const parsed = JSON.parse(open(row.argsCiphertext)) as {
       input: unknown;
@@ -460,19 +456,16 @@ export function requestView(row: RequestRow) {
           decision_method: row.decisionMethod,
           decision_via:
             row.decisionVia ??
-            (typeof row.decisionMethod === "string" && row.decisionMethod !== ""
-              ? viaOf(row.decisionMethod)
-              : null),
+            (isNonEmpty(row.decisionMethod) ? viaOf(row.decisionMethod) : null),
         }
       : {}),
     ...(row.executedAt ? { executed_at: row.executedAt.toISOString() } : {}),
-    ...(typeof row.batchId === "string" && row.batchId !== ""
+    ...(isNonEmpty(row.batchId)
       ? { batch_id: row.batchId, batch_index: row.batchIndex }
       : {}),
-    approval_url:
-      typeof row.batchId === "string" && row.batchId !== ""
-        ? batchUrl(row.batchId)
-        : approvalUrl(row.id),
+    approval_url: isNonEmpty(row.batchId)
+      ? batchUrl(row.batchId)
+      : approvalUrl(row.id),
   };
 }
 

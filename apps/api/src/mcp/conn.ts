@@ -1,6 +1,7 @@
 import { open } from "../crypto.js";
 import type { upstreams } from "../db/schema.js";
 import { networkOfRow } from "../network-hosts.js";
+import { isNonEmpty } from "../strings.js";
 import { isAgentOnline } from "./agents.js";
 import { effectiveHealth } from "./health-core.js";
 import { DASHBOARD_ATTENTION_URL } from "./health.js";
@@ -50,11 +51,7 @@ export function connFromRow(row: UpstreamRow): UpstreamConn {
       authProvider: new DbOAuthProvider(row),
     };
   }
-  if (
-    row.authType === "none" ||
-    typeof row.authTokenCiphertext !== "string" ||
-    row.authTokenCiphertext === ""
-  ) {
+  if (row.authType === "none" || !isNonEmpty(row.authTokenCiphertext)) {
     return http;
   }
   return { ...http, authToken: open(row.authTokenCiphertext) };

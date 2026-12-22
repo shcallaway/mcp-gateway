@@ -1,3 +1,9 @@
+import {
+  type ApprovalPolicyInput,
+  networkOfInput,
+  type UpstreamNetwork,
+  upstreamUpdateSchema,
+} from "shared";
 /**
  * Approval-gated management for tokens holding the "manage_gated" scope.
  *
@@ -23,13 +29,6 @@
  * (bearer tokens, OAuth client secrets, tailnet auth keys, secret-looking URL
  * query values) never appear in it.
  */
-
-import {
-  type ApprovalPolicyInput,
-  networkOfInput,
-  type UpstreamNetwork,
-  upstreamUpdateSchema,
-} from "shared";
 import { z } from "zod";
 
 import { truncate, wellFormed } from "../json-safe.js";
@@ -38,6 +37,7 @@ import {
   parseGatewayOpInput,
   resolveModeToken,
 } from "../mcp/gateway-ops.js";
+import { isNonEmpty } from "../strings.js";
 import { TailnetAccessError, tailnetView } from "../tailnet.js";
 import {
   getOwnedUpstreamBySlug,
@@ -139,10 +139,7 @@ function serverSummary(row: Awaited<ReturnType<typeof existing>>) {
   return {
     slug: view.slug,
     name: view.name,
-    url:
-      typeof view.url === "string" && view.url !== ""
-        ? previewUrl(view.url)
-        : null,
+    url: isNonEmpty(view.url) ? previewUrl(view.url) : null,
     auth_type: view.authType,
     network: view.network,
     enabled: view.enabled,
@@ -221,19 +218,17 @@ async function holdAddServer(
     network: networkOfInput(v) ?? "public",
     description: v.description ?? null,
     notes: clip(v.notes),
-    ...(typeof v.oauthRedirectMode === "string" && v.oauthRedirectMode !== ""
+    ...(isNonEmpty(v.oauthRedirectMode)
       ? { oauth_redirect_mode: v.oauthRedirectMode }
       : {}),
     ...(typeof v.oauthLoopbackPort === "number" && v.oauthLoopbackPort !== 0
       ? { oauth_loopback_port: v.oauthLoopbackPort }
       : {}),
-    ...(typeof v.authToken === "string" && v.authToken !== ""
-      ? { bearer_token: MASKED_NEW }
-      : {}),
-    ...(typeof v.oauthClientId === "string" && v.oauthClientId !== ""
+    ...(isNonEmpty(v.authToken) ? { bearer_token: MASKED_NEW } : {}),
+    ...(isNonEmpty(v.oauthClientId)
       ? { oauth_client_id: plain(v.oauthClientId) }
       : {}),
-    ...(typeof v.oauthClientSecret === "string" && v.oauthClientSecret !== ""
+    ...(isNonEmpty(v.oauthClientSecret)
       ? { oauth_client_secret: MASKED_NEW }
       : {}),
     ...(v.approval !== undefined && v.approval !== null
@@ -310,29 +305,21 @@ async function holdUpdateServer(
     };
   if (patch.authToken !== undefined)
     changes.bearer_token = {
-      was:
-        typeof row.authTokenCiphertext === "string" &&
-        row.authTokenCiphertext !== ""
-          ? "[set]"
-          : "[none]",
+      was: isNonEmpty(row.authTokenCiphertext) ? "[set]" : "[none]",
       becomes: MASKED_NEW,
     };
   if (patch.oauthClientId !== undefined)
     changes.oauth_client_id = {
-      was:
-        typeof row.oauthClientInfoCiphertext === "string" &&
-        row.oauthClientInfoCiphertext !== ""
-          ? "[stored client]"
-          : "[none]",
+      was: isNonEmpty(row.oauthClientInfoCiphertext)
+        ? "[stored client]"
+        : "[none]",
       becomes: plain(patch.oauthClientId),
     };
   if (patch.oauthClientSecret !== undefined)
     changes.oauth_client_secret = {
-      was:
-        typeof row.oauthClientInfoCiphertext === "string" &&
-        row.oauthClientInfoCiphertext !== ""
-          ? "[stored client]"
-          : "[none]",
+      was: isNonEmpty(row.oauthClientInfoCiphertext)
+        ? "[stored client]"
+        : "[none]",
       becomes: MASKED_NEW,
     };
   if (Object.keys(changes).length === 0)
@@ -437,8 +424,7 @@ async function holdSetApprovalMode(
     server?: string;
   };
   const token = await resolveModeToken(userId, v.token);
-  if (typeof v.server === "string" && v.server !== "")
-    await existing(userId, v.server);
+  if (isNonEmpty(v.server)) await existing(userId, v.server);
   if (!isLoosening(v.mode))
     return hold("any", {
       token: token.name,

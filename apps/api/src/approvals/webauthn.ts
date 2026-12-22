@@ -1,9 +1,3 @@
-/**
- * Passkeys (WebAuthn) for strong approvals. Challenges live in memory for 5
- * minutes, keyed by user + purpose (single API instance; a restart just means
- * retrying the ceremony).
- */
-
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -13,11 +7,17 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
+/**
+ * Passkeys (WebAuthn) for strong approvals. Challenges live in memory for 5
+ * minutes, keyed by user + purpose (single API instance; a restart just means
+ * retrying the ceremony).
+ */
 import { and, eq } from "drizzle-orm";
 
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { webauthnCredentials } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { forgetPasskeyCount } from "./policy-store.js";
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
@@ -54,7 +54,7 @@ export const passkeyRpId = (c: Pick<StoredPasskey, "rpId">): string =>
 
 /** Whether a page on `origin` may use passkeys bound to `rp` (same host or a parent domain). */
 function rpIdFits(rp: string, origin: string | null | undefined): boolean {
-  if (typeof origin !== "string" || origin === "") return true;
+  if (!isNonEmpty(origin)) return true;
   let host: string;
   try {
     host = new URL(origin).hostname;
@@ -70,11 +70,7 @@ export const isPresent = (value: unknown): boolean =>
 
 /** Whether `origin` is one the gateway accepts WebAuthn ceremonies from. */
 export function isCeremonyOrigin(origin: string | null | undefined): boolean {
-  return (
-    typeof origin === "string" &&
-    origin !== "" &&
-    expectedOrigins.includes(origin)
-  );
+  return isNonEmpty(origin) && expectedOrigins.includes(origin);
 }
 
 function remember(key: string, challenge: string, rp?: string) {
@@ -124,7 +120,7 @@ export async function registrationOptions(
   origin?: string | null,
 ) {
   const rp = registrationRpIdFor(origin);
-  if (typeof rp !== "string" || rp === "") return null;
+  if (!isNonEmpty(rp)) return null;
   const existing = await listPasskeys(userId);
   const options = await generateRegistrationOptions({
     rpName: "mcp-gateway approvals",
@@ -233,8 +229,7 @@ export async function verifyAssertion(
   origin?: string,
 ): Promise<boolean> {
   const expectedChallenge = take(`auth:${userId}:${requestId}`);
-  if (typeof expectedChallenge !== "string" || expectedChallenge === "")
-    return false;
+  if (!isNonEmpty(expectedChallenge)) return false;
   const rows = await db
     .select()
     .from(webauthnCredentials)
@@ -310,11 +305,7 @@ export async function verifyStepUp(
     // First passkey on a new host: no passkey of the user's fits this page, so
     // the page can't produce an assertion. A recent passkey-add step-up from a
     // host that has one stands in, once.
-    if (
-      purpose === "passkey-add" &&
-      typeof origin === "string" &&
-      origin !== ""
-    )
+    if (purpose === "passkey-add" && isNonEmpty(origin))
       return takeEnrollGrant(userId, origin);
     return false;
   }

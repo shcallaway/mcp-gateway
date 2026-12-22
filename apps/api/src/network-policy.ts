@@ -3,6 +3,8 @@ import { BlockList, isIP } from "node:net";
 
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 
+import { isNonEmpty } from "./strings.js";
+
 const blockedV4 = new BlockList();
 const blockedV6 = new BlockList();
 
@@ -142,9 +144,7 @@ export function createSafeFetch(
     const requestOptions: BunFetchRequestInit = {
       ...init,
       redirect: "manual",
-      ...(typeof options.proxy === "string" && options.proxy !== ""
-        ? { proxy: options.proxy }
-        : {}),
+      ...(isNonEmpty(options.proxy) ? { proxy: options.proxy } : {}),
     };
     // Pin the validated DNS answer into the actual connection. Merely checking
     // DNS and then letting fetch resolve the name again leaves a rebinding race.
@@ -163,8 +163,7 @@ export function createSafeFetch(
         throw new OutboundPolicyError();
       }
       const address = addresses[0]?.address;
-      if (typeof address !== "string" || address === "")
-        throw new OutboundPolicyError();
+      if (!isNonEmpty(address)) throw new OutboundPolicyError();
       destination = new URL(url);
       destination.hostname = address.includes(":") ? `[${address}]` : address;
       headers.set("host", url.host);

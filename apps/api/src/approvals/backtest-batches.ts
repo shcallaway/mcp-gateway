@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 /**
  * Batch backtest (synthetic and historical cases): replay the operator's
  * decided batches through the batch judge (auto.ts, judgeBatchItems) and
@@ -10,8 +11,6 @@
  * Read-only: no records, no breakers, no window or mode needed. Spends one
  * small-model call per distinct gated item.
  */
-
-import { and, desc, eq, gte, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { config } from "../config.js";
@@ -21,6 +20,7 @@ import {
   approvalPolicies,
   approvalRequests,
 } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 import { type BatchItemVerdict, judgeBatchItems } from "./auto.js";
 import type { ItemPreview } from "./batch-core.js";
 import type { GateInput } from "./policy-store.js";
@@ -424,9 +424,7 @@ async function replayBatch(
   const gated = previews.filter((p) => p.gated);
   const floor = gated.flatMap((p) => {
     const why = floorReason(p, pins);
-    return typeof why === "string" && why !== ""
-      ? [`${p.operation_id} (${why})`]
-      : [];
+    return isNonEmpty(why) ? [`${p.operation_id} (${why})`] : [];
   });
   if (floor.length > 0) {
     return {
@@ -479,10 +477,7 @@ async function replayBatch(
 export async function batchBacktest(userId: string, rawInput: unknown) {
   const { days, limit, shard, synthetic, history, details } =
     batchBacktestInputSchema.parse(rawInput ?? {});
-  if (
-    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
-    config.APPROVAL_JUDGE_API_KEY === ""
-  )
+  if (!isNonEmpty(config.APPROVAL_JUDGE_API_KEY))
     return {
       ok: false,
       error: "no judge key configured (APPROVAL_JUDGE_API_KEY)",

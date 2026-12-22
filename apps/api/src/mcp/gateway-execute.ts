@@ -15,6 +15,7 @@ import {
 } from "../approvals/manage.js";
 import { recordRecipients } from "../approvals/recipients.js";
 import { config } from "../config.js";
+import { isNonEmpty } from "../strings.js";
 import { UpstreamServiceError } from "../upstreams-service.js";
 import { splitNamespacedId } from "./catalog.js";
 import {
@@ -224,18 +225,14 @@ function upstreamContent(
       type: "text" as const,
       text: untrustedText(`upstream:${slug}:result`, c.text, 1_000_000),
     }));
-  if (typeof prepared.warning === "string" && prepared.warning !== "")
+  if (isNonEmpty(prepared.warning))
     content.push({
       type: "text",
       text: `Gateway validation notice: ${prepared.warning}`,
     });
   // A failed call is exactly when curated quirks pay off — append the
   // server's notes so the caller can self-correct without re-searching.
-  if (
-    result.isError === true &&
-    typeof up.notes === "string" &&
-    up.notes !== ""
-  ) {
+  if (result.isError === true && isNonEmpty(up.notes)) {
     content.push({
       type: "text" as const,
       text: untrustedText(`upstream:${slug}:notes`, up.notes),

@@ -8,6 +8,7 @@ import { approvalBatches, approvalRequests } from "../db/schema.js";
 import { safeJsonStringify } from "../json-safe.js";
 import { describeError } from "../log.js";
 import { type Credential } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import type {
   BatchRow,
   ItemPreview,
@@ -41,7 +42,7 @@ async function itemStatus(
   batchId: string,
   p: ItemPreview,
 ): Promise<ItemStatus> {
-  if (typeof p.request_id === "string" && p.request_id !== "") {
+  if (isNonEmpty(p.request_id)) {
     const rows = await db
       .select({ status: approvalRequests.status })
       .from(approvalRequests)
@@ -156,7 +157,7 @@ async function settleExecuting(
     const status = await itemStatus(batchId, p);
     if (status !== "executing") return status;
   }
-  if (typeof p.request_id === "string" && p.request_id !== "") {
+  if (isNonEmpty(p.request_id)) {
     await db
       .update(approvalRequests)
       .set({
@@ -198,11 +199,7 @@ async function skipAfter(batch: BatchRow, index: number, reason: string) {
       ),
     );
   for (const p of previewsOf(batch)) {
-    if (
-      p.index <= index ||
-      (typeof p.request_id === "string" && p.request_id !== "")
-    )
-      continue;
+    if (p.index <= index || isNonEmpty(p.request_id)) continue;
     for (const from of ["approved", "pending"] as const)
       await swapState(batch.id, p.index, from, { status: "skipped", reason });
   }
@@ -248,8 +245,7 @@ async function runLoop(batchId: string): Promise<void> {
     let status = await itemStatus(batchId, p);
     if (status === "executing") status = await settleExecuting(batchId, p);
     if (status === "approved") {
-      if (typeof p.request_id === "string" && p.request_id !== "")
-        await runApproved(p.request_id);
+      if (isNonEmpty(p.request_id)) await runApproved(p.request_id);
       else await runStateItem(batch, p, sealed);
       status = await itemStatus(batchId, p);
       if (status === "executing") status = await settleExecuting(batchId, p);

@@ -1,3 +1,4 @@
+import type { Socket, TCPSocketListener } from "bun";
 /**
  * Resolving CONNECT shim, shared by every outbound tailnet connection.
  *
@@ -14,7 +15,7 @@
  * tailnet.
  */
 
-import type { Socket, TCPSocketListener } from "bun";
+import { isNonEmpty } from "./strings.js";
 
 export interface RunResult {
   ok: boolean;
@@ -62,8 +63,7 @@ export function dnsQueryResolver(
     const ip = res.ok
       ? (/\bTypeA\s+(\d{1,3}(?:\.\d{1,3}){3})/.exec(res.stdout)?.[1] ?? null)
       : null;
-    if (typeof ip === "string" && ip !== "")
-      cache.set(host, { ip, at: Date.now() });
+    if (isNonEmpty(ip)) cache.set(host, { ip, at: Date.now() });
     return ip;
   };
   return Object.assign(resolve, {
@@ -86,7 +86,7 @@ async function shimTunnel(
   resolve: TailnetResolver,
 ): Promise<void> {
   const ip = await resolve(host).catch(() => null);
-  if (typeof ip !== "string" || ip === "") {
+  if (!isNonEmpty(ip)) {
     client.end(
       `HTTP/1.1 502 Bad Gateway\r\n\r\ncould not resolve ${host} via the tailnet\n`,
     );

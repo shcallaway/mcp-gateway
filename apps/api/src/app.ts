@@ -32,6 +32,7 @@ import { oauthClientsRoute } from "./routes/oauth-clients.js";
 import { tailnetRoute } from "./routes/tailnet.js";
 import { tokensRoute } from "./routes/tokens.js";
 import { oauthCallbackRoute, upstreamsRoute } from "./routes/upstreams.js";
+import { isNonEmpty } from "./strings.js";
 
 type Variables = { userId: string; userEmail: string };
 
@@ -226,10 +227,8 @@ app.post("/auth/:prefix{mcp|oauth2}/token", async (c) => {
   const clientId = form.get("client_id");
   const secret = form.get("client_secret");
   if (
-    typeof clientId === "string" &&
-    clientId !== "" &&
-    typeof secret === "string" &&
-    secret !== "" &&
+    isNonEmpty(clientId) &&
+    isNonEmpty(secret) &&
     !headers.has("authorization")
   ) {
     const [client] = await db

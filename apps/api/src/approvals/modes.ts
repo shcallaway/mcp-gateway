@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 /**
  * Approval modes (PRDs/MCP gateway approval modes): a per-token dial for how
  * gated calls are handled right now. `policy` (no active row) is the normal
@@ -10,8 +11,6 @@
  * Every call a mode waves through is a row in approval_requests (decision_via
  * `mode:<name>` / `auto:model`) plus an audit event.
  */
-
-import { randomBytes } from "node:crypto";
 
 import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import {
@@ -26,6 +25,7 @@ import { db } from "../db/client.js";
 import { approvalModes, approvalRequests } from "../db/schema.js";
 import { describeError } from "../log.js";
 import { recordAudit, sendSecurityAlert } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import { type GateInput, requestValues } from "./policy-store.js";
 import type { GateDecision } from "./policy.js";
 
@@ -107,7 +107,7 @@ const resolveCache = new Map<string, { at: number; rows: ActiveMode[] }>();
 
 /** Drop cached resolutions so a set/revert applies to the next call. */
 function forgetModes(userId: string, credentialId?: string): void {
-  if (typeof credentialId === "string" && credentialId !== "")
+  if (isNonEmpty(credentialId))
     resolveCache.delete(`${userId}:${credentialId}`);
   else
     for (const key of Array.from(resolveCache.keys()))

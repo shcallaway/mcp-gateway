@@ -1,3 +1,4 @@
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 /**
  * How an upstream on a given network is dialed — the one place the
  * `network` field turns into a fetch.
@@ -13,13 +14,12 @@
  * edited behind the API's back still can't send a bearer token somewhere the
  * network doesn't permit.
  */
-
-import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { UpstreamNetwork } from "shared";
 
 import { TailnetUnavailableError } from "./mcp/errors.js";
 import { assertHostAllowedOnNetwork } from "./network-hosts.js";
 import { createSafeFetch, OutboundPolicyError } from "./network-policy.js";
+import { isNonEmpty } from "./strings.js";
 import { currentPersonalSuffixes, personalProxyUrl } from "./tailnet-serve.js";
 import {
   mayUsePersonalTailnet,
@@ -34,10 +34,7 @@ function proxyForNetwork(
   userId: string,
   slug?: string,
 ): string {
-  const who =
-    typeof slug === "string" && slug !== ""
-      ? `upstream "${slug}"`
-      : "this server";
+  const who = isNonEmpty(slug) ? `upstream "${slug}"` : "this server";
   if (network === "org") {
     if (tailnetOwnedByOther(userId))
       throw new TailnetUnavailableError(
@@ -45,7 +42,7 @@ function proxyForNetwork(
         network,
       );
     const proxy = tailnetProxyUrl(userId);
-    if (typeof proxy !== "string" || proxy === "")
+    if (!isNonEmpty(proxy))
       throw new TailnetUnavailableError(
         `${who} dials via the org tailnet, but the gateway's connection to it is not up — check Settings`,
         network,
@@ -58,7 +55,7 @@ function proxyForNetwork(
       network,
     );
   const proxy = personalProxyUrl();
-  if (typeof proxy !== "string" || proxy === "")
+  if (!isNonEmpty(proxy))
     throw new TailnetUnavailableError(
       `${who} dials via the personal tailnet, but the gateway's personal tailnet node is not up (TS_SERVE_AUTHKEY unset or the node is restarting) — it never falls back to a public dial`,
       network,

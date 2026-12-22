@@ -1,3 +1,4 @@
+import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 /**
  * Serialized OAuth refresh for upstream MCP servers.
  *
@@ -20,8 +21,6 @@
  * - otherwise performs the refresh and persists the result before releasing
  *   the lock, so the next waiter sees the new refresh token.
  */
-
-import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { eq } from "drizzle-orm";
 
@@ -29,6 +28,7 @@ import { ignoreError } from "../async-utils.js";
 import { open, seal } from "../crypto.js";
 import { db, pool } from "../db/client.js";
 import { upstreams } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 
 const inProcess = new Map<string, Promise<unknown>>();
 
@@ -151,7 +151,7 @@ export function serializeOAuthRefresh(
           .set({ oauthTokensCiphertext: seal(JSON.stringify(merged)) })
           .where(eq(upstreams.id, upstream.id));
         console.log(
-          `[oauth-refresh] ${upstream.slug}: refreshed (expires_in=${fresh.expires_in ?? "?"}, refresh token ${typeof fresh.refresh_token === "string" && fresh.refresh_token !== "" ? "rotated" : "kept"})`,
+          `[oauth-refresh] ${upstream.slug}: refreshed (expires_in=${fresh.expires_in ?? "?"}, refresh token ${isNonEmpty(fresh.refresh_token) ? "rotated" : "kept"})`,
         );
       }
       return new Response(text, {

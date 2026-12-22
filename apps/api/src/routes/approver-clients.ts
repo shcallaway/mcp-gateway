@@ -20,6 +20,7 @@ import { assertionOptions, verifyAssertion } from "../approvals/webauthn.js";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalNotifySubscriptions, approverKeys } from "../db/schema.js";
+import { isNonEmpty } from "../strings.js";
 
 // Mounted behind the dashboard's session + mutation Origin gate. No MCP or
 // approvals bearer is accepted here. Use a separate challenge namespace and
@@ -31,7 +32,7 @@ export const approverClientsRoute = new Hono<{
 approverClientsRoute.use("*", async (c, next) => {
   c.header("cache-control", "no-store");
   const accountId = await linkedApprovalsAccount(c.get("userId"));
-  if (typeof accountId !== "string" || accountId === "")
+  if (!isNonEmpty(accountId))
     return c.json({ error: "Linked owner account required." }, 403);
   c.set("accountId", accountId);
   return next();
@@ -81,11 +82,7 @@ const challenge = (origin: string) => `dashboard:approver-clients:${origin}`;
 
 approverClientsRoute.post("/options", async (c) => {
   const origin = c.req.header("origin");
-  if (
-    typeof origin !== "string" ||
-    origin === "" ||
-    !config.appOrigins.includes(origin)
-  )
+  if (!isNonEmpty(origin) || !config.appOrigins.includes(origin))
     return c.json({ error: "Forbidden origin." }, 403);
   const options = await assertionOptions(
     c.get("userId"),
@@ -135,11 +132,7 @@ const change = z
 
 approverClientsRoute.post("/change", async (c) => {
   const origin = c.req.header("origin");
-  if (
-    typeof origin !== "string" ||
-    origin === "" ||
-    !config.appOrigins.includes(origin)
-  )
+  if (!isNonEmpty(origin) || !config.appOrigins.includes(origin))
     return c.json({ error: "Forbidden origin." }, 403);
   const parsed = change.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success)

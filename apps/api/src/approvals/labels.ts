@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../strings.js";
 /**
  * Plain-English policy rule labels for the Frontend API views.
  */
@@ -34,7 +35,7 @@ function baseRuleLabel(rule: string): string {
     try {
       const when = JSON.parse(cond[1] ?? "") as unknown;
       const label = conditionText(when);
-      if (typeof label === "string" && label !== "") return label;
+      if (isNonEmpty(label)) return label;
     } catch {
       // fall through
     }
@@ -52,15 +53,11 @@ function conditionText(when: unknown): string | null {
   if ("new_recipient" in w) return "new recipient";
   if (Array.isArray(w.all)) {
     const parts = w.all.map(conditionText);
-    return parts.every((p) => typeof p === "string" && p !== "")
-      ? parts.join(" and ")
-      : null;
+    return parts.every((p) => isNonEmpty(p)) ? parts.join(" and ") : null;
   }
   if (Array.isArray(w.any)) {
     const parts = w.any.map(conditionText);
-    return parts.every((p) => typeof p === "string" && p !== "")
-      ? parts.join(" or ")
-      : null;
+    return parts.every((p) => isNonEmpty(p)) ? parts.join(" or ") : null;
   }
   if (typeof w.arg === "string") {
     if (w.matches !== undefined) return `${w.arg} matches a guarded pattern`;

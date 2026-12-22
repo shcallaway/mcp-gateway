@@ -3,6 +3,7 @@ import { genericOAuth } from "better-auth/plugins";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { config } from "./config";
+import { isNonEmpty } from "./strings.js";
 
 // This is both the callback suffix and the stored account namespace.
 export const OIDC_PROVIDER_ID = config.OIDC_PROVIDER_ID;
@@ -63,7 +64,7 @@ async function verifiedClaims(
   clientId: string,
   jwks: ReturnType<typeof createRemoteJWKSet>,
 ): Promise<Record<string, unknown> | null> {
-  if (typeof idToken !== "string" || idToken === "") return null;
+  if (!isNonEmpty(idToken)) return null;
   try {
     const { payload } = await jwtVerify(idToken, jwks, {
       issuer,
@@ -92,7 +93,7 @@ async function oidcUserInfo(
   if (config.OIDC_ACCESS === "allowlist" && !allowedEmails.has(primary))
     return null;
   const email = pickExistingEmail(await listUsers(), primary);
-  if (typeof email !== "string" || email === "") return null;
+  if (!isNonEmpty(email)) return null;
   return {
     // better-auth derives the account id from `sub` for OIDC providers; without
     // it the callback fails with unable_to_get_user_info.
@@ -131,11 +132,7 @@ export function oidcPlugin(opts: {
       issuer?: string;
       jwks_uri?: string;
     };
-    if (
-      metadata.issuer !== issuer ||
-      typeof metadata.jwks_uri !== "string" ||
-      metadata.jwks_uri === ""
-    )
+    if (metadata.issuer !== issuer || !isNonEmpty(metadata.jwks_uri))
       throw new Error("OIDC discovery issuer or JWKS URI mismatch");
     const url = new URL(metadata.jwks_uri);
     if (

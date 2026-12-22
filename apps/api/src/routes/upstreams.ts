@@ -24,6 +24,7 @@ import { networkAwareFetch } from "../network-dial.js";
 import { networkOfRow } from "../network-hosts.js";
 import { requestIp } from "../rate-limit.js";
 import { recordAudit } from "../security.js";
+import { isNonEmpty } from "../strings.js";
 import {
   completeLoopbackOauth,
   startOauth,
@@ -120,8 +121,7 @@ export const upstreamsRoute = new Hono<Env>()
       const result: UpstreamOperationsResult = {
         mode: catalog.mode,
         operations: catalog.operations,
-        ...(typeof catalog.instructions === "string" &&
-        catalog.instructions !== ""
+        ...(isNonEmpty(catalog.instructions)
           ? { instructions: catalog.instructions }
           : {}),
       };
@@ -194,8 +194,7 @@ export const oauthCallbackRoute = new Hono()
     if (
       !row ||
       !oauthStateIsFresh(row.oauthStateCreatedAt) ||
-      typeof row.oauthAuthorizationUrlCiphertext !== "string" ||
-      row.oauthAuthorizationUrlCiphertext === ""
+      !isNonEmpty(row.oauthAuthorizationUrlCiphertext)
     ) {
       return c.json({ error: "unknown or expired OAuth flow" }, 400);
     }
@@ -228,7 +227,7 @@ export const oauthCallbackRoute = new Hono()
     const fail = (reason: string) =>
       c.redirect(
         `${config.APP_URL}/?oauth=error&reason=${encodeURIComponent(reason)}` +
-          (typeof failedSlug === "string" && failedSlug !== ""
+          (isNonEmpty(failedSlug)
             ? `&upstream=${encodeURIComponent(failedSlug)}`
             : ""),
       );
@@ -249,8 +248,7 @@ export const oauthCallbackRoute = new Hono()
     failedSlug = row.slug;
     const browserNonce = getCookie(c, OAUTH_BROWSER_COOKIE) ?? "";
     if (
-      typeof row.oauthBrowserNonceHash !== "string" ||
-      row.oauthBrowserNonceHash === "" ||
+      !isNonEmpty(row.oauthBrowserNonceHash) ||
       !oauthBrowserNonceMatches(browserNonce, row.oauthBrowserNonceHash)
     ) {
       return fail("browser_mismatch");
@@ -267,11 +265,9 @@ export const oauthCallbackRoute = new Hono()
       })
       .where(eq(upstreams.id, row.id));
 
-    if (typeof providerError === "string" && providerError !== "")
-      return fail("provider_denied");
+    if (isNonEmpty(providerError)) return fail("provider_denied");
     if (!code) return fail("missing_code");
-    if (typeof row.url !== "string" || row.url === "")
-      return fail("missing_upstream_url");
+    if (!isNonEmpty(row.url)) return fail("missing_upstream_url");
 
     try {
       const provider = new DbOAuthProvider({ ...row, oauthState: state }, true);

@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./strings.js";
 export function dashboardMutationRejection(
   method: string,
   origin: string | undefined,
@@ -8,11 +9,7 @@ export function dashboardMutationRejection(
   const allowed = (typeof appUrl === "string" ? [appUrl] : appUrl).map(
     (url) => new URL(url).origin,
   );
-  if (
-    typeof origin !== "string" ||
-    origin === "" ||
-    !allowed.includes(origin)
-  ) {
+  if (!isNonEmpty(origin) || !allowed.includes(origin)) {
     return { status: 403, error: "forbidden origin" };
   }
   if (contentType?.toLowerCase().startsWith("application/json") !== true) {
@@ -32,7 +29,7 @@ export function apiOriginForHost(
   apiOrigins: readonly string[],
 ): string {
   const fallback = new URL(apiUrl).origin;
-  if (typeof host !== "string" || host === "") return fallback;
+  if (!isNonEmpty(host)) return fallback;
   const wanted = host.trim().toLowerCase();
   for (const origin of apiOrigins) {
     if (new URL(origin).host.toLowerCase() === wanted) return origin;

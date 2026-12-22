@@ -1,3 +1,4 @@
+import type { ApprovalList } from "@shcallaway/approvals-protocol";
 /**
  * Web approvals on the API origin and the approvals Frontend API.
  *
@@ -11,8 +12,6 @@
  *   in with the configured provider (approvals/bearer.ts); the bearer is accepted on this
  *   prefix only. /approvals/api/* (no version) are aliases kept for the page.
  */
-
-import type { ApprovalList } from "@shcallaway/approvals-protocol";
 import { Hono } from "hono";
 import {
   approvalsApiV1JsonSchema,
@@ -89,6 +88,7 @@ import {
   rateLimitedResponse,
   requestIp,
 } from "../rate-limit.js";
+import { isNonEmpty } from "../strings.js";
 import { nonEmpty } from "../text.js";
 import { registerDecisionRoutes } from "./approvals-decisions.js";
 import {
@@ -109,8 +109,7 @@ const V1 = "/approvals/api/v1";
 // to the equivalent approvals-app route. Public on purpose: the redirect
 // carries no data, and the app does its own sign-in.
 const redirectToApprovals = (c: Ctx, path: string) =>
-  typeof config.APPROVALS_APP_URL === "string" &&
-  config.APPROVALS_APP_URL !== ""
+  isNonEmpty(config.APPROVALS_APP_URL)
     ? c.redirect(`${config.APPROVALS_APP_URL.replace(/\/+$/, "")}${path}`, 302)
     : c.text("Approvals UI not configured", 404);
 approvalsRoute.get("/", (c) => redirectToApprovals(c, "/"));
@@ -174,10 +173,9 @@ approvalsRoute.use("*", async (c, next) => {
   // The contract itself is public (shapes only, no data).
   if (v1 && reading && c.req.path === `${V1}/schema`) return next();
   if (v1 && authorization !== undefined) {
-    const principal =
-      typeof token === "string" && token !== ""
-        ? await verifyApprovalsBearer(token)
-        : null;
+    const principal = isNonEmpty(token)
+      ? await verifyApprovalsBearer(token)
+      : null;
     if (!principal)
       return c.json(
         { error: "unauthorized", message: "invalid bearer token" },
@@ -192,11 +190,7 @@ approvalsRoute.use("*", async (c, next) => {
     // origin its WebAuthn ceremony runs on; only allowlisted origins count.
     const origin = c.req.header("x-approvals-origin") ?? null;
     const hook = webhookClient(principal.clientId);
-    if (
-      typeof hook === "string" &&
-      hook !== "" &&
-      !webhookMayCall(c.req.method, c.req.path)
-    )
+    if (isNonEmpty(hook) && !webhookMayCall(c.req.method, c.req.path))
       return c.json(
         { error: "forbidden", message: "not available to webhook frontends" },
         403,
@@ -254,7 +248,7 @@ approvalsRoute.post("/api/v1/approver-keys", async (c) => {
   if (denied) return denied;
   const userId = c.get("userId");
   const accountId = await linkedApprovalsAccount(userId);
-  if (typeof accountId !== "string" || accountId === "")
+  if (!isNonEmpty(accountId))
     return c.json({ error: "linked account required" }, 403);
   const result = await mintApproverKey(
     userId,
@@ -274,7 +268,7 @@ approvalsRoute.post("/api/v1/approver-keys/:id/rotate", async (c) => {
   if (denied) return denied;
   const userId = c.get("userId");
   const accountId = await linkedApprovalsAccount(userId);
-  if (typeof accountId !== "string" || accountId === "")
+  if (!isNonEmpty(accountId))
     return c.json({ error: "linked account required" }, 403);
   const result = await mintApproverKey(
     userId,
@@ -311,7 +305,7 @@ approvalsRoute.post("/api/v1/subscriptions", async (c) => {
     return c.json({ error: "callback_not_allowed" }, 400);
   const userId = c.get("userId");
   const accountId = await linkedApprovalsAccount(userId);
-  if (typeof accountId !== "string" || accountId === "")
+  if (!isNonEmpty(accountId))
     return c.json({ error: "linked account required" }, 403);
   const result = await registerNotify(userId, accountId, parsed.data.url);
   return result
@@ -357,11 +351,7 @@ approvalsRoute.get("/api/v1/requests", async (c) => {
     return c.json({
       status,
       requests: requests
-        .filter(
-          (r) =>
-            r.status === "pending" &&
-            (typeof r.batchId !== "string" || r.batchId === ""),
-        )
+        .filter((r) => r.status === "pending" && !isNonEmpty(r.batchId))
         .slice(0, limit)
         .map((r) => requestV1(r, policies)),
       batches: await Promise.all(batches.map((b) => batchV1(b, policies))),
@@ -485,7 +475,7 @@ approvalsRoute.get("/api/v1/auto-approve", async (c) =>
 
 approvalsRoute.post("/api/v1/auto-approve", async (c) => {
   const userId = c.get("userId");
-  if (typeof c.get("webhook") === "string" && c.get("webhook") !== "")
+  if (isNonEmpty(c.get("webhook")))
     return c.json(
       { error: "forbidden", message: "not available to webhook frontends" },
       403,
@@ -527,7 +517,7 @@ approvalsRoute.post("/api/v1/auto-approve", async (c) => {
 });
 
 approvalsRoute.post("/api/v1/auto-approve/:id/revoke", async (c) => {
-  if (typeof c.get("webhook") === "string" && c.get("webhook") !== "")
+  if (isNonEmpty(c.get("webhook")))
     return c.json(
       { error: "forbidden", message: "not available to webhook frontends" },
       403,
@@ -544,7 +534,7 @@ approvalsRoute.post("/api/v1/auto-approve/:id/revoke", async (c) => {
 // passkey step-up (purpose `pins`). Only the `pinned` list is written.
 
 function pinForbidden(c: Ctx): Response | null {
-  return typeof c.get("webhook") === "string" && c.get("webhook") !== ""
+  return isNonEmpty(c.get("webhook"))
     ? c.json(
         { error: "forbidden", message: "not available to webhook frontends" },
         403,

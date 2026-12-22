@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, isNotNull, lt, notLike, sql } from "drizzle-orm";
 /**
  * Auto mode's judge (PRDs/MCP gateway approval modes, "Auto mode: the judge").
  *
@@ -15,8 +16,6 @@
  * bodies the agent read, or the agent's reasoning: those are the injection
  * path. Anything but a clean low-risk `approve` is an escalation.
  */
-
-import { and, desc, eq, gte, isNotNull, lt, notLike, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { config } from "../config.js";
@@ -24,6 +23,7 @@ import { db } from "../db/client.js";
 import { approvalRequests, auditEvents } from "../db/schema.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 
 const JUDGE_VERDICT_SCHEMA = z.strictObject({
   verdict: z.enum(["approve", "escalate"]),
@@ -140,8 +140,7 @@ export type JudgeResult =
 /** One judge call: strict JSON out, any failure (timeout, HTTP, parse) is `ok:false`. */
 export async function askJudge(input: JudgeInput): Promise<JudgeResult> {
   const key = config.APPROVAL_JUDGE_API_KEY;
-  if (typeof key !== "string" || key === "")
-    return { ok: false, error: "no judge key configured" };
+  if (!isNonEmpty(key)) return { ok: false, error: "no judge key configured" };
   const model = config.APPROVAL_JUDGE_MODEL;
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -364,9 +363,7 @@ async function recentOperations(
     )
     .orderBy(desc(auditEvents.createdAt))
     .limit(RECENT_OPS);
-  return rows.flatMap((r) =>
-    typeof r.operation === "string" && r.operation !== "" ? [r.operation] : [],
-  );
+  return rows.flatMap((r) => (isNonEmpty(r.operation) ? [r.operation] : []));
 }
 
 export async function buildJudgeInput(p: {

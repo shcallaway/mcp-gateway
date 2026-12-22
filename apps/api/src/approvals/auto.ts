@@ -1,3 +1,4 @@
+import { type SQL, and, count, eq, gte, notLike, or, sql } from "drizzle-orm";
 /**
  * The judge engine: send one gated call to the judge and turn its answer (or
  * any failure) into approve-or-escalate. Never denies. Breakers turn the
@@ -9,13 +10,12 @@
  * auto-approve window (store.ts builds that scope from the window).
  */
 
-import { type SQL, and, count, eq, gte, notLike, or, sql } from "drizzle-orm";
-
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { approvalRequests } from "../db/schema.js";
 import { truncate } from "../json-safe.js";
 import { describeError } from "../log.js";
+import { isNonEmpty } from "../strings.js";
 import {
   type JudgeResult,
   approves,
@@ -131,19 +131,15 @@ export async function autoJudge(
   decision: GateDecision,
   scope: JudgeScope = credentialScope(call),
 ): Promise<AutoOutcome> {
-  if (
-    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
-    config.APPROVAL_JUDGE_API_KEY === ""
-  )
+  if (!isNonEmpty(config.APPROVAL_JUDGE_API_KEY))
     return escalate("no judge key configured");
 
   const tripped = await checkBreakers(scope, 1);
-  if (typeof tripped === "string" && tripped !== "") return escalate(tripped);
+  if (isNonEmpty(tripped)) return escalate(tripped);
 
   // A promote's commit must be on main; the judge can't see the sha. Fail closed.
   const notOnMain = await promoteHoldReason(call);
-  if (typeof notOnMain === "string" && notOnMain !== "")
-    return escalate(notOnMain);
+  if (isNonEmpty(notOnMain)) return escalate(notOnMain);
 
   const input = await buildJudgeInput({
     userId: call.userId,
@@ -246,10 +242,7 @@ export async function autoJudgeBatch(
     all: Array<{ operation: string; note: string | null }>;
   },
 ): Promise<BatchJudgeOutcome> {
-  if (
-    typeof config.APPROVAL_JUDGE_API_KEY !== "string" ||
-    config.APPROVAL_JUDGE_API_KEY === ""
-  )
+  if (!isNonEmpty(config.APPROVAL_JUDGE_API_KEY))
     return { approved: false, verdicts: [], hold: "no judge key configured" };
 
   const scopes = new Map<string, { scope: JudgeScope; n: number }>();
@@ -260,7 +253,7 @@ export async function autoJudgeBatch(
   }
   for (const { scope, n } of scopes.values()) {
     const tripped = await checkBreakers(scope, n);
-    if (typeof tripped === "string" && tripped !== "")
+    if (isNonEmpty(tripped))
       return { approved: false, verdicts: [], hold: tripped };
   }
 
@@ -296,10 +289,7 @@ export async function judgeBatchItems(
   const around = (from: number, to: number) =>
     batch.all.slice(Math.max(0, from), Math.max(0, to)).map((o) => ({
       operation: o.operation,
-      note:
-        typeof o.note === "string" && o.note !== ""
-          ? truncate(o.note, 120)
-          : null,
+      note: isNonEmpty(o.note) ? truncate(o.note, 120) : null,
     }));
 
   const deadline = Date.now() + config.APPROVAL_JUDGE_BATCH_TIMEOUT_MS;
@@ -324,7 +314,7 @@ export async function judgeBatchItems(
             // A promote's commit must be on main; the judge can't see the sha.
             if (opts.mainCheck !== false) {
               const notOnMain = await promoteHoldReason(call);
-              if (typeof notOnMain === "string" && notOnMain !== "")
+              if (isNonEmpty(notOnMain))
                 return { approve: false, reason: notOnMain, model: null };
             }
             const input = await buildJudgeInput({

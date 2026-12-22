@@ -1,10 +1,11 @@
+import type { CatalogOperation } from "shared";
 /**
  * Pure helpers for upstream dialect detection, catalog normalization, execute
  * envelope construction, and operation namespacing. No I/O; the network
  * plumbing lives in upstream.ts.
  */
 
-import type { CatalogOperation } from "shared";
+import { isNonEmpty } from "../strings.js";
 
 /**
  * Which argument shape a gateway-dialect upstream's `execute` tool expects.
@@ -88,7 +89,7 @@ function toolToOperation(tool: UpstreamTool): CatalogOperation {
     description: tool.description ?? "",
   };
   const title = tool.title ?? tool.annotations?.title;
-  if (typeof title === "string" && title !== "") op.title = title;
+  if (isNonEmpty(title)) op.title = title;
   if (typeof tool.annotations?.readOnlyHint === "boolean")
     op.read_only = tool.annotations.readOnlyHint;
   if (typeof tool.annotations?.destructiveHint === "boolean")
@@ -154,9 +155,7 @@ export function buildToolsCatalog(
     operations: tools.map(toolToOperation),
     execArgStyle: "operation_id",
     queryFirst: false,
-    ...(typeof instructions === "string" && instructions !== ""
-      ? { instructions }
-      : {}),
+    ...(isNonEmpty(instructions) ? { instructions } : {}),
   };
 }
 
@@ -215,9 +214,7 @@ export function parseSearchPage(
       .filter((op): op is CatalogOperation => op !== null),
     rawCount: rawOps.length,
     ...(typeof meta.total === "number" ? { total: meta.total } : {}),
-    ...(typeof cursor === "string" && cursor !== ""
-      ? { nextCursor: cursor }
-      : {}),
+    ...(isNonEmpty(cursor) ? { nextCursor: cursor } : {}),
   };
 }
 
