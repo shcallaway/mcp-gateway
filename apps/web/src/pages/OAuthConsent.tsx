@@ -183,11 +183,8 @@ function ConsentForm({
       title="Authorize access"
       description={
         <>
-          <span className="font-medium text-foreground">
-            {client.name ?? "An unnamed MCP client"}
-          </span>{" "}
-          wants to connect to your gateway as{" "}
-          <span className="font-medium text-foreground">{email}</span>.
+          <strong>{client.name ?? "An unnamed MCP client"}</strong> wants to
+          connect to your gateway as <strong>{email}</strong>.
         </>
       }
     >
