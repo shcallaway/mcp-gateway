@@ -14,6 +14,8 @@ ENV NODE_ENV=production PORT=8080
 COPY --from=build --chown=bun:bun /src/apps/web/dist ./dist
 COPY --from=build --chown=bun:bun /src/apps/web/server/static-server.ts ./server.ts
 COPY --from=build --chown=bun:bun /src/apps/web/server/runtime-config.ts ./runtime-config.ts
+# static-server.ts imports ../src/lib/strings; from /app/server.ts that is /src/lib/strings.
+COPY --from=build --chown=bun:bun /src/apps/web/src/lib/strings.ts /src/lib/strings.ts
 USER bun
 EXPOSE 8080
 CMD ["bun", "server.ts"]
