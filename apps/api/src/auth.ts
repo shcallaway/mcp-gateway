@@ -78,8 +78,10 @@ export const auth = betterAuth({
     user: {
       create: {
         // better-auth fills a missing name with ""; keep it NULL instead.
-        before: async (u) =>
-          u.name ? undefined : { data: { ...u, name: undefined } },
+        before: (u) =>
+          Promise.resolve(
+            u.name ? undefined : { data: { ...u, name: undefined } },
+          ),
       },
     },
   },
