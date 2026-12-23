@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v4.0.0-next.19/shcallaway-gui-4.0.0-next.19.tgz",
+    "@shcallaway/gui": "https://github.com/shcallaway/gui/releases/download/v4.0.0-next.21/shcallaway-gui-4.0.0-next.21.tgz",
     "@tanstack/react-query": "^5.101.4",
     "better-auth": "^1.7.31",
     "react": "^19.2.8",
