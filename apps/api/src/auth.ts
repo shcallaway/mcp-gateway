@@ -74,6 +74,15 @@ export const auth = betterAuth({
       "/oauth2/register": { window: 60, max: 10 },
     },
   },
+  databaseHooks: {
+    user: {
+      create: {
+        // better-auth fills a missing name with ""; keep it NULL instead.
+        before: async (u) =>
+          u.name ? undefined : { data: { ...u, name: undefined } },
+      },
+    },
+  },
   account: {
     accountLinking: {
       enabled: true,

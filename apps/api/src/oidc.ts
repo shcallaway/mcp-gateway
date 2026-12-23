@@ -108,7 +108,8 @@ async function oidcUserInfo(
     id: claims.sub,
     email,
     emailVerified: true,
-    name: typeof claims.name === "string" ? claims.name : claims.email,
+    // No name claim: store none (the UI falls back to the email at display time).
+    name: isNonEmpty(claims.name) ? claims.name : undefined,
     image: typeof claims.picture === "string" ? claims.picture : undefined,
   };
 }
