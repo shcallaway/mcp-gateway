@@ -2,7 +2,7 @@
 
 MCP Gateway is a self-hosted dashboard and single MCP endpoint for people who use multiple MCP servers.
 
-[![CI](https://github.com/shcallaway/mcp-gateway/actions/workflows/deploy.yml/badge.svg)](https://github.com/shcallaway/mcp-gateway/actions/workflows/deploy.yml)
+[![CI](https://github.com/shcallaway/mcp-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/shcallaway/mcp-gateway/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ![The gateway dashboard showing a connected DeepWiki server and its operation count](docs/dashboard.png)
@@ -54,4 +54,4 @@ Actively maintained.
 
 ---
 
-Built by Sherwood Callaway. [MIT licensed](LICENSE).
+Built by [Sherwood Callaway](https://sherwoodcallaway.com). [MIT licensed](LICENSE).
