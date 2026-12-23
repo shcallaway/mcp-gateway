@@ -9,6 +9,7 @@ import {
   Input,
   LoadingState,
   Facts,
+  type FactItem,
   DetailSheet,
   MetaLine,
   Stack,
@@ -22,6 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { UpstreamTestResult, UpstreamView } from "shared";
 import { upstreamOperationsResultSchema } from "shared";
+import { z } from "zod";
 
 import { apiTyped } from "../lib/api";
 import { isNonEmpty } from "../lib/strings";
@@ -159,6 +161,34 @@ export function TestResult({
   );
 }
 
+const parameterSchema = z.object({
+  type: z.union([z.string(), z.array(z.string())]).optional(),
+  description: z.string().optional(),
+});
+const objectSchema = z.object({
+  properties: z.record(z.string(), parameterSchema),
+  required: z.array(z.string()).optional(),
+});
+
+/** A JSON schema's parameters as name / "type, required · description" facts. */
+function parametersOf(schema: unknown): FactItem[] {
+  const parsed = objectSchema.safeParse(schema);
+  if (!parsed.success) return [];
+  const needed = parsed.data.required ?? [];
+  return Object.entries(parsed.data.properties).map(([name, spec]) => {
+    const kind = Array.isArray(spec.type) ? spec.type.join(" | ") : spec.type;
+    const head = [kind, needed.includes(name) ? "required" : null]
+      .filter((part) => isNonEmpty(part))
+      .join(", ");
+    return {
+      label: name,
+      value: [head, spec.description]
+        .filter((part) => isNonEmpty(part))
+        .join(" · "),
+    };
+  });
+}
+
 function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -251,7 +281,7 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
         aria-label="Operations"
         items={shown.map((op) => ({
           id: op.operation_id,
-          title: `${upstream.slug}:${op.operation_id}`,
+          title: op.operation_id,
           description: [
             op.read_only === true ? "Read-only" : null,
             op.destructive === true ? "Destructive" : null,
@@ -267,18 +297,33 @@ function OperationsBrowser({ upstream }: { upstream: UpstreamView }) {
       {opened !== undefined && (
         <Dialog
           open
-          title={`${upstream.slug}:${opened.operation_id}`}
+          title={opened.operation_id}
           onOpenChange={(open) => {
             if (!open) setExpanded(null);
           }}
         >
           <Stack gap="sm">
             {opened.description && <p>{opened.description}</p>}
+            <Facts
+              items={[
+                {
+                  label: "Call as",
+                  value: `${upstream.slug}:${opened.operation_id}`,
+                  code: true,
+                },
+                ...parametersOf(opened.input_schema),
+              ]}
+            />
             {opened.input_schema !== undefined && (
-              <CodeBlock
-                label="Input schema"
-                value={JSON.stringify(opened.input_schema, null, 2)}
-              />
+              <Disclosure>
+                <DisclosureTrigger>Details</DisclosureTrigger>
+                <DisclosureContent>
+                  <CodeBlock
+                    label="Input schema"
+                    value={JSON.stringify(opened.input_schema, null, 2)}
+                  />
+                </DisclosureContent>
+              </Disclosure>
             )}
           </Stack>
         </Dialog>

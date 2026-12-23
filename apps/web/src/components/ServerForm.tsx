@@ -145,7 +145,7 @@ function AuthFields({
       <>
         <Field
           label="OAuth client ID (optional)"
-          hint="Leave blank to auto-register with the server. After saving, click Connect on the server to authorize."
+          hint="Leave blank to register automatically. Then click Connect on the server to authorize."
         >
           <Input value={form.oauthClientId} onChange={set("oauthClientId")} />
         </Field>
@@ -160,7 +160,7 @@ function AuthFields({
         )}
         <Field
           label="Loopback"
-          hint="Finish sign-in by pasting the address. For providers that refuse the gateway's own sign-in callback. Connect switches to this automatically when the provider rejects the callback during registration."
+          hint="Finish sign-in by pasting the address, for providers that refuse the gateway's callback. Turns on automatically if one does."
         >
           <Checkbox
             checked={form.oauthRedirectMode === "loopback"}
@@ -272,7 +272,7 @@ export function ServerForm({
           </Field>
           <Field
             label="Description (optional)"
-            hint="Tells agents what this server does. Shown in the search tool's server list."
+            hint="What this server does, shown to agents in the server list."
           >
             <Textarea
               maxLength={200}
@@ -284,7 +284,7 @@ export function ServerForm({
           </Field>
           <Field
             label="Usage notes (optional)"
-            hint="How to use this server well. Shown to agents in search results and on failed calls. Agents can update it with gateway:set_notes."
+            hint="Tips agents see in search results and on failed calls."
           >
             <Textarea
               maxLength={4000}
@@ -296,7 +296,7 @@ export function ServerForm({
               onChange={set("notes")}
             />
           </Field>
-          <Field label="MCP endpoint URL">
+          <Field label="MCP endpoint URL" hint="The server's full MCP address.">
             <Input
               required
               type="url"
@@ -307,7 +307,7 @@ export function ServerForm({
           </Field>
           <Field
             label="Network"
-            hint="How the gateway dials this server. A tailnet server errors when its tailnet is down — it never falls back to the public internet. Personal accepts only hosts matching the configured MagicDNS suffixes."
+            hint="How the gateway reaches this server. A tailnet server never falls back to the public internet."
           >
             <ChoiceGroup
               aria-label="Network"
