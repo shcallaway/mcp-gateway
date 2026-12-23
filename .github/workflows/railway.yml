@@ -1,0 +1,9 @@
+name: Railway
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  railway:
+    permissions: { contents: read }
+    uses: shcallaway/railway/.github/workflows/check.yml@377b64e4e6ad24c8e464f0befe68ca63495135f2 # v1

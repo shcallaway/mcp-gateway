@@ -1,0 +1,9 @@
+{
+  "exceptions": [
+    {
+      "rule": "healthcheck-path",
+      "path": "apps/web/server/railway.toml",
+      "reason": "The web service serves /healthz; renaming the endpoint is a behavior change."
+    }
+  ]
+}
