@@ -1,5 +1,5 @@
-// GENERATED from @shcallaway/mcp-kit v0.9.0 (src/telemetry). Vendored; loads only public dependencies.
-// Requires: @opentelemetry/api@^1.9.1 @opentelemetry/api-logs@^0.223.2 @opentelemetry/context-async-hooks@^2.12.1 @opentelemetry/core@^2.12.1 @opentelemetry/exporter-logs-otlp-proto@^0.223.2 @opentelemetry/exporter-metrics-otlp-proto@^0.223.2 @opentelemetry/exporter-trace-otlp-proto@^0.223.2 @opentelemetry/resources@^2.12.1 @opentelemetry/sdk-logs@^0.223.2 @opentelemetry/sdk-metrics@^2.12.1 @opentelemetry/sdk-trace-base@^2.12.1
+// GENERATED from @shcallaway/mcp-kit v0.14.0 (src/telemetry). Do not edit or commit a copy: depend on @shcallaway/mcp-kit and import @shcallaway/mcp-kit/telemetry/register, or /telemetry/standalone for this single file.
+// Requires: @opentelemetry/api@^1.10.0 @opentelemetry/api-logs@^0.223.3 @opentelemetry/context-async-hooks@^3.2.0 @opentelemetry/core@^3.2.0 @opentelemetry/exporter-logs-otlp-proto@^0.303.0 @opentelemetry/exporter-metrics-otlp-proto@^0.303.0 @opentelemetry/exporter-trace-otlp-proto@^0.303.0 @opentelemetry/resources@^3.1.2 @opentelemetry/sdk-logs@^3.1.2 @opentelemetry/sdk-metrics@^3.1.2 @opentelemetry/sdk-trace@^3.1.2 zod@^4.6.7
 // Use: bun --preload ./mcp-kit-telemetry.mjs ...  |  node --import ./mcp-kit-telemetry.mjs ...
 
 // src/telemetry/index.ts
@@ -21,7 +21,6 @@ import { inspect } from "node:util";
 import {
   context,
   propagation,
-  ROOT_CONTEXT,
   SpanKind,
   SpanStatusCode,
   trace
@@ -30,6 +29,9 @@ import {
   logs,
   SeverityNumber
 } from "@opentelemetry/api-logs";
+
+// src/text.ts
+var hasText = (value) => value !== void 0 && value !== null && value !== "";
 
 // src/telemetry/metrics.ts
 import {
@@ -107,10 +109,19 @@ function recordToolCall(tool, outcome, seconds2) {
   i.toolCalls.add(1, attrs);
   i.toolDuration.record(seconds2, attrs);
 }
+var MAX_ROUTES = 64;
+var seenRoutes = /* @__PURE__ */ new Set();
+function boundedRoute(route, status) {
+  if (status === 404 || status === 405) return "unmatched";
+  if (seenRoutes.has(route)) return route;
+  if (seenRoutes.size >= MAX_ROUTES) return "other";
+  seenRoutes.add(route);
+  return route;
+}
 function recordHttpServer(method, route, status, seconds2) {
   instruments().httpServerDuration.record(seconds2, {
     "http.request.method": method,
-    "http.route": route,
+    "http.route": boundedRoute(route, status),
     "http.response.status_code": status
   });
 }
@@ -196,7 +207,7 @@ function routeOf(rawUrl) {
   const path = rawUrl.split("?")[0]?.split("#")[0] ?? "/";
   const base = path.startsWith("http") ? new URL(path).pathname : path;
   const segments = base.split("/").filter(Boolean).slice(0, 4);
-  return `/${segments.map((s) => ID_SEGMENT.test(s) ? ":id" : s.length > 40 ? ":id" : s).join("/")}`;
+  return `/${segments.map((s) => ID_SEGMENT.test(s) || s.length > 40 ? ":id" : s).join("/")}`;
 }
 
 // src/telemetry/instrument.ts
@@ -210,6 +221,16 @@ var SKIP_PATHS = /* @__PURE__ */ new Set([
   "/favicon.ico"
 ]);
 var PATCHED = /* @__PURE__ */ Symbol.for("shcallaway.mcp-kit.telemetry.patched");
+var isCallable = (value) => typeof value === "function";
+var isRecord = (value) => (typeof value === "object" || typeof value === "function") && value !== null;
+var isThenable = (value) => isRecord(value) && isCallable(value.then);
+function asText(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  return inspect(value, { depth: 3 });
+}
 function tracer() {
   return trace.getTracer(TRACER);
 }
@@ -217,9 +238,9 @@ function seconds(start2) {
   return (performance.now() - start2) / 1e3;
 }
 function once(target, key) {
-  const holder = target;
-  const marks = holder[PATCHED] ?? /* @__PURE__ */ new Set();
-  holder[PATCHED] = marks;
+  const existing = Reflect.get(target, PATCHED);
+  const marks = existing instanceof Set ? existing : /* @__PURE__ */ new Set();
+  Reflect.set(target, PATCHED, marks);
   if (marks.has(key)) return false;
   marks.add(key);
   return true;
@@ -230,17 +251,20 @@ var SEVERITY = {
   warn: SeverityNumber.WARN,
   error: SeverityNumber.ERROR
 };
+var isLevel = (value) => value !== void 0 && Object.hasOwn(SEVERITY, value);
 function parseLine(args) {
   const body = args.map((arg) => typeof arg === "string" ? arg : inspect(arg, { depth: 3 })).join(" ");
   const first = args[0];
   if (args.length !== 1 || typeof first !== "string" || !first.startsWith("{"))
     return { body, attributes: {} };
   try {
-    const { level, message, event, msg, ...rest } = JSON.parse(first);
+    const parsed = JSON.parse(first);
+    if (!isRecord(parsed)) return { body, attributes: {} };
+    const { level, message, event, msg, ...rest } = parsed;
     return {
-      body: String(message ?? msg ?? event ?? body),
+      body: asText(message ?? msg ?? event ?? body),
       level: typeof level === "string" ? level : void 0,
-      event: event === void 0 ? void 0 : String(event),
+      event: event === void 0 ? void 0 : asText(event),
       attributes: rest
     };
   } catch {
@@ -250,26 +274,26 @@ function parseLine(args) {
 function mirrorConsole(logger, mode) {
   if (mode === "off" || !once(console, "console")) return;
   const otelLogger = logs.getLogger(logger);
-  const methods = {
-    log: "info",
-    debug: "debug",
-    info: "info",
-    warn: "warn",
-    error: "error"
-  };
-  for (const [method, fallback] of Object.entries(methods)) {
+  const methods = [
+    ["log", "info"],
+    ["debug", "debug"],
+    ["info", "info"],
+    ["warn", "warn"],
+    ["error", "error"]
+  ];
+  for (const [method, fallback] of methods) {
     const original = console[method].bind(console);
     console[method] = (...args) => {
       original(...args);
       try {
         const parsed = parseLine(args);
-        const severity = parsed.level && parsed.level in SEVERITY ? parsed.level : fallback;
+        const severity = isLevel(parsed.level) ? parsed.level : fallback;
         const attributes = {};
         for (const [key, value] of Object.entries(parsed.attributes)) {
           const safe = mode === "metadata" ? metadataOnly(key, value) : redactAttribute(key, value);
           if (safe !== void 0) attributes[key] = safe;
         }
-        if (parsed.event) attributes.event = parsed.event;
+        if (hasText(parsed.event)) attributes.event = parsed.event;
         const body = mode === "metadata" ? parsed.event ?? "log" : redactString(parsed.body);
         otelLogger.emit({
           body,
@@ -305,8 +329,7 @@ function beginServerCall(method, rawUrl, headers) {
       kind: SpanKind.SERVER,
       attributes: {
         "http.request.method": method,
-        "http.route": route,
-        "url.path": route
+        "http.route": route
       }
     },
     parent
@@ -315,8 +338,9 @@ function beginServerCall(method, rawUrl, headers) {
     ctx: trace.setSpan(parent, span),
     end(status, error) {
       span.setAttribute("http.response.status_code", status);
-      if (error) {
-        span.recordException(error instanceof Error ? error : String(error));
+      span.setAttribute("http.route", boundedRoute(route, status));
+      if (error !== void 0 && error !== null) {
+        span.recordException(error instanceof Error ? error : asText(error));
         span.setStatus({ code: SpanStatusCode.ERROR });
       } else if (status >= 500) span.setStatus({ code: SpanStatusCode.ERROR });
       span.end();
@@ -325,23 +349,23 @@ function beginServerCall(method, rawUrl, headers) {
   };
 }
 function wrapFetchHandler(handler) {
-  const wrapped = function(req, ...rest) {
+  return function(req, ...rest) {
     let call;
     try {
       call = beginServerCall(req.method, req.url, req.headers);
     } catch {
     }
-    if (!call) return handler.call(this, req, ...rest);
+    if (!call) return Reflect.apply(handler, this, [req, ...rest]);
     const active = call;
     try {
       const out = context.with(
         active.ctx,
-        () => handler.call(this, req, ...rest)
+        () => Reflect.apply(handler, this, [req, ...rest])
       );
-      if (out && typeof out.then === "function") {
+      if (isThenable(out)) {
         return out.then(
           (res) => {
-            active.end(res?.status ?? 101);
+            active.end(statusOf(res) ?? 101);
             return res;
           },
           (error) => {
@@ -350,36 +374,46 @@ function wrapFetchHandler(handler) {
           }
         );
       }
-      active.end(out?.status ?? 101);
+      active.end(statusOf(out) ?? 101);
       return out;
     } catch (error) {
       active.end(500, error);
       throw error;
     }
   };
-  return wrapped;
+}
+function statusOf(response) {
+  if (!isRecord(response)) return void 0;
+  return typeof response.status === "number" ? response.status : void 0;
 }
 function patchBunServe() {
-  const bun = globalThis.Bun;
-  if (!bun?.serve || !once(bun, "serve")) return;
-  const original = bun.serve.bind(bun);
+  const bun = Reflect.get(globalThis, "Bun");
+  if (!isRecord(bun)) return;
+  const serve = bun.serve;
+  if (!isCallable(serve) || !once(bun, "serve")) return;
   bun.serve = (options) => {
-    if (options && typeof options === "object") {
+    if (isRecord(options)) {
       const next = { ...options };
-      if (typeof options.fetch === "function")
-        next.fetch = wrapFetchHandler(options.fetch);
-      return original(next);
+      const fetchHandler = options.fetch;
+      if (isCallable(fetchHandler)) next.fetch = wrapFetchHandler(fetchHandler);
+      const result2 = Reflect.apply(serve, bun, [next]);
+      return result2;
     }
-    return original(options);
+    const result = Reflect.apply(serve, bun, [options]);
+    return result;
   };
 }
 function patchNodeHttpServer() {
   const proto = http.Server.prototype;
   if (!once(proto, "emit")) return;
-  const original = proto.emit;
+  const emit = Reflect.get(proto, "emit");
+  if (!isCallable(emit)) return;
+  const callEmit = (self, event, args) => Reflect.apply(emit, self, [event, ...args]) === true;
   proto.emit = function(event, ...args) {
-    if (event !== "request") return original.call(this, event, ...args);
+    if (event !== "request") return callEmit(this, event, args);
     const [req, res] = args;
+    if (!isIncomingMessage(req) || !isServerResponse(res))
+      return callEmit(this, event, args);
     let call;
     try {
       const headers = new Headers();
@@ -389,7 +423,7 @@ function patchNodeHttpServer() {
       call = beginServerCall(req.method ?? "GET", req.url ?? "/", headers);
     } catch {
     }
-    if (!call) return original.call(this, event, ...args);
+    if (!call) return callEmit(this, event, args);
     const active = call;
     let ended = false;
     const finish = (aborted) => {
@@ -397,31 +431,41 @@ function patchNodeHttpServer() {
       ended = true;
       active.end(aborted && !res.writableFinished ? 499 : res.statusCode);
     };
-    res.once("finish", () => finish(false));
-    res.once("close", () => finish(true));
-    return context.with(active.ctx, () => original.call(this, event, ...args));
+    res.once("finish", () => {
+      finish(false);
+    });
+    res.once("close", () => {
+      finish(true);
+    });
+    return context.with(active.ctx, () => callEmit(this, event, args));
   };
 }
+var isIncomingMessage = (value) => isRecord(value) && isRecord(value.headers);
+var isServerResponse = (value) => isRecord(value) && isCallable(value.once) && typeof value.statusCode === "number";
+var isClientRequest = (value) => isRecord(value) && isCallable(value.once) && typeof value.method === "string";
 var PROPAGATE_SUFFIXES = (process.env.MCPKIT_OTEL_PROPAGATE_HOSTS ?? ".railway.internal,.ts.net").split(",").map((s) => s.trim()).filter(Boolean);
 function propagates(host) {
   return PROPAGATE_SUFFIXES.some(
     (suffix) => host === suffix.replace(/^\./, "") || host.endsWith(suffix)
   );
 }
+function fetchTarget(input, init) {
+  try {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    return { host: url.hostname, method };
+  } catch {
+    return void 0;
+  }
+}
 function patchFetch(ignoredHosts) {
   const original = globalThis.fetch;
   if (typeof original !== "function" || !once(globalThis, "fetch")) return;
   const wrapped = async function(input, init) {
-    let host;
-    let method;
-    try {
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      host = url.hostname;
-      method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    } catch {
+    const target = fetchTarget(input, init);
+    if (target === void 0 || ignoredHosts.includes(target.host))
       return original.call(this, input, init);
-    }
-    if (ignoredHosts.includes(host)) return original.call(this, input, init);
+    const { host, method } = target;
     const start2 = performance.now();
     const span = tracer().startSpan(`${method} ${host}`, {
       kind: SpanKind.CLIENT,
@@ -435,7 +479,9 @@ function patchFetch(ignoredHosts) {
         init?.headers ?? (input instanceof Request ? input.headers : void 0)
       );
       propagation.inject(ctx, headers, {
-        set: (carrier, key, value) => carrier.set(key, value)
+        set: (carrier, key, value) => {
+          carrier.set(key, value);
+        }
       });
       if (init || !(input instanceof Request)) nextInit = { ...init, headers };
       else nextInput = new Request(input, { headers });
@@ -450,7 +496,7 @@ function patchFetch(ignoredHosts) {
       recordVendorCall(host, method, res.status, seconds(start2));
       return res;
     } catch (error) {
-      span.recordException(error instanceof Error ? error : String(error));
+      span.recordException(error instanceof Error ? error : asText(error));
       span.setStatus({ code: SpanStatusCode.ERROR });
       recordVendorCall(host, method, void 0, seconds(start2));
       throw error;
@@ -466,7 +512,9 @@ function hostFromArgs(args) {
     if (typeof first === "string") return new URL(first).hostname;
     if (first instanceof URL) return first.hostname;
     const opts = first ?? second;
-    return (opts?.hostname ?? opts?.host)?.replace(/:\d+$/, "");
+    if (!isRecord(opts)) return void 0;
+    const host = opts.hostname ?? opts.host;
+    return typeof host === "string" ? host.replace(/:\d+$/, "") : void 0;
   } catch {
     return void 0;
   }
@@ -477,9 +525,10 @@ function patchNodeHttpClient(ignoredHosts) {
       const original = mod[name];
       if (!once(mod, name)) continue;
       mod[name] = function(...args) {
-        const req = original.apply(this, args);
+        const req = Reflect.apply(original, this, args);
+        if (!isClientRequest(req)) return req;
         const host = hostFromArgs(args);
-        if (!host || ignoredHosts.includes(host)) return req;
+        if (!hasText(host) || ignoredHosts.includes(host)) return req;
         const start2 = performance.now();
         let done = false;
         req.once("response", (res) => {
@@ -487,7 +536,7 @@ function patchNodeHttpClient(ignoredHosts) {
           done = true;
           recordVendorCall(
             host,
-            req.method ?? "GET",
+            req.method,
             res.statusCode ?? 0,
             seconds(start2)
           );
@@ -495,12 +544,7 @@ function patchNodeHttpClient(ignoredHosts) {
         req.once("error", () => {
           if (done) return;
           done = true;
-          recordVendorCall(
-            host,
-            req.method ?? "GET",
-            void 0,
-            seconds(start2)
-          );
+          recordVendorCall(host, req.method, void 0, seconds(start2));
         });
         return req;
       };
@@ -511,18 +555,23 @@ function patchNodeHttpClient(ignoredHosts) {
 var TOOLS_CALL_PROBE = { method: "tools/call", params: { name: "probe" } };
 function isToolsCall(schemaOrMethod) {
   if (schemaOrMethod === "tools/call") return true;
-  const schema = schemaOrMethod;
-  if (typeof schema?.safeParse !== "function") return false;
+  if (!isRecord(schemaOrMethod) || !isCallable(schemaOrMethod.safeParse))
+    return false;
   try {
-    return schema.safeParse(TOOLS_CALL_PROBE).success === true;
+    const result = Reflect.apply(
+      schemaOrMethod.safeParse,
+      schemaOrMethod,
+      [TOOLS_CALL_PROBE]
+    );
+    return isRecord(result) && result.success === true;
   } catch {
     return false;
   }
 }
 function toolLabel(request) {
-  const r = request;
-  const raw = r?.params?.name ?? r?.name;
-  return typeof raw === "string" && raw ? raw.replace(/[^\w.-]/g, "_").slice(0, 64) : "unknown";
+  const params = isRecord(request) ? request.params : void 0;
+  const raw = (isRecord(params) ? params.name : void 0) ?? (isRecord(request) ? request.name : void 0);
+  return typeof raw === "string" && raw !== "" ? raw.replace(/[^\w.-]/g, "_").slice(0, 64) : "unknown";
 }
 function wrapToolHandler(handler) {
   return async function(...args) {
@@ -536,16 +585,16 @@ function wrapToolHandler(handler) {
     try {
       const result = await context.with(
         trace.setSpan(context.active(), span),
-        () => handler.apply(this, args)
+        () => Reflect.apply(handler, this, args)
       );
-      if (result?.isError) {
+      if (isRecord(result) && result.isError === true) {
         outcome = "error";
         span.setStatus({ code: SpanStatusCode.ERROR });
       }
       return result;
     } catch (error) {
       outcome = "exception";
-      span.recordException(error instanceof Error ? error : String(error));
+      span.recordException(error instanceof Error ? error : asText(error));
       span.setStatus({ code: SpanStatusCode.ERROR });
       throw error;
     } finally {
@@ -563,15 +612,18 @@ async function patchMcpSdk() {
   ]) {
     try {
       const mod = await import(spec);
-      const proto = mod.Server?.prototype;
-      if (!proto?.setRequestHandler || !once(proto, "setRequestHandler"))
-        continue;
+      const server = isRecord(mod) ? mod.Server : void 0;
+      const proto = isRecord(server) ? server.prototype : void 0;
+      if (!isRecord(proto)) continue;
       const original = proto.setRequestHandler;
+      if (!isCallable(original) || !once(proto, "setRequestHandler")) continue;
       proto.setRequestHandler = function(...args) {
         const last = args.length - 1;
-        if (typeof args[last] === "function" && isToolsCall(args[0]))
-          args[last] = wrapToolHandler(args[last]);
-        return original.apply(this, args);
+        const handler = args[last];
+        if (isCallable(handler) && isToolsCall(args[0]))
+          args[last] = wrapToolHandler(handler);
+        const result = Reflect.apply(original, this, args);
+        return result;
       };
       patched.push(spec);
     } catch {
@@ -587,19 +639,25 @@ function registerRuntimeMetrics(meter) {
     lagMax = Math.max(lagMax, now - expected);
     expected = now + 250;
   }, 250);
-  timer.unref?.();
+  timer.unref();
   meter.createObservableGauge("process.memory.usage", {
     unit: "By",
     description: "Resident set size"
-  }).addCallback((r) => r.observe(process.memoryUsage().rss));
+  }).addCallback((r) => {
+    r.observe(process.memoryUsage().rss);
+  });
   meter.createObservableGauge("process.runtime.heap.used", {
     unit: "By",
     description: "JS heap in use"
-  }).addCallback((r) => r.observe(process.memoryUsage().heapUsed));
+  }).addCallback((r) => {
+    r.observe(process.memoryUsage().heapUsed);
+  });
   meter.createObservableGauge("process.uptime", {
     unit: "s",
     description: "Process uptime"
-  }).addCallback((r) => r.observe(process.uptime()));
+  }).addCallback((r) => {
+    r.observe(process.uptime());
+  });
   meter.createObservableCounter("process.cpu.time", {
     unit: "s",
     description: "CPU time by mode"
@@ -615,23 +673,29 @@ function registerRuntimeMetrics(meter) {
     r.observe(lagMax / 1e3);
     lagMax = 0;
   });
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+  };
 }
 
 // src/telemetry/resource.ts
 import { basename } from "node:path";
 function isTelemetryEnabled(env = process.env) {
   if (env.OTEL_SDK_DISABLED === "true") return false;
-  return Boolean(
-    env.OTEL_EXPORTER_OTLP_ENDPOINT || env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT || env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT || env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
-  );
+  return [
+    env.OTEL_EXPORTER_OTLP_ENDPOINT,
+    env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
+    env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT,
+    env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+  ].some(isSet);
+}
+function isSet(value) {
+  return value !== void 0 && value !== "";
 }
 function signalEnabled(signal, env = process.env) {
   if (!isTelemetryEnabled(env)) return false;
   if (env[`OTEL_${signal.toUpperCase()}_EXPORTER`] === "none") return false;
-  return Boolean(
-    env.OTEL_EXPORTER_OTLP_ENDPOINT || env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`]
-  );
+  return isSet(env.OTEL_EXPORTER_OTLP_ENDPOINT) || isSet(env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`]);
 }
 function exporterHosts(env = process.env) {
   const urls = [
@@ -642,7 +706,7 @@ function exporterHosts(env = process.env) {
   ];
   const hosts = [];
   for (const url of urls) {
-    if (!url) continue;
+    if (!hasText(url)) continue;
     try {
       hosts.push(new URL(url).hostname);
     } catch {
@@ -650,14 +714,40 @@ function exporterHosts(env = process.env) {
   }
   return hosts;
 }
-function runtimeName() {
-  return globalThis.Bun ? "bun" : "nodejs";
+function bunVersion() {
+  const bun = Reflect.get(globalThis, "Bun");
+  if (typeof bun !== "object" || bun === null) return void 0;
+  const version = Reflect.get(bun, "version");
+  return typeof version === "string" ? version : void 0;
 }
-function resourceAttributes(env = process.env, fallbackName) {
+function isBun() {
+  return typeof Reflect.get(globalThis, "Bun") === "object";
+}
+function runtimeName() {
+  return isBun() ? "bun" : "nodejs";
+}
+function serviceName(env, fallbackName) {
   const project = env.RAILWAY_PROJECT_NAME;
   const service = env.RAILWAY_SERVICE_NAME;
-  const main = !service || service === "api" || service === project;
-  const name = project ? main ? project : `${project}-${service}` : fallbackName ?? basename(process.cwd()) ?? "unknown_service";
+  if (!isSet(project)) return fallbackName ?? basename(process.cwd());
+  const main = !isSet(service) || service === "api" || service === project;
+  return main ? project : `${project}-${service}`;
+}
+function railwayIds(env) {
+  const ids = {};
+  const names = [
+    ["railway.deployment.id", env.RAILWAY_DEPLOYMENT_ID],
+    ["railway.project.id", env.RAILWAY_PROJECT_ID],
+    ["railway.service.id", env.RAILWAY_SERVICE_ID],
+    ["railway.service.name", env.RAILWAY_SERVICE_NAME]
+  ];
+  for (const [key, value] of names) {
+    if (value !== void 0 && value !== "") ids[key] = value;
+  }
+  return ids;
+}
+function resourceAttributes(env = process.env, fallbackName) {
+  const name = serviceName(env, fallbackName);
   const environment = env.RAILWAY_ENVIRONMENT_NAME ?? env.NODE_ENV ?? "development";
   const attrs = {
     "service.name": name,
@@ -665,19 +755,13 @@ function resourceAttributes(env = process.env, fallbackName) {
     "deployment.environment": environment,
     "deployment.environment.name": environment,
     "process.runtime.name": runtimeName(),
-    "process.runtime.version": globalThis.Bun?.version ?? process.versions.node
+    "process.runtime.version": bunVersion() ?? process.versions.node
   };
   const sha = env.RAILWAY_GIT_COMMIT_SHA ?? env.GIT_SHA ?? env.SOURCE_COMMIT;
-  if (sha) attrs["service.version"] = sha;
+  if (hasText(sha)) attrs["service.version"] = sha;
   const instance = env.RAILWAY_REPLICA_ID ?? env.RAILWAY_DEPLOYMENT_ID;
-  if (instance) attrs["service.instance.id"] = instance;
-  if (env.RAILWAY_DEPLOYMENT_ID)
-    attrs["railway.deployment.id"] = env.RAILWAY_DEPLOYMENT_ID;
-  if (env.RAILWAY_PROJECT_ID)
-    attrs["railway.project.id"] = env.RAILWAY_PROJECT_ID;
-  if (env.RAILWAY_SERVICE_ID)
-    attrs["railway.service.id"] = env.RAILWAY_SERVICE_ID;
-  if (service) attrs["railway.service.name"] = service;
+  if (hasText(instance)) attrs["service.instance.id"] = instance;
+  Object.assign(attrs, railwayIds(env));
   return attrs;
 }
 
@@ -700,7 +784,12 @@ async function start(options) {
   if (process.env.OTEL_LOG_LEVEL === "debug")
     diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
   const [
-    { resourceFromAttributes, detectResources, envDetector },
+    {
+      resourceFromAttributes,
+      detectResources,
+      resourceAttributesEnvDetector,
+      serviceNameEnvDetector
+    },
     core,
     ctxHooks
   ] = await Promise.all([
@@ -710,20 +799,26 @@ async function start(options) {
   ]);
   const resource = resourceFromAttributes(
     resourceAttributes(process.env, options.serviceName)
-  ).merge(detectResources({ detectors: [envDetector] }));
+  ).merge(
+    detectResources({
+      detectors: [resourceAttributesEnvDetector, serviceNameEnvDetector]
+    })
+  );
   const closers = [];
   context2.setGlobalContextManager(
     new ctxHooks.AsyncLocalStorageContextManager().enable()
   );
   propagation2.setGlobalPropagator(new core.W3CTraceContextPropagator());
   if (signalEnabled("traces")) {
-    const [{ BasicTracerProvider, BatchSpanProcessor }, { OTLPTraceExporter }] = await Promise.all([
-      import("@opentelemetry/sdk-trace-base"),
+    const [{ TracerProvider, BatchSpanProcessor }, { OTLPTraceExporter }] = await Promise.all([
+      import("@opentelemetry/sdk-trace"),
       import("@opentelemetry/exporter-trace-otlp-proto")
     ]);
-    const provider = new BasicTracerProvider({
+    const provider = new TracerProvider({
       resource,
-      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter())]
+      spanProcessors: [
+        new BatchSpanProcessor({ exporter: new OTLPTraceExporter() })
+      ]
     });
     trace2.setGlobalTracerProvider(provider);
     closers.push(() => provider.shutdown());
@@ -772,8 +867,9 @@ async function start(options) {
       ]
     });
     logs2.setGlobalLoggerProvider(provider);
+    const serviceName2 = resource.attributes["service.name"];
     mirrorConsole(
-      String(resource.attributes["service.name"] ?? "app"),
+      typeof serviceName2 === "string" ? serviceName2 : "app",
       logMode
     );
     closers.push(() => provider.shutdown());
