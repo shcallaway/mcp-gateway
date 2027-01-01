@@ -33,19 +33,12 @@ jobs:
           bash scripts/assemble-web-bundle.sh apps/web/dist .web-bundle
           docker build -t mcp-gateway-web-ci .web-bundle
           docker build -t mcp-gateway-ci .
-          bash scripts/assemble-vercel-web.sh apps/web/dist .vercel-web
-          bash scripts/audit-public-tree.sh apps/web/dist .web-bundle .vercel-web
+          bash scripts/audit-public-tree.sh apps/web/dist .web-bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: vars.PUBLISH_WEB_BUNDLE == 'true' && github.event.repository.private && github.event_name == 'push'
         with:
           name: web-dist
           path: apps/web/dist
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vercel-web
-          path: .vercel-web/.vercel
-          include-hidden-files: true
           if-no-files-found: error
 
   # The API is NOT deployed from here: the Railway service is connected to
@@ -53,38 +46,9 @@ jobs:
   # from the Dockerfile itself once this workflow is green. Migrations run
   # as the service's pre-deploy command (railway.toml).
 
-  # Upload a generic prebuilt dashboard. The Vercel functions read project
-  # environment variables at request time, not in GitHub Actions.
-  deploy-vercel:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.DEPLOY_VERCEL == 'true' || (github.event.repository.private && vars.VERCEL_PROJECT_ID != '' && vars.VERCEL_ORG_ID != ''))
-    needs: ci
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download web artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: vercel-web
-          path: .vercel
-      - name: Deploy web
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          # Addressed by ID (Vercel project "mcp-gateway"), so no `vercel link` and
-          # renaming the project or team slug needs no change here.
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID || (github.event.repository.private && vars.VERCEL_ORG_ID) || '' }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID || (github.event.repository.private && vars.VERCEL_PROJECT_ID) || '' }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$VERCEL_TOKEN" || ! "$VERCEL_ORG_ID" =~ ^team_[A-Za-z0-9]+$ || ! "$VERCEL_PROJECT_ID" =~ ^prj_[A-Za-z0-9]+$ ]]; then
-            echo '::error::Vercel deployment credentials or project binding are missing or malformed'
-            exit 1
-          fi
-          # Provider output can include production aliases. Never emit or upload it from public CI.
-          if npx --yes vercel@62.2.0 deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN" >/dev/null 2>&1; then
-            echo 'Vercel production deployment succeeded'
-          else
-            echo '::error::Vercel production deployment failed; inspect the private Vercel project'
-            exit 1
-          fi
+  # Dashboards: the Railway services `web` (tailnet) and `web-public` (public
+  # custom domain) build Dockerfile.web from main, each with its own runtime
+  # config (API_URL, APPROVALS_URL), so no deploy job is needed here.
 
   # Tailnet dashboard: the same web-dist build, plus the dependency-free
   # static server and a Dockerfile (scripts/assemble-web-bundle.sh), committed
