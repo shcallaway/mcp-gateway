@@ -186,28 +186,35 @@ async function getRow(): Promise<SettingsRow> {
   return row;
 }
 
+/**
+ * An OAuth client secret (`tskey-client-…`) used as an auth key must advertise the tags it
+ * mints the node under. Tags come from `TAILNET_ORG_ADVERTISE_TAGS` (default `tag:sazabi`).
+ * Plain auth keys carry their own tags, so nothing is added for them.
+ */
+function oauthKeyArgs(authKey: string): string[] {
+  if (!authKey.trim().startsWith("tskey-client-")) return [];
+  const tags = (process.env.TAILNET_ORG_ADVERTISE_TAGS ?? "tag:sazabi").trim();
+  return tags ? [`--advertise-tags=${tags}`] : [];
+}
+
 /** `tailscale up` right after spawning tailscaled races its control socket — retry briefly. */
 async function upWithRetry(authKey: string, hostname: string) {
   const directory = await mkdtemp(join(tmpdir(), "mcp-gateway-tailscale-"));
   const authKeyPath = join(directory, "auth-key");
   await writeFile(authKeyPath, authKey, { mode: 0o600 });
   try {
-    let last = await run([
+    const upArgs = [
       "tailscale",
       `--socket=${SOCKET}`,
       "up",
       `--authkey=file:${authKeyPath}`,
       `--hostname=${hostname}`,
-    ]);
+      ...oauthKeyArgs(authKey),
+    ];
+    let last = await run(upArgs);
     for (let attempt = 1; !last.ok && attempt <= 4; attempt++) {
       await sleep(500 * attempt);
-      last = await run([
-        "tailscale",
-        `--socket=${SOCKET}`,
-        "up",
-        `--authkey=file:${authKeyPath}`,
-        `--hostname=${hostname}`,
-      ]);
+      last = await run(upArgs);
     }
     return last;
   } finally {
